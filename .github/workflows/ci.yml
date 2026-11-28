@@ -235,10 +235,42 @@ jobs:
 
   images:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: docker build -t portfolio-web:ci web
       - run: docker build -t portfolio-api:ci api
+      - name: Image vulnerabilities, HIGH or CRITICAL with a fix
+        run: |
+          status=0
+          for image in portfolio-web:ci portfolio-api:ci; do
+            bash .github/scripts/trivy.sh image --scanners vuln --severity HIGH,CRITICAL \
+              --ignore-unfixed --ignorefile /src/.trivyignore --exit-code 1 "$image" || status=1
+          done
+          exit $status
+      # Trivy has no checks for Compose files, so docker-compose.yml is not listed.
+      - name: Dockerfile configuration
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          for file in web/Dockerfile api/Dockerfile; do
+            bash .github/scripts/trivy.sh config --ignorefile /src/.trivyignore --exit-code 1 "/src/$file" || status=1
+          done
+          exit $status
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Licences on the allowed list
+        if: ${{ !cancelled() }}
+        run: |
+          (cd web && npm ci --ignore-scripts --no-audit --no-fund)
+          bash .github/scripts/trivy.sh fs --scanners license --format json \
+            --output /src/licences-web.json /src/web
+          bash .github/scripts/trivy.sh image --scanners license --pkg-types library --format json \
+            --output /src/licences-api.json portfolio-api:ci
+          node .github/scripts/check-licences.mjs .github/licences-allowed.txt licences-web.json licences-api.json
