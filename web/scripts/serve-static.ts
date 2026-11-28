@@ -3,12 +3,17 @@
 // decides the headers. Used by the browser tests and the local container.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { headersFor, parseRules } from "../lib/pages-headers.ts";
 
 const ROOT = resolve(process.env.STATIC_ROOT ?? "out");
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOSTNAME ?? "0.0.0.0";
+// Pages compresses text. STATIC_GZIP=1 does the same, so Lighthouse measures
+// what visitors download.
+const GZIP = process.env.STATIC_GZIP === "1";
+const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".xml", ".txt", ".svg"]);
 const rules = parseRules(readFileSync(join(ROOT, "_headers"), "utf8"));
 
 const TYPES: Record<string, string> = {
@@ -53,8 +58,16 @@ createServer((request, response) => {
   const served = found ?? join(ROOT, "404.html");
   const headers = headersFor(rules, path);
   headers.set("Content-Type", TYPES[extname(served)] ?? "application/octet-stream");
+  let body = readFileSync(served);
+  if (GZIP && COMPRESSIBLE.has(extname(served))) {
+    headers.append("Vary", "Accept-Encoding");
+    if (/\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""))) {
+      headers.set("Content-Encoding", "gzip");
+      body = gzipSync(body);
+    }
+  }
   response.writeHead(found ? 200 : 404, Object.fromEntries(headers));
-  response.end(request.method === "HEAD" ? undefined : readFileSync(served));
+  response.end(request.method === "HEAD" ? undefined : body);
 }).listen(PORT, HOST, () => {
   console.log(`Serving ${ROOT} on http://${HOST}:${PORT}`);
 });

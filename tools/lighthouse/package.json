@@ -1,0 +1,8 @@
+{
+  "name": "lighthouse-ci",
+  "private": true,
+  "description": "Lighthouse CI for the static export (SPEC 4.6).",
+  "devDependencies": {
+    "@lhci/cli": "0.16.1"
+  }
+}
