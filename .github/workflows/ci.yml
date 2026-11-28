@@ -13,6 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every action in every workflow pinned to a full commit SHA.
+  pins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-pins.sh
+
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -220,8 +230,10 @@ jobs:
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
+      # A block scalar, so YAML passes the backslashes to grep unchanged.
       - name: No raw SQL
-        run: "! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core"
+        run: |
+          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core
       - run: pytest -q
       - run: pip-audit --require-hashes -r requirements.txt
 
