@@ -84,6 +84,10 @@ test.describe("the public CV", () => {
 test.describe("the owner's CV page", () => {
   test.beforeEach(async ({ context }) => {
     test.skip(!combo().js, "the owner's pages need JavaScript");
+    test.skip(
+      combo().browser === "webkit" && process.platform === "linux",
+      "WebKit on Linux drops the Secure __Host- cookie over plain http; these pages are covered by Chromium, Firefox and WebKit on Windows",
+    );
     const access = read(".e2e-access-token");
     await context.route(`${API}/**`, (route) =>
       route.continue({ headers: { ...route.request().headers(), "cf-access-jwt-assertion": access } }),

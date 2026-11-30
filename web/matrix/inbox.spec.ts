@@ -18,6 +18,10 @@ const read = (name: string) =>
 
 test.beforeEach(async ({ context }) => {
   test.skip(!combo().js, "the owner's pages need JavaScript");
+  test.skip(
+    combo().browser === "webkit" && process.platform === "linux",
+    "WebKit on Linux drops the Secure __Host- cookie over plain http; these pages are covered by Chromium, Firefox and WebKit on Windows",
+  );
   // In production Cloudflare Access adds its header at the edge.
   const access = read(".e2e-access-token");
   await context.route(`${API}/**`, (route) =>
