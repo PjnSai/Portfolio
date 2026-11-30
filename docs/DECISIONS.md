@@ -476,3 +476,7 @@ After an add, the page showed "Address blocked." before reloading the list and b
 ## CV block keeps room for the section pager (Phase 6B)
 
 The CV block sits outside `.wrap`, so it never had the side gutter or the room `main .wrap` keeps for the pager, and under 1040 px its card ran under the rail or panel. Whether text met the plate depended on the CV's height, which depends on the date in "Updated 30 November 2026." (a long month wraps at 320 px), so `pager.spec.ts` 320 px "bottom" failed on some days and not others. `.cv-block` now has the gutter and the same pager room as `main .wrap`. CSS only.
+
+## No page fade without JavaScript (Phase 6B)
+
+The cross-document fade (`@view-transition`, 250 ms) now applies only with `(scripting: enabled)`. While a fade runs the new page takes no clicks. With scripting off, a Playwright click started during the fade on `/projects/page/2` never reached the link, even after the fade ended (`<html> intercepts pointer events` until timeout; with JavaScript on the same click waits and succeeds). A plain mouse click 400 ms after the page change worked, so visitors only lost clicks during the fade itself. The fade is part of the enhanced layer, like the section reveals, so no-JavaScript pages now change at once. The cause was there since the fade was added (e73cf33); it shows with the Playwright 1.63 Chromium build.

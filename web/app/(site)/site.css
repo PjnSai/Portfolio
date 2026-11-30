@@ -1603,6 +1603,11 @@ html[data-theme] .contact__wrap {
       opacity 450ms ease-out,
       transform 550ms ease-out;
   }
+}
+/* The fade between pages is part of the enhanced layer, like the reveals.
+   Without JavaScript pages change at once: while a fade runs the new page
+   takes no clicks. */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   @view-transition {
     navigation: auto;
   }
