@@ -38,7 +38,7 @@ services:
       NOTIFIERS: ${NOTIFIERS:-core.notify.LogNotifier}
       # Cloudflare's published dummy secret (always passes), for local use only.
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
-      DATABASE_URL: postgres://portfolio:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/portfolio
+      DATABASE_URL: postgres://portfolio:${POSTGRES_PASSWORD:?}@db:5432/portfolio
       REDIS_URL: redis://redis:6379/0
       MEDIA_STORAGE: local
       MEDIA_ROOT: /media
@@ -56,12 +56,17 @@ services:
       timeout: 3s
       retries: 5
 
+  # Run as postgres from the start (the image's data directory and new named
+  # volumes already belong to it), so the entrypoint needs no capabilities.
   db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    <<: *hardening
+    user: postgres
+    tmpfs: [/tmp, "/var/run/postgresql:uid=70,gid=70,mode=0775"]
     environment:
       POSTGRES_USER: portfolio
       POSTGRES_DB: portfolio
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     volumes: [db-data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U portfolio -d portfolio"]
@@ -69,8 +74,12 @@ services:
       timeout: 3s
       retries: 10
 
+  # Run as redis from the start, so the entrypoint needs no capabilities.
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    <<: *hardening
+    user: redis
+    tmpfs: [/data]
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

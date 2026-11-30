@@ -271,7 +271,16 @@ jobs:
               --ignore-unfixed --ignorefile /src/.trivyignore --exit-code 1 "$image" || status=1
           done
           exit $status
-      # Trivy has no checks for Compose files, so docker-compose.yml is not listed.
+      # Trivy has no checks for Compose files; KICS scans docker-compose.yml.
+      # Every result is printed; only CRITICAL, HIGH and MEDIUM fail the step.
+      - name: Compose configuration (KICS)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE/docker-compose.yml:/src/docker-compose.yml:ro" \
+            checkmarx/kics:v2.2.1@sha256:49ccc54b6ae7f5d5fc95e96f8f95c18c57f3bba047ab611a03d80792bdff6757 \
+            scan -p /src/docker-compose.yml --type DockerCompose \
+            --fail-on critical,high,medium --no-progress --no-color
       - name: Dockerfile configuration
         if: ${{ !cancelled() }}
         run: |
