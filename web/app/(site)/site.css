@@ -58,8 +58,11 @@ html[data-theme="dark"]:has(.site) {
   }
 }
 
+/* Smooth only once NavEnhancer has run. Set from the start, it also animates
+   the browser's own jump to a #fragment on load, so a page opened at
+   /#contact paints the hero first and reaches the section only later. */
 @media (prefers-reduced-motion: no-preference) {
-  html:has(.site) {
+  html:has(.nav[data-enhanced]) {
     scroll-behavior: smooth;
   }
 }
@@ -311,17 +314,20 @@ main:focus {
 }
 
 /* Under 760 px with JavaScript the links fold behind the Menu button;
-   without it they wrap onto a second row and still work. */
+   without it they wrap onto a second row and still work. The fold follows
+   data-theme, which the boot script sets before the first paint, not
+   data-enhanced, which comes after hydration: the nav keeps one height and
+   the page below it does not move. */
 @media (max-width: 759.98px) {
-  .nav[data-enhanced] .nav__burger {
+  html[data-theme] .nav .nav__burger {
     display: inline-flex;
     align-items: center;
     order: 2;
   }
-  .nav[data-enhanced] .nav__cta {
+  html[data-theme] .nav .nav__cta {
     order: 1;
   }
-  .nav[data-enhanced] .nav__links {
+  html[data-theme] .nav .nav__links {
     display: none;
     flex-direction: column;
     padding-bottom: var(--s-2);
@@ -355,10 +361,25 @@ main:focus {
   order: 2;
 }
 /* Until its script shows it, the Theme button keeps its place, so the nav
-   does not wrap onto another row (and push the page down) when it appears. */
-.display[hidden] {
-  display: block;
-  visibility: hidden;
+   does not wrap onto another row (and push the page down) when it appears.
+   Tailwind's preflight hides [hidden] with !important in the base layer,
+   which beats any unlayered rule, so places held for controls a script shows
+   later are declared in that layer with a more specific selector. Only with
+   JavaScript (data-theme): without it these controls never appear. */
+@layer base {
+  html[data-theme] .display[hidden] {
+    display: block !important;
+    visibility: hidden;
+  }
+  html[data-theme] .strip__toggle[hidden] {
+    display: block !important;
+    visibility: hidden;
+  }
+  html[data-theme] .showcase:not([data-enhanced]) .showcase__switch[hidden],
+  html[data-theme] .showcase:not([data-enhanced]):has(.showcase__slot + .showcase__slot) .showcase__controls[hidden] {
+    display: flex !important;
+    visibility: hidden;
+  }
 }
 .display__panel[hidden] {
   display: none;
@@ -899,6 +920,9 @@ main > section:not(.strip),
   animation: strip var(--strip-time, 40s) linear infinite;
   animation-play-state: paused;
 }
+/* One line from the first paint when the script will run, so the band keeps
+   its height when it starts. */
+html[data-theme] .strip__list,
 .strip[data-state] .strip__list {
   flex-wrap: nowrap;
   white-space: nowrap;
@@ -1687,6 +1711,24 @@ html[data-theme] .contact__wrap {
 .showcase[data-mode="flat"] .showcase__slot {
   flex: 0 0 min(85%, 400px);
   scroll-snap-align: start;
+}
+/* Where the script will choose the carousel (the opposite of THREE_D in
+   lib/public/showcase.ts), it is laid out so from the first paint, so the
+   page below does not move up when the script starts. */
+@media not all and (min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html[data-theme] .showcase:not([data-mode]) .showcase__deck {
+    display: flex;
+    gap: var(--s-3);
+    position: relative;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding-block: var(--s-1) var(--s-2);
+  }
+  html[data-theme] .showcase:not([data-mode]) .showcase__slot {
+    flex: 0 0 min(85%, 400px);
+    scroll-snap-align: start;
+  }
 }
 
 /* The four 3D layouts. Every card sits in one grid cell and the script
