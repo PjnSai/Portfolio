@@ -2,7 +2,7 @@
 
 Method: STRIDE (Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege). Reviewed at every phase and before each release.
 
-Status key: **in place** (control and test exist), **planned** (phase named).
+Status key: **Done** (control and a test that runs in CI), **Partial** (what is missing is said), **Gap** (nothing yet, with the reason), **Planned 6D, 6E or 7** (needs staging, Cloudflare or the deploy).
 
 ## Assets
 
@@ -16,19 +16,19 @@ Internet to Cloudflare; Cloudflare to Cloud Run (web, api); api to Postgres and 
 
 | # | Surface | Main threats (STRIDE) | Controls | Status |
 |---|---------|-----------------------|----------|--------|
-| 1 | Public pages (home, sections, project pages) | T: stored XSS through content. I: draft or hidden content shown. D: floods. | Output encoding, sanitised Markdown, strict CSP; only published content rendered; pages cached at the edge and readable without JavaScript. | Planned: phases 3, 6 |
-| 2 | Public read API (`/api/v1`) | I: unpublished data, object ID guessing. D: database exhaustion. T: injection. | Deny by default, explicit public endpoints, random IDs, ORM only (raw SQL blocked in CI), rate limits, cached reads. | Deny by default and raw SQL check in place; rest phases 1 to 3 |
-| 3 | Contact form | S: bots. T: email header injection, spam links. D: message and email floods. I: enumeration by response. | Turnstile and honeypot, schema validation, length caps, per-IP and daily caps, generic responses, fails closed if a dependency is down. | Planned: phase 4 |
-| 4 | CV view and copy request (`/api/v1/cv`, `/cv/link`, `/cv/file/<token>`, `/cv/request`; admin `/admin/cv/...`) | I: the file reached by URL guessing or a shared link; keys, ids or hashes leaked; personal data in the view log. T: a PDF carrying scripts; path traversal through a storage key. S: bots fetching or requesting. D: bandwidth and inbox floods. E: switches or versions changed without the owner. | No lasting public file URL; 60-second signed links, one purpose each (view inline, download as an attachment), bound to the live version by a keyed hash (no id), one generic 404 for any bad link; download links only from a copy request that passed Turnstile and the contact limits, with the same answer for every sender; private store with its own key pattern; Turnstile, per-client hour limit and a site day cap on links; requests through the contact pipeline and its limits; view logged before the file is sent (503 if it cannot be); no address or email stored; upload checks with an active-content heuristic behind a fresh passkey; switches and deletes are vital actions; CORS for the site origin only, no credentials. | In place (phase 4C-1); viewer in phase 4C web |
-| 5 | Images and media | T: script served as an image. I: EXIF location data. | Type sniffing and re-encoding, EXIF stripping, `nosniff`, separate storage origin. | Planned: phase 2 |
-| 6 | Health and status (`/healthz`, `/api/v1/status`) | I: version or configuration leak. D: cheap request flood. | Fixed body with no version or dependency detail, never cached, covered by edge rate limit. | In place (edge limit: phase 7) |
-| 7 | Admin sign-in | S: credential theft, session fixation. I: account enumeration. D: lock-out attack. | Passkey behind Cloudflare Access, server-side sessions with `__Host-` cookies, rotation on login, generic responses and equal timing, rate limit with cool-down. | Planned: phase 1 |
-| 8 | Admin editing API | E: access without a valid session. T: CSRF, mass assignment, IDOR. R: unlogged change. | Session check on every route, CSRF token with Origin and Fetch-Metadata checks, explicit serializer fields, hash-chained audit log, fresh passkey and delay for vital actions. | Planned: phases 1, 2 |
-| 9 | File upload (admin) | T: unsafe file type, oversized file, path traversal. D: storage exhaustion. | Allow-list of types, size cap, generated file names, daily cap, fails closed. | Planned: phase 2 |
-| 10 | Database and cache | T/I: SQL injection, over-privileged login. D: free-tier compute used up. R: audit rows edited. | ORM only, separate runtime and migration logins, audit table insert-only for the runtime login, public reads served from cache. | Planned: phases 1, 7 |
-| 11 | Origin and hosting | S: traffic that bypasses Cloudflare. I: verbose errors. E: container escape. | Origin lock, generic error pages, non-root read-only containers, instance cap of 2. | Containers in place; origin lock phase 7 |
-| 12 | Build and deploy pipeline | T: malicious dependency or action, tampered image. E: stolen deploy key. | Lockfile and hash-pinned installs, actions pinned to commit hashes, audits, CodeQL, Dependabot, Workload Identity Federation (no stored keys), approval on a protected environment. | Pinning, audits, CodeQL, Dependabot in place; rest phases 6, 7 |
-| 13 | Admin security pages (abuse overview, alerts, access review) | I: personal data or secrets shown. T/R: an alert dismissed to hide an attack. D: alert floods, counting used to slow the site. | Counts and fixed summaries only; secrets shown as set or not; rights read live from Postgres; dismissals audited; required notices need a notifier outside the site; once-per-window alerts with a daily cap; counting never raises. | In place (phase 5-1); admin pages in phase 5 web |
+| 1 | Public pages (home, sections, project pages) | T: stored XSS through content. I: draft or hidden content shown. D: floods. | Output encoding, sanitised Markdown, strict CSP; only published content rendered; pages cached at the edge and readable without JavaScript. | Done; edge caching Planned 7 |
+| 2 | Public read API (`/api/v1`) | I: unpublished data, object ID guessing. D: database exhaustion. T: injection. | Deny by default, explicit public endpoints, random IDs, ORM only (raw SQL blocked in CI), rate limits, cached reads. | Done; edge caching Planned 7 |
+| 3 | Contact form | S: bots. T: email header injection, spam links. D: message and email floods. I: enumeration by response. | Turnstile and honeypot, schema validation, length caps, per-IP and daily caps, generic responses, fails closed if a dependency is down. | Done; edge rate limits Planned 7 |
+| 4 | CV view and copy request (`/api/v1/cv`, `/cv/link`, `/cv/file/<token>`, `/cv/request`; admin `/admin/cv/...`) | I: the file reached by URL guessing or a shared link; keys, ids or hashes leaked; personal data in the view log. T: a PDF carrying scripts; path traversal through a storage key. S: bots fetching or requesting. D: bandwidth and inbox floods. E: switches or versions changed without the owner. | No lasting public file URL; 60-second signed links, one purpose each (view inline, download as an attachment), bound to the live version by a keyed hash (no id), one generic 404 for any bad link; download links only from a copy request that passed Turnstile and the contact limits, with the same answer for every sender; private store with its own key pattern; Turnstile, per-client hour limit and a site day cap on links; requests through the contact pipeline and its limits; view logged before the file is sent (503 if it cannot be); no address or email stored; upload checks with an active-content heuristic behind a fresh passkey; switches and deletes are vital actions; CORS for the site origin only, no credentials. | Done (phases 4C-1 and 4C-2) |
+| 5 | Images and media | T: script served as an image. I: EXIF location data. | Type sniffing and re-encoding, EXIF stripping, `nosniff`, separate storage origin. | Done |
+| 6 | Health and status (`/healthz`, `/api/v1/status`) | I: version or configuration leak. D: cheap request flood. | Fixed body with no version or dependency detail, never cached, covered by edge rate limit. | Done; edge limit Planned 7 |
+| 7 | Admin sign-in | S: credential theft, session fixation. I: account enumeration. D: lock-out attack. | Passkey behind Cloudflare Access, server-side sessions with `__Host-` cookies, rotation on login, generic responses and equal timing, rate limit with cool-down. | Done; Access policy Planned 7 |
+| 8 | Admin editing API | E: access without a valid session. T: CSRF, mass assignment, IDOR. R: unlogged change. | Session check on every route, CSRF token with Origin and Fetch-Metadata checks, explicit serializer fields, hash-chained audit log, fresh passkey and delay for vital actions. | Done |
+| 9 | File upload (admin) | T: unsafe file type, oversized file, path traversal. D: storage exhaustion. | Allow-list of types, size cap, random file names, daily cap, fails closed. | Done |
+| 10 | Database and cache | T/I: SQL injection, over-privileged login. D: free-tier compute used up. R: audit rows edited. | ORM only, separate runtime and migration logins, audit table insert-only for the runtime login, public reads served from cache. | Done; production logins and TLS Planned 7 |
+| 11 | Origin and hosting | S: traffic that bypasses Cloudflare. I: verbose errors. E: container escape. | Origin lock, generic error pages, non-root read-only containers, instance cap of 2. | Containers Done; origin lock and instance cap Planned 7 |
+| 12 | Build and deploy pipeline | T: malicious dependency or action, tampered image. E: stolen deploy key. | Lockfile and hash-pinned installs, actions pinned to commit hashes, audits, CodeQL, Dependabot, Workload Identity Federation (no stored keys), approval on a protected environment. | Done for CI (phase 6B section below); Workload Identity Federation and the protected environment Planned 7 |
+| 13 | Admin security pages (abuse overview, alerts, access review) | I: personal data or secrets shown. T/R: an alert dismissed to hide an attack. D: alert floods, counting used to slow the site. | Counts and fixed summaries only; secrets shown as set or not; rights read live from Postgres; dismissals audited; required notices need a notifier outside the site; once-per-window alerts with a daily cap; counting never raises. | Done (phases 5-1 and 5-2) |
 
 ## CV abuse cases (phase 4C-1)
 
@@ -37,7 +37,7 @@ Internet to Cloudflare; Cloudflare to Cloud Run (web, api); api to Postgres and 
 - A link from another signing purpose, a changed or made-up token, or one naming an old version gets the same 404 as nonsense. The token carries a keyed hash, so it cannot be turned into a version id.
 - A script hammering `/cv/link` without passing Turnstile spends only its own hourly allowance; the site's daily cap counts only visitors who passed.
 - Turnstile, Redis or the database down: no link, no file, nothing stored (503).
-- Header injection through the request's name or email is refused (one line only); the note is message text and never reaches a header. The site sends no email at all.
+- Header injection through the request's name or email is refused (one line only); the note is message text and never reaches a header. The site sends no email to visitors; owner notices (phase 5-3) carry none of the request.
 - A blocked sender is told "received" and nothing is stored, as on the contact form. With instant download on they get the same download link as anyone else, so the answer never shows they are blocked; the CV is public, so this gives them nothing new. The same holds for a request flagged as spam.
 - An encrypted PDF, one with script or launch actions or attached files, a renamed non-PDF and a ZIP behind a PDF header are refused before anything is stored. The check is a heuristic; the only uploader is the owner behind a passkey.
 - The view log holds no address, email or free text; the country is only a two-letter code, and the user agent is cleaned and cut. Raw rows go after 90 days; only day totals stay.
@@ -77,6 +77,46 @@ Routes (all need a session behind Cloudflare Access): `GET /api/v1/admin/abuse`,
 - S: someone on the local network using the stand-in gate. The server binds to 127.0.0.1 only, and the wrapper adds a token only for a loopback client and always drops one the client sent.
 - I: real data in the dev database. The seed writes SAMPLE text only, checked by tests and the privacy scan; senders are at example.com.
 - Residual risk: someone runs the launcher on a machine where a production database is reachable through a loopback tunnel, after renaming that database to end in `_dev`, with none of the production values in the environment. That takes deliberate work on a database that should not have that name. The live site's own Access policy, passkeys and least-privilege role are untouched, and the launcher never contacts the live site.
+
+## Code hardening (phase 6A)
+
+- E/D: a stolen session, or a fault, filling the account with passkeys. At most five passkeys (`ADMIN_MAX_PASSKEYS`). Adding one is refused with 409 at the request, before a wait starts or a notice is sent, and checked again at the registration options and inside the run, since another could be added during the wait. Removing one frees a place at once. Tests: `test_passkey_cap.py`.
+- S/E: a deployment that runs the contact form without a real bot check. With `K_SERVICE` set (Cloud Run), the settings refuse to load with an empty Turnstile secret, any of Cloudflare's test secrets (matched by shape), or any verifier but `CloudflareVerifier`, so the revision never takes traffic. The error names the setting, never the value. A Cloud Run job (no `K_SERVICE`) is not checked; it serves no forms. Tests: `test_production_settings.py`.
+- I: a Pages build that publishes a privacy notice with no data-request address. The build fails when `CF_PAGES` is set and `NEXT_PUBLIC_PRIVACY_EMAIL` is empty, as it already did without the site origin; Pages keeps the last good build. Tests: `web/tests/privacy.test.tsx`, `web/tests/seo.test.ts`, CI step "Builds fail without a usable site".
+- D: the free database sleeping after five idle minutes. Connections have a 10-second timeout and one retry; a second failure is raised as before, so the admin and both forms answer 503 and store nothing (fail closed). Worst case about 20 seconds, inside the server's 30-second timeout. Tests: `test_database_wakeup.py`. Checking it after a real idle period needs staging (6D).
+- D/I: the warm-up request. When the contact form's code loads, one GET to `/api/v1/cv` with no credentials, no referrer and no cache wakes the API and the database; its answer and any failure are ignored. It sends nothing about the visitor, needs no CSP change and counts once against the public limit. Tests: `web/tests/contact.test.ts`.
+- T: DOM script injection without Trusted Types. The directive stays off: the bundler's chunk loader can only be met with a `default` policy that passes script URLs through, which would make the header say more than it enforces (findings in `docs/DECISIONS.md`, Phase 6A). The page CSP still allows scripts only from the site or by hash, with no `unsafe-inline` or `unsafe-eval`; React escapes text, Markdown is rendered from an allow-list, and no code uses `innerHTML` on content. Look again when the bundler can name a policy.
+
+## The pipeline as an attack surface (phase 6B)
+
+Surface: the workflows in `.github/workflows` (`ci.yml`, `codeql.yml`, `matrix.yml`), the scripts in `.github/scripts`, Dependabot pull requests, and the images and tools the jobs pull.
+
+- E: a job with more rights than it needs. Every workflow defaults to `contents: read`; the CodeQL job adds `security-events: write`; only `attest` has `id-token: write` and `attestations: write`, and it runs on pushes to `main` only, after `web` and `images` pass, never on a pull request. Every checkout uses `persist-credentials: false`, so the token is not left in the working copy.
+- T: a moved tag or a taken-over action. Every `uses:` is pinned to a full commit SHA and the `pins` job (`.github/scripts/check-pins.sh`) fails on a tag, branch or short SHA. Service images (Postgres, Redis), tool images (gitleaks, Trivy, KICS) and the runtime base images are pinned by digest; updating them is by hand. Trivy runs from its pinned image, not its action, whose tags were taken over in March 2026.
+- T: a Dependabot pull request. It runs every required check, and the `pins` job fails it if a bump leaves a tag instead of a full SHA. It is merged by the owner only.
+- I: a secret committed by mistake. gitleaks scans the full history on every pull request and push; one finding is allowed by fingerprint (a test file name), so a real secret elsewhere still fails.
+- T: a vulnerable or tampered image. Trivy fails on HIGH or CRITICAL findings that have a fix, scans both Dockerfiles, and checks licences against an allow list; KICS scans `docker-compose.yml` with no network and fails on MEDIUM and above. CycloneDX SBOMs of both images, with build provenance signed on `main`.
+- E: the Docker socket given to Trivy. Socket access is close to root on the runner; accepted because the image is pinned by digest and the job has `contents: read` only.
+- T: a fix released for a base image. When `images` turns red with no code change, a fix has landed upstream; rebuild on the new base. HIGH findings with no fix released remain (web 2, API 54 at the 6B scan) and do not fail the job.
+- D/I: tests skipped where they cannot run. The owner-page browser tests are skipped in WebKit on Linux, where the Secure `__Host-` cookie is refused over plain http in the test servers. Chromium and Firefox in CI and WebKit on Windows still run them; WebKit over HTTPS on staging is 6D.
+
+## Residual risks the owner has accepted
+
+Taken from `docs/DECISIONS.md`.
+
+- Counting abuse is one small UPDATE per refusal; under a flood these queue on one row's lock. The edge limit comes first (Phase 5-1).
+- Notice emails are not authenticated end to end and can be forged; a notice carries no link or way to act (Phase 5-3).
+- If Resend or the owner's mail provider is down, vital actions, new passkeys and recovery are refused until it is back (Phase 5-3).
+- A blocked sender, or a request flagged as spam, still gets the public CV download link when instant download is on, so the answer never shows they were caught (Phase 4C-1).
+- The PDF active-content check is a heuristic; the only uploader is the owner behind a passkey (Phase 4C-1).
+- The spam word list is short and a real message sent twice in a day is quarantined; the owner reviews the spam tab and can use Not spam (Phase 4A).
+- Hold for review and domain blocking are not built (Phase 4B-3b).
+- Trusted Types are off (Phase 6A).
+- The Trivy step mounts the Docker socket (Phase 6B).
+- LGPL-3.0 libraries (psycopg, the libvips binaries) are used unmodified (Phase 6B, owner confirmed 2026-11-30).
+- Owner-page browser tests are not run in WebKit on Linux in CI (Phase 6B).
+- Image findings with no fix released remain until upstream fixes them (Phase 6B).
+- Local mode: someone could point the launcher at a production database through a loopback tunnel after renaming it to end in `_dev` (Phase L, above).
 
 ## Out of scope
 
