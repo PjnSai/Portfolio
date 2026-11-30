@@ -3,6 +3,7 @@ node_modules
 .git
 .env*
 e2e
+matrix
 tests
 test-results
 playwright-report

@@ -1,0 +1,14 @@
+# Licences allowed in the npm and pip dependencies (SPDX ids, one per line).
+# The reasons are in docs/DECISIONS.md, Phase 6B. Add a licence there first.
+0BSD
+Apache-2.0
+BSD-2-Clause
+BSD-3-Clause
+CC-BY-4.0
+ISC
+LGPL-3.0-only
+LGPL-3.0-or-later
+MIT
+MIT-0
+MIT-CMU
+PSF-2.0

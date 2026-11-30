@@ -230,6 +230,13 @@ export function contactsTests(getPage: () => Page) {
       await expect(form.getByText("Enter a full email address.")).toBeVisible();
       await expect(form.getByText("Leave email addresses out of notes.")).toBeVisible();
 
+      // A slow list reload, as on a busy runner: the status must not appear
+      // until the form is reset, or the next address typed is wiped.
+      const slowList = /\/admin\/blocklist$/;
+      await page.route(slowList, async (route) => {
+        if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 1000));
+        await route.fallback();
+      });
       await form.getByLabel("Email address to block").fill(HASH_BLOCK);
       await form.getByLabel(/^Note/).fill(`Hash only ${tag}`);
       await form.getByRole("button", { name: "Block this address" }).click();
@@ -249,6 +256,7 @@ export function contactsTests(getPage: () => Page) {
       await expect(hashOnly).toContainText("Messages stopped");
       await expect(kept).toContainText(KEPT_BLOCK);
       await expect(kept).toContainText("Blocks until");
+      await page.unroute(slowList);
 
       await page.reload();
       await expect(page.getByTestId("block-row").filter({ hasText: KEPT_BLOCK })).toHaveCount(1);

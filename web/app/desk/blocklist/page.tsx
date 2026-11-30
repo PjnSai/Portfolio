@@ -31,14 +31,16 @@ export default function BlocklistPage() {
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
 
-  async function act(call: () => Promise<unknown>, say: string) {
+  // The status is shown last, once the list and the form match what was done.
+  async function act(call: () => Promise<unknown>, say: string, after?: () => void) {
     setBusy(true);
     setDone("");
     setError("");
     try {
       await call();
-      setDone(say);
       await reload();
+      after?.();
+      setDone(say);
       return true;
     } catch (failure) {
       setError(describeError(failure));
@@ -53,15 +55,15 @@ export default function BlocklistPage() {
     const next = { email: checkBlockEmail(email), note: checkNote(note) };
     setErrors(next);
     if (next.email || next.note) return;
-    const added = await act(
+    await act(
       () => vital(() => blocklist.add(email, { note, keepAddress })),
       "Address blocked.",
+      () => {
+        setEmail("");
+        setNote("");
+        setKeepAddress(false);
+      },
     );
-    if (added) {
-      setEmail("");
-      setNote("");
-      setKeepAddress(false);
-    }
   }
 
   return (

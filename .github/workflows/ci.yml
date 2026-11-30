@@ -13,6 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every action in every workflow pinned to a full commit SHA.
+  pins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-pins.sh
+
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -23,7 +33,7 @@ jobs:
     # the same throwaway services as the api job.
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -35,7 +45,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports: ["127.0.0.1:6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
@@ -69,23 +79,32 @@ jobs:
       - run: npm run build
       - name: Static export only, no server output
         run: npm run check:export
+      # Kept before the later steps build out/ again.
+      - name: Archive the static export
+        run: tar -czf "$RUNNER_TEMP/web-export.tar.gz" -C out .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-export
+          path: ${{ runner.temp }}/web-export.tar.gz
+          retention-days: 30
+          if-no-files-found: error
       - name: Builds fail without a usable site, never ship an empty one
         run: npm run check:build-refuses
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
-  api:
+  # SPEC 4.6 on the site as Pages would build it: content from the test API,
+  # served compressed. Reports stay in this run as an artifact.
+  lighthouse:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
-        working-directory: api
-    # Throwaway services for the tests. They exist for one job, are reachable
-    # only from the runner, and hold no real data, so the password is not a secret.
+        working-directory: web
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -97,7 +116,99 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/portfolio_e2e
+      E2E_SITE_ORIGIN: http://localhost:3100
+      E2E_API_PORT: "8100"
+      API_BASE_URL: http://localhost:8100
+      SITE_ORIGIN: http://localhost:3100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements*.txt
+      - run: pip install --require-hashes -r ../api/requirements.txt
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            tools/lighthouse/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: tools/lighthouse
+      - name: Start the test API
+        working-directory: api
+        run: |
+          nohup python tests/e2e_server.py > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8100/healthz > /dev/null && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+      - run: npm run build
+      - name: Initial JS budget on the build with content
+        run: npm run check:export
+      - name: Serve the export compressed
+        run: |
+          PORT=3100 HOSTNAME=localhost STATIC_GZIP=1 nohup npm start > "$RUNNER_TEMP/site.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:3100/ && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/site.log"
+          exit 1
+      - run: npx lhci collect
+        working-directory: tools/lighthouse
+      - run: npx lhci assert
+        working-directory: tools/lighthouse
+      - if: always()
+        run: npx lhci upload
+        working-directory: tools/lighthouse
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-reports
+          path: tools/lighthouse/.lighthouseci/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    # Throwaway services for the tests. They exist for one job, are reachable
+    # only from the runner, and hold no real data, so the password is not a secret.
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: portfolio
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d portfolio"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports: ["127.0.0.1:6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
@@ -119,17 +230,117 @@ jobs:
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
+      # A block scalar, so YAML passes the backslashes to grep unchanged.
       - name: No raw SQL
-        run: "! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core"
+        run: |
+          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core
       - run: pytest -q
       - run: pip-audit --require-hashes -r requirements.txt
 
+  # Every commit in the history, not only this change. Allowed findings are
+  # listed with a reason in .gitleaksignore.
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: gitleaks 8.30.1
+        run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner --exit-code 1
+
   images:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: docker build -t portfolio-web:ci web
       - run: docker build -t portfolio-api:ci api
+      - name: Image vulnerabilities, HIGH or CRITICAL with a fix
+        run: |
+          status=0
+          for image in portfolio-web:ci portfolio-api:ci; do
+            bash .github/scripts/trivy.sh image --scanners vuln --severity HIGH,CRITICAL \
+              --ignore-unfixed --ignorefile /src/.trivyignore --exit-code 1 "$image" || status=1
+          done
+          exit $status
+      # Trivy has no checks for Compose files; KICS scans docker-compose.yml.
+      # Every result is printed; only CRITICAL, HIGH and MEDIUM fail the step.
+      - name: Compose configuration (KICS)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE/docker-compose.yml:/src/docker-compose.yml:ro" \
+            checkmarx/kics:v2.2.1@sha256:49ccc54b6ae7f5d5fc95e96f8f95c18c57f3bba047ab611a03d80792bdff6757 \
+            scan -p /src/docker-compose.yml --type DockerCompose \
+            --fail-on critical,high,medium --no-progress --no-color
+      - name: Dockerfile configuration
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          for file in web/Dockerfile api/Dockerfile; do
+            bash .github/scripts/trivy.sh config --ignorefile /src/.trivyignore --exit-code 1 "/src/$file" || status=1
+          done
+          exit $status
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Licences on the allowed list
+        if: ${{ !cancelled() }}
+        run: |
+          (cd web && npm ci --ignore-scripts --no-audit --no-fund)
+          bash .github/scripts/trivy.sh fs --scanners license --format json \
+            --output /src/licences-web.json /src/web
+          bash .github/scripts/trivy.sh image --scanners license --pkg-types library --format json \
+            --output /src/licences-api.json portfolio-api:ci
+          node .github/scripts/check-licences.mjs .github/licences-allowed.txt licences-web.json licences-api.json
+      - name: SBOMs (CycloneDX)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p sbom
+          bash .github/scripts/trivy.sh image --format cyclonedx --output /src/sbom/portfolio-web.cdx.json portfolio-web:ci
+          bash .github/scripts/trivy.sh image --format cyclonedx --output /src/sbom/portfolio-api.cdx.json portfolio-api:ci
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/
+          retention-days: 90
+          if-no-files-found: error
+
+  # Signed build provenance for what main produces. The only job that can
+  # request an OIDC token or write attestations.
+  attest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [web, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-export
+          path: web-export
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            sbom/portfolio-web.cdx.json
+            sbom/portfolio-api.cdx.json
+            web-export/web-export.tar.gz

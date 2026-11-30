@@ -1,0 +1,4 @@
+# Trivy findings accepted, one ID per line, each with its reason above it.
+# No HEALTHCHECK in the images: Docker Compose defines one for each service and
+# Cloud Run uses its own startup and liveness probes, so one in the image adds nothing.
+DS-0026
