@@ -570,7 +570,7 @@ main:focus {
     border-radius: var(--radius-control) 0 0 var(--radius-control);
   }
   /* Room for the rail, so it never covers content or controls. */
-  .site:has(.pager) :is(main .wrap, .footer .wrap),
+  .site:has(.pager) :is(main .wrap, .footer .wrap, .cv-block),
   .site:has(.pager) .strip {
     padding-right: calc(var(--rail) + env(safe-area-inset-right) + var(--s-1));
   }
@@ -642,7 +642,7 @@ main:focus {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .site:has(.pager) main .wrap {
+  .site:has(.pager) :is(main .wrap, .cv-block) {
     padding-right: calc(var(--s-2) + var(--pager-room) + var(--s-1));
   }
 }
@@ -1275,7 +1275,11 @@ html[data-theme] .contact__wrap {
 }
 
 /* The CV block closes the page after the last section. It is empty, with no
-   height, until the browser has asked the API what is switched on. */
+   height, until the browser has asked the API what is switched on. It sits
+   outside .wrap, so it takes the same side room (and room for the pager). */
+.cv-block {
+  padding-inline: var(--gutter);
+}
 .cv {
   --fg: var(--c-ink);
   --ground: var(--c-bg);

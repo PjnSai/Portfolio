@@ -472,3 +472,7 @@ The test sites run over plain http, and WebKit on Linux does not accept the Secu
 ## Blocklist status shown after the form is reset (Phase 6B)
 
 After an add, the page showed "Address blocked." before reloading the list and before clearing the form. On a slow runner the browser test typed the next address in that gap, and the late reset wiped it, so the second block was never sent (CI, `contacts-tests.ts` "an address is blocked with the address kept, and without"). The status now appears last, once the list is reloaded and the form is reset. The test gains a one-second delay on the list reload for that one test, so the gap is always there and the order is checked on every machine; nothing it asserts was loosened. The trash page sets its status before reloading too, but has no form to reset, so it was left alone.
+
+## CV block keeps room for the section pager (Phase 6B)
+
+The CV block sits outside `.wrap`, so it never had the side gutter or the room `main .wrap` keeps for the pager, and under 1040 px its card ran under the rail or panel. Whether text met the plate depended on the CV's height, which depends on the date in "Updated 30 November 2026." (a long month wraps at 320 px), so `pager.spec.ts` 320 px "bottom" failed on some days and not others. `.cv-block` now has the gutter and the same pager room as `main .wrap`. CSS only.
