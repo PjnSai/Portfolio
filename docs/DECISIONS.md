@@ -468,3 +468,7 @@ The API is unchanged. These are the web choices; the rules they follow are in Ph
 ## Owner-page matrix tests skipped in WebKit on Linux (Phase 6B)
 
 The test sites run over plain http, and WebKit on Linux does not accept the Secure `__Host-session` cookie there, so every owner page returned 401 (15 tests across 16 projects). Those tests are skipped for WebKit on Linux only. Chromium and Firefox in CI and WebKit on Windows still cover them. Real HTTPS WebKit coverage of these pages comes with staging in 6D.
+
+## Blocklist status shown after the form is reset (Phase 6B)
+
+After an add, the page showed "Address blocked." before reloading the list and before clearing the form. On a slow runner the browser test typed the next address in that gap, and the late reset wiped it, so the second block was never sent (CI, `contacts-tests.ts` "an address is blocked with the address kept, and without"). The status now appears last, once the list is reloaded and the form is reset. The test gains a one-second delay on the list reload for that one test, so the gap is always there and the order is checked on every machine; nothing it asserts was loosened. The trash page sets its status before reloading too, but has no form to reset, so it was left alone.
