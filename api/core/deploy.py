@@ -17,7 +17,7 @@ import logging
 import math
 import re
 from datetime import timedelta
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from django.conf import settings
 from django.db import transaction
@@ -26,6 +26,7 @@ from django.utils.module_loading import import_string
 
 from core import audit, content, purge
 from core.models import SiteSettings
+from core.outbound import urlopen
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class PagesDeployer:
         # The pattern above allows https to api.cloudflare.com only.
         request = Request(url, data=b"", method="POST")  # noqa: S310
         try:
-            with urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+            with urlopen(request, timeout=TIMEOUT) as response:
                 body = json.loads(response.read(65_536))
         except (OSError, ValueError) as error:
             # Only the type: an error message could quote the URL.

@@ -10,7 +10,7 @@ log, shown in the admin, and cleared by the next purge that works.
 import json
 import logging
 import re
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from django.conf import settings
 from django.utils import timezone
@@ -18,6 +18,7 @@ from django.utils.module_loading import import_string
 
 from core import audit, content
 from core.models import SiteSettings
+from core.outbound import urlopen
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class CloudflarePurger:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+            with urlopen(request, timeout=TIMEOUT) as response:
                 body = json.loads(response.read(65_536))
         except (OSError, ValueError) as error:
             raise PurgeFailed(type(error).__name__) from error
