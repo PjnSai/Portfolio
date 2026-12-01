@@ -168,8 +168,8 @@ test.describe("phone", () => {
   }) => {
     await page.goto("/");
     await burger(page).click();
-    const links = page.locator("#site-menu a");
-    await links.last().focus();
+    // Theme is the last control in the open menu on a phone.
+    await page.getByRole("button", { name: "Theme" }).focus();
     await page.keyboard.press("Tab");
     await expect(burger(page)).toHaveAttribute("aria-expanded", "false");
   });

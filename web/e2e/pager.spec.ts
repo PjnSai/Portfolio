@@ -116,15 +116,21 @@ for (const width of WIDTHS) {
 
     test("the pager steps aside for the menus and the project sheet", async ({ page }) => {
       await home(page, width);
-      if (width < 760) {
+      if (width < 1280) {
         await page.getByRole("button", { name: "Menu" }).click();
         await expect(pager(page)).toBeHidden();
         await page.keyboard.press("Escape");
         await expect(pager(page)).toBeVisible();
       }
+      // Under 760 px the Theme control is inside the open menu.
+      if (width < 760) await page.getByRole("button", { name: "Menu" }).click();
       await page.getByRole("button", { name: "Theme" }).click();
       await expect(pager(page)).toBeHidden();
       await page.keyboard.press("Escape");
+      if (width < 760) {
+        await expect(page.getByRole("button", { name: "Theme" })).toHaveAttribute("aria-expanded", "false");
+        await page.keyboard.press("Escape");
+      }
       await expect(pager(page)).toBeVisible();
       await page.locator("#projects").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
       await page.evaluate(() => (location.hash = "#project-task-board"));
