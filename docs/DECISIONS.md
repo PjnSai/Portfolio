@@ -480,3 +480,11 @@ The CV block sits outside `.wrap`, so it never had the side gutter or the room `
 ## No page fade without JavaScript (Phase 6B)
 
 The cross-document fade (`@view-transition`, 250 ms) now applies only with `(scripting: enabled)`. While a fade runs the new page takes no clicks. With scripting off, a Playwright click started during the fade on `/projects/page/2` never reached the link, even after the fade ended (`<html> intercepts pointer events` until timeout; with JavaScript on the same click waits and succeeds). A plain mouse click 400 ms after the page change worked, so visitors only lost clicks during the fade itself. The fade is part of the enhanced layer, like the section reveals, so no-JavaScript pages now change at once. The cause was there since the fade was added (e73cf33); it shows with the Playwright 1.63 Chromium build.
+
+## Outbound calls refuse redirects (Phase 7a)
+
+The Turnstile check, cache purge, deploy hook and Cloud Storage (and its token server) used urllib's default opener, which follows redirects and copies headers, Authorization included, to the new address. None of these services should redirect us, so all of them, and the Resend client, now go through `core/outbound.py`: one opener whose redirect handler returns nothing, so any 3xx raises `HTTPError` (an `OSError`) and no second request is made. Each caller already turned an `OSError` into its own failure (Turnstile unavailable, purge and deploy recorded as failed, storage raises) and logs only the error type. The Resend client's behaviour is unchanged; `notify._NoRedirect` is kept as a name for the existing test. No new dependency.
+
+Accepted risk: the Cloudflare Access signing key fetch (`core/access.py`) uses PyJWT's `PyJWKClient`, which calls `urllib.request.urlopen` with the default redirect handling. It stays as it is: it sends no secret, the address is the team's fixed certs URL from settings, and anyone who could make that address redirect could serve keys from it directly, so refusing redirects would not lower the risk.
+
+Open redirects: no page or route reads a next, return or redirect value; the API has no redirect (`APPEND_SLASH` is off) and the site's only one is `/desk` to `/desk/sections`. `test_open_redirect.py` walks every API route and `web/tests/redirects.test.ts` checks every navigation target in the web source.
