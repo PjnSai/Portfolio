@@ -15,9 +15,11 @@ Cloudflare refuses one it has already verified.
 import json
 import logging
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from django.conf import settings
+
+from core.outbound import urlopen
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +45,7 @@ class CloudflareVerifier:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+            with urlopen(request, timeout=TIMEOUT) as response:
                 body = json.loads(response.read(65_536))
         except (OSError, ValueError) as error:
             raise Unavailable(type(error).__name__) from error

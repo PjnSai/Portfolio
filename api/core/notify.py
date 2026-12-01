@@ -21,13 +21,15 @@ import re
 from contextvars import ContextVar
 from datetime import UTC
 from http.client import HTTPException
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request
 
 from django.conf import settings
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
 from core import abuse, alerts, ratelimit
+from core.outbound import NoRedirect as _NoRedirect  # noqa: F401
+from core.outbound import urlopen
 
 log = logging.getLogger(__name__)
 
@@ -123,20 +125,6 @@ EMAIL_TIMEOUT = 5
 class EmailFailed(Exception):
     """An email notice was not accepted. The message is never more than an
     error type or a status, so it cannot carry the key or a header."""
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    # A redirect is answered as an error, so the key is never sent on to
-    # another address.
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-_opener = build_opener(_NoRedirect)
-
-
-def urlopen(request, timeout):
-    return _opener.open(request, timeout=timeout)
 
 
 # Passkey names are the owner's own short labels. Anything else (an address,

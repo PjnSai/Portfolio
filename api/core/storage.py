@@ -16,9 +16,11 @@ import re
 import secrets
 from pathlib import Path
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from django.conf import settings
+
+from core.outbound import urlopen
 
 KEY = re.compile(r"[0-9a-f]{32}-[0-9]{2,4}\.webp")
 CV_KEY = re.compile(r"cv/[0-9a-f]{32}\.pdf")
@@ -100,7 +102,7 @@ class GcsStorage:
         request = Request(  # noqa: S310 - fixed http URL on the metadata server.
             self.METADATA_URL, headers={"Metadata-Flavor": "Google"}
         )
-        with urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+        with urlopen(request, timeout=TIMEOUT) as response:
             return json.loads(response.read(65_536))["access_token"]
 
     def _send(self, method, url, data=None, content_type=None):
@@ -108,7 +110,7 @@ class GcsStorage:
         if content_type:
             headers["Content-Type"] = content_type
         request = Request(url, data=data, headers=headers, method=method)  # noqa: S310
-        with urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+        with urlopen(request, timeout=TIMEOUT) as response:
             return response.read(MAX_READ)
 
     def _object(self, key):
