@@ -144,6 +144,8 @@ test("the theme menu works, or stays hidden without JavaScript", async ({ page }
     await expect(toggle).toBeHidden();
     return;
   }
+  // Under 760 px Theme is the last item in the open Menu panel.
+  if (combo().width < PHONE) await page.getByRole("button", { name: "Menu" }).click();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const choice = combo().scheme === "dark" ? "Light" : "Dark";
