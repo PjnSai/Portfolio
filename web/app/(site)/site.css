@@ -313,35 +313,60 @@ main:focus {
   order: 2;
 }
 
-/* Under 760 px with JavaScript the links fold behind the Menu button;
-   without it they wrap onto a second row and still work. The fold follows
-   data-theme, which the boot script sets before the first paint, not
+/* With JavaScript the links fold behind the Menu button under 1280 px, and
+   the closed bar is one row: name, Get in touch, Theme, Menu. Under 760 px
+   Get in touch and Theme leave the bar: Theme is the last item in the open
+   panel, and display:none keeps both out of the tab order. Without
+   JavaScript the links wrap onto a row of their own and still work. The fold
+   follows data-theme, which the boot script sets before the first paint, not
    data-enhanced, which comes after hydration: the nav keeps one height and
-   the page below it does not move. */
-@media (max-width: 759.98px) {
-  html[data-theme] .nav .nav__burger {
-    display: inline-flex;
-    align-items: center;
-    order: 2;
-  }
+   the page below it does not move. NavEnhancer uses the same 1280 px. */
+@media (max-width: 1279.98px) {
   html[data-theme] .nav .nav__cta {
     order: 1;
   }
+  html[data-theme] .nav .display {
+    order: 2;
+  }
+  html[data-theme] .nav .nav__burger {
+    display: inline-flex;
+    align-items: center;
+    order: 3;
+  }
   html[data-theme] .nav .nav__links {
     display: none;
-    flex-direction: column;
+    order: 4;
     padding-bottom: var(--s-2);
   }
   .nav[data-enhanced][data-open="true"] .nav__links {
     display: flex;
   }
+}
+@media (max-width: 759.98px) {
+  html[data-theme] .nav .nav__cta {
+    display: none;
+  }
+  html[data-theme] .nav .display {
+    order: 5;
+    width: 100%;
+    padding-bottom: var(--s-2);
+  }
+  html[data-theme] .nav .nav__links {
+    flex-direction: column;
+    padding-bottom: 0;
+  }
   .nav[data-enhanced][data-open="true"] .nav__links a {
     font-size: 1.25rem;
     width: 100%;
   }
+  .nav .display__panel {
+    position: static;
+    width: auto;
+    margin-top: var(--s-1);
+  }
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1280px) {
   .nav__links {
     order: 1;
     width: auto;
@@ -370,6 +395,11 @@ main:focus {
   html[data-theme] .display[hidden] {
     display: block !important;
     visibility: hidden;
+  }
+  @media (max-width: 759.98px) {
+    html[data-theme] .nav:not([data-open="true"]) .display {
+      display: none !important;
+    }
   }
   html[data-theme] .strip__toggle[hidden] {
     display: block !important;
@@ -457,12 +487,6 @@ main:focus {
 .swatch span:nth-child(3) {
   background: var(--c-accent-4);
 }
-@media (max-width: 759.98px) {
-  .display__toggle {
-    padding: 0 var(--s-1);
-  }
-}
-
 /* Section pager: one nav, styled per width. Under 1000 px a dot rail on the
    right edge; from 1000 px a numbered panel with labels on hover, focus and
    the current section; from 1280 px every label shows. Its colours are only
@@ -1566,7 +1590,7 @@ html[data-theme] .contact__wrap {
 }
 
 
-/* Name, Get in touch and Menu on one row on a phone. */
+/* Without JavaScript Get in touch stays in the bar on a phone: keep it compact. */
 @media (max-width: 759.98px) {
   .nav__inner {
     column-gap: var(--s-1);
