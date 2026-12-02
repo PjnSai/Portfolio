@@ -17,6 +17,7 @@
      rows on narrow screens. Scroll margins use it so nothing lands under it. */
   --nav-offset: var(--nav-measured, var(--nav-height));
   --line: 2px;
+  --line-thin: 1.5px;
   --gutter: max(var(--s-2), env(safe-area-inset-left), env(safe-area-inset-right));
 
   --t-small: 0.875rem;
@@ -24,6 +25,14 @@
   --t-h3: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
   --t-h2: clamp(2rem, 1.3rem + 3vw, 3.75rem);
   --t-h1: clamp(2.75rem, 1.2rem + 7vw, 7rem);
+
+  /* Letter-spacing per font: one for mono, four steps for the display face
+     (the larger the type, the tighter). The sans face is never tracked. */
+  --ls-mono: 0.02em;
+  --ls-display: -0.02em;
+  --ls-display-tight: -0.03em;
+  --ls-display-tighter: -0.04em;
+  --ls-display-tightest: -0.045em;
 
   --fg: var(--c-ink);
   --ground: var(--c-bg);
@@ -101,7 +110,7 @@ html[data-theme="dark"]:has(.site) {
   font-family: var(--font-mono);
   font-size: var(--t-small);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--ls-mono);
   text-transform: uppercase;
 }
 
@@ -194,7 +203,7 @@ main:focus {
   font-size: var(--t-small);
   line-height: 1.4;
   padding: 2px var(--s-1);
-  border: 1.5px solid currentColor;
+  border: var(--line-thin) solid currentColor;
   border-radius: 4px;
 }
 
@@ -258,9 +267,9 @@ main:focus {
 }
 .nav__name {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: 1.125rem;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-display);
   text-decoration: none;
   margin-right: auto;
   min-height: 44px;
@@ -524,7 +533,7 @@ main:focus {
   gap: var(--s-1);
   font: inherit;
   background: var(--c-bg);
-  border: 1.5px solid var(--c-ink);
+  border: var(--line-thin) solid var(--c-ink);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -556,7 +565,7 @@ main:focus {
   .pager__next {
     pointer-events: auto;
     background: var(--c-bg);
-    border: 1.5px solid var(--c-ink);
+    border: var(--line-thin) solid var(--c-ink);
   }
   .pager ol {
     border-right: 0;
@@ -639,7 +648,7 @@ main:focus {
     font-family: var(--font-mono);
     font-size: var(--t-small);
     background: var(--c-bg);
-    border: 1.5px solid var(--c-ink);
+    border: var(--line-thin) solid var(--c-ink);
     border-radius: 4px;
   }
   .pager__next {
@@ -713,10 +722,10 @@ main > section:not(.strip),
 .section-header h2,
 .page__header h1 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h2);
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--ls-display-tight);
   margin-top: var(--s-1);
   max-width: 20ch;
   scroll-margin-top: var(--s-1);
@@ -775,10 +784,10 @@ main > section:not(.strip),
 }
 .hero__name {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h1);
   line-height: 0.92;
-  letter-spacing: -0.045em;
+  letter-spacing: var(--ls-display-tightest);
   overflow-wrap: normal;
   word-break: normal;
   hyphens: manual;
@@ -819,7 +828,7 @@ main > section:not(.strip),
   width: 10px;
   height: 10px;
   background: var(--c-primary);
-  border: 1.5px solid var(--c-ink);
+  border: var(--line-thin) solid var(--c-ink);
 }
 
 /* Portrait: 4:5 in the primary block with an ink block offset behind it. */
@@ -892,7 +901,7 @@ main > section:not(.strip),
     transparent 0 10px,
     color-mix(in srgb, currentColor 22%, transparent) 10px 12px
   );
-  border: 1.5px solid currentColor;
+  border: var(--line-thin) solid currentColor;
   border-radius: 6px;
 }
 .picture--empty span {
@@ -929,7 +938,7 @@ main > section:not(.strip),
   margin: 0;
   padding: 0;
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--w-heading);
   font-size: clamp(1.125rem, 1rem + 0.8vw, 1.5rem);
 }
 .strip__list li + li::before {
@@ -1022,7 +1031,7 @@ html[data-theme] .strip__list,
   height: 100%;
   object-fit: cover;
   border-radius: 6px;
-  border: 1.5px solid currentColor;
+  border: var(--line-thin) solid currentColor;
 }
 .card__body {
   padding: var(--s-2) var(--s-3) var(--s-3);
@@ -1040,10 +1049,10 @@ html[data-theme] .strip__list,
 }
 .card__title {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h3);
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-display);
   margin-block: var(--s-1);
 }
 .card__title a {
@@ -1109,10 +1118,10 @@ html[data-theme] .strip__list,
 }
 .tile__value {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: 2.5rem;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--ls-display-tight);
 }
 .tile__label {
   font-family: var(--font-mono);
@@ -1142,10 +1151,10 @@ html[data-theme] .strip__list,
   display: grid;
   gap: var(--s-1);
   padding-block: var(--s-3);
-  border-top: 1.5px solid var(--c-ink);
+  border-top: var(--line-thin) solid var(--c-ink);
 }
 .timeline__entry:last-child {
-  border-bottom: 1.5px solid var(--c-ink);
+  border-bottom: var(--line-thin) solid var(--c-ink);
 }
 .timeline__when,
 .timeline__place {
@@ -1155,7 +1164,7 @@ html[data-theme] .strip__list,
 .timeline h3,
 .skill-group h3 {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--w-heading);
   font-size: var(--t-h3);
   line-height: 1.15;
 }
@@ -1472,7 +1481,7 @@ html[data-theme] .contact__wrap {
 }
 .placeholder-page h1 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h2);
 }
 
@@ -1482,10 +1491,10 @@ html[data-theme] .contact__wrap {
 }
 .case__header h1 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h1);
   line-height: 0.95;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--ls-display-tighter);
   margin-block: var(--s-2) var(--s-3);
 }
 .case__header .prose {
@@ -1499,9 +1508,9 @@ html[data-theme] .contact__wrap {
 }
 .case__main > h2 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-display);
   margin-block: var(--s-6) var(--s-2);
 }
 .case__main > h2:first-child {
@@ -1513,7 +1522,7 @@ html[data-theme] .contact__wrap {
   margin: 0;
 }
 .facts div {
-  border-top: 1.5px solid var(--c-ink);
+  border-top: var(--line-thin) solid var(--c-ink);
   padding-top: var(--s-1);
 }
 .facts dt {
@@ -2072,7 +2081,7 @@ html[data-theme] .contact__wrap {
 }
 .doc__body h2 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h3);
   line-height: 1.15;
   margin: var(--s-6) 0 var(--s-2);

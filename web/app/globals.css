@@ -12,6 +12,9 @@
   --on-notice: #161412;
   --danger: #a1221a;
   --ok: #3f6b1f;
+  /* Weights of the display face, shared by the public and admin styles. */
+  --w-display: 800;
+  --w-heading: 700;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -67,11 +70,11 @@ body {
 }
 .prose h3 {
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: var(--w-heading);
 }
 .prose h4 {
   font-size: 1.05rem;
-  font-weight: 700;
+  font-weight: var(--w-heading);
 }
 .prose ul {
   list-style: disc;
