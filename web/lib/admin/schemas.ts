@@ -180,6 +180,15 @@ export const settingsSchema = z.strictObject({
   contact_form: z.boolean(),
   showcase_layout: z.enum(LAYOUTS),
   layout_switcher: z.boolean(),
+  font_pair: z.enum(["default", "fraunces-geist", "schibsted-jetbrains", "hanken-plex"]).optional(),
+  heading_weight: z.enum(["default", "medium", "light"]).optional(),
+  text_size: z.enum(["default", "large"]).optional(),
+  border_weight: z.enum(["default", "fine", "bold"]).optional(),
+  section_label: z.enum(["numbered", "plain", "none"]).optional(),
+  hero_text: z.enum(["default", "compact", "large"]).optional(),
+  show_stat_tiles: z.boolean().optional(),
+  show_skills_ticker: z.boolean().optional(),
+  show_side_tabs: z.boolean().optional(),
   seo: z
     .strictObject(Object.fromEntries(SEO_PAGES.map((page) => [page, pageSeo.optional()])))
     .optional(),
