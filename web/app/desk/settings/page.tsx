@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminApp";
 import { ContentForm, type SaveResult } from "@/components/admin/ContentForm";
 import { LimitsCard } from "@/components/admin/inbox/LimitsCard";
+import { LookForm } from "@/components/admin/LookForm";
 import { RetentionCard } from "@/components/admin/inbox/RetentionCard";
 import { PaletteList } from "@/components/admin/palettes/PaletteList";
 import { privacyWarnings, PublishBar, type Warning } from "@/components/admin/PublishBar";
@@ -99,6 +100,21 @@ export default function SettingsPage() {
           schema={settingsSchema}
           submitLabel="Save settings"
           onSave={(changes) => save(changes, "Settings saved.")}
+        />
+      </section>
+
+      <section aria-labelledby="look" className="mb-12">
+        <h2 id="look" className="mb-2 text-2xl font-extrabold">
+          Look
+        </h2>
+        <p className="mb-4 text-sm text-muted">
+          Changes reach visitors only after you press Publish and the site is built again. The font
+          pair is chosen when the build starts.
+        </p>
+        <LookForm
+          key={key}
+          draft={data.draft}
+          onSave={(changes) => save(changes, "Look saved.")}
         />
       </section>
 
