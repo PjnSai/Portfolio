@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { fontVariables } from "@/lib/fonts";
+import { FONT_PAIR, fontVariables } from "chosen-font-pair";
 import { BOOT_SCRIPT } from "@/lib/public/boot-script";
 import { lookAttributes, lookFrom } from "@/lib/public/look";
 import { defaultPalette, paletteCss, paletteMode, validPalettes } from "@/lib/public/tokens";
@@ -21,6 +21,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const site = await loadSite();
   const palettes = validPalettes(site.palettes);
   const start = defaultPalette(palettes, site.settings.default_palette_id);
+  const look = lookFrom(site.settings);
+  // next.config.ts built in the pair the settings named when the build began;
+  // if they have changed since, stop rather than ship fonts that do not match.
+  if (look.font_pair !== FONT_PAIR) {
+    throw new Error(`The settings name the "${look.font_pair}" font pair but the build has "${FONT_PAIR}". Build again.`);
+  }
   return (
     <html
       lang="en-GB"
@@ -28,7 +34,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-palette={start?.id}
       data-palette-mode={paletteMode(site.settings.palette_mode)}
       data-palettes={palettes.map((palette) => palette.id).join(" ")}
-      {...lookAttributes(lookFrom(site.settings))}
+      {...lookAttributes(look)}
       suppressHydrationWarning
     >
       <head>
