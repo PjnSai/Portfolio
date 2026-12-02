@@ -20,11 +20,15 @@
   --line-thin: 1.5px;
   --gutter: max(var(--s-2), env(safe-area-inset-left), env(safe-area-inset-right));
 
-  --t-small: 0.875rem;
-  --t-body: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
-  --t-h3: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
-  --t-h2: clamp(2rem, 1.3rem + 3vw, 3.75rem);
-  --t-h1: clamp(2.75rem, 1.2rem + 7vw, 7rem);
+  /* Every size is its own fluid value times --t-scale, so one number (the
+     text size option) moves them all together. Sizes written out further
+     down carry the same factor. */
+  --t-scale: 1;
+  --t-small: calc(0.875rem * var(--t-scale));
+  --t-body: calc(clamp(1rem, 0.96rem + 0.2vw, 1.125rem) * var(--t-scale));
+  --t-h3: calc(clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem) * var(--t-scale));
+  --t-h2: calc(clamp(2rem, 1.3rem + 3vw, 3.75rem) * var(--t-scale));
+  --t-h1: calc(clamp(2.75rem, 1.2rem + 7vw, 7rem) * var(--t-scale));
 
   /* Letter-spacing per font: one for mono, four steps for the display face
      (the larger the type, the tighter). The sans face is never tracked. */
@@ -61,6 +65,9 @@ html[data-heading-weight="light"] .site {
   --w-display: 400;
   --w-heading: 400;
 }
+html[data-text-size="large"] .site {
+  --t-scale: 1.125;
+}
 html[data-border-weight="fine"] .site {
   --line: 1px;
   --line-thin: 1px;
@@ -84,7 +91,7 @@ html[data-hero-text="compact"] .hero {
   padding-block: var(--s-4) var(--s-6);
 }
 /* A long word wraps rather than run past the screen. */
-html:is([data-hero-text="compact"], [data-hero-text="large"]) .hero__name {
+html:is([data-hero-text="compact"], [data-hero-text="large"], [data-text-size="large"]) .hero__name {
   overflow-wrap: break-word;
 }
 html[data-section-label="none"] .section-header h2 {
@@ -312,7 +319,7 @@ main:focus {
 .nav__name {
   font-family: var(--font-display);
   font-weight: var(--w-display);
-  font-size: 1.125rem;
+  font-size: calc(1.125rem * var(--t-scale));
   letter-spacing: var(--ls-display);
   text-decoration: none;
   margin-right: auto;
@@ -414,7 +421,7 @@ main:focus {
     padding-bottom: 0;
   }
   .nav[data-enhanced][data-open="true"] .nav__links a {
-    font-size: 1.25rem;
+    font-size: calc(1.25rem * var(--t-scale));
     width: 100%;
   }
   .nav .display__panel {
@@ -552,7 +559,7 @@ main:focus {
 
 .site {
   /* Width of the panel from 1000 px; the page keeps this much room for it. */
-  --pager-room: 152px;
+  --pager-room: calc(152px * var(--t-scale));
   /* Width of the rail under 1000 px. */
   --rail: 44px;
 }
@@ -851,7 +858,7 @@ main > section:not(.strip),
 .hero__text > .placeholder {
   margin-top: var(--s-3);
   max-width: 52ch;
-  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+  font-size: calc(clamp(1.0625rem, 1rem + 0.3vw, 1.25rem) * var(--t-scale));
 }
 .hero__actions {
   display: flex;
@@ -983,7 +990,7 @@ main > section:not(.strip),
   padding: 0;
   font-family: var(--font-display);
   font-weight: var(--w-heading);
-  font-size: clamp(1.125rem, 1rem + 0.8vw, 1.5rem);
+  font-size: calc(clamp(1.125rem, 1rem + 0.8vw, 1.5rem) * var(--t-scale));
 }
 .strip__list li + li::before {
   content: "/";
@@ -1163,7 +1170,7 @@ html[data-theme] .strip__list,
 .tile__value {
   font-family: var(--font-display);
   font-weight: var(--w-display);
-  font-size: 2.5rem;
+  font-size: calc(2.5rem * var(--t-scale));
   line-height: 1;
   letter-spacing: var(--ls-display-tight);
 }
@@ -1175,7 +1182,7 @@ html[data-theme] .strip__list,
 }
 @container (min-width: 200px) {
   .tile__value {
-    font-size: 3.5rem;
+    font-size: calc(3.5rem * var(--t-scale));
   }
 }
 @media (min-width: 1000px) {
@@ -1241,7 +1248,7 @@ html[data-theme] .strip__list,
   padding: 0;
 }
 .section--contact .prose {
-  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.5rem);
+  font-size: calc(clamp(1.125rem, 1rem + 0.5vw, 1.5rem) * var(--t-scale));
 }
 
 /* The contact form. It sits in a card of ink on the page colour inside the
@@ -1543,7 +1550,7 @@ html[data-theme] .contact__wrap {
 }
 .case__header .prose {
   max-width: 60ch;
-  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+  font-size: calc(clamp(1.0625rem, 1rem + 0.3vw, 1.25rem) * var(--t-scale));
 }
 .case__grid {
   display: grid;
@@ -1553,7 +1560,7 @@ html[data-theme] .contact__wrap {
 .case__main > h2 {
   font-family: var(--font-display);
   font-weight: var(--w-display);
-  font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+  font-size: calc(clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem) * var(--t-scale));
   letter-spacing: var(--ls-display);
   margin-block: var(--s-6) var(--s-2);
 }
