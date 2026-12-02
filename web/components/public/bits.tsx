@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { apiOrigin } from "@/lib/api-base";
 import type { Accent, ImageSlot, Stat } from "@/lib/public/content";
+import type { SectionLabel } from "@/lib/public/look";
 import type { SiteMedia } from "@/lib/site";
 import { jsonLd } from "@/lib/seo";
 import { srcset } from "@/lib/site";
@@ -21,17 +22,19 @@ export function SectionHeader({
   label,
   title,
   id,
+  labelStyle = "numbered",
 }: {
   number: string;
   label: string;
   title: string;
   id: string;
+  labelStyle?: SectionLabel;
 }) {
   return (
     <header className="section-header">
-      <p className="label">
-        {number} / {label}
-      </p>
+      {labelStyle === "none" ? null : (
+        <p className="label">{labelStyle === "plain" ? label : `${number} / ${label}`}</p>
+      )}
       <h2 id={id} tabIndex={-1}>
         {title}
       </h2>

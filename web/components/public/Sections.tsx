@@ -12,6 +12,7 @@ import {
   type SkillGroup,
 } from "@/lib/public/content";
 import { Markdown, safeHref } from "@/lib/markdown";
+import { lookFrom } from "@/lib/public/look";
 import type { PublicSite, SiteSection } from "@/lib/site";
 import { Button, Picture, Placeholder, SectionHeader, StatTiles, Tags } from "./bits";
 import { ContactBlock } from "./ContactBlock";
@@ -157,7 +158,7 @@ function Content({ entry, site, model }: { entry: PageSection; site: PublicSite;
               <p className="about__location">Based in {text(section.location)}</p>
             ) : null}
           </div>
-          <StatTiles stats={statsFor(site, model)} />
+          {lookFrom(site.settings).show_stat_tiles ? <StatTiles stats={statsFor(site, model)} /> : null}
         </div>
       );
     case "projects": {
@@ -295,6 +296,7 @@ export function SectionBlock({ entry, site, model }: { entry: PageSection; site:
           label={entry.label}
           title={entry.section.title}
           id={`${entry.anchor}-title`}
+          labelStyle={lookFrom(site.settings).section_label}
         />
         <Content entry={entry} site={site} model={model} />
       </div>
