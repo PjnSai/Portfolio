@@ -89,6 +89,8 @@ export function NavEnhancer() {
     // or back to the top from the last. It moves focus as the links do.
     const next = document.querySelector<HTMLButtonElement>("[data-pager-next]");
     const nextLabel = next?.querySelector<HTMLElement>("[data-pager-next-label]");
+    // The pager button is also called Back to top at the bottom; the footer link keeps its words and gets its own name, which still contains them.
+    if (next) document.querySelector(".footer a[href='#top']")?.setAttribute("aria-label", "Back to top of the page");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let marked = -1;
     let jumped: { index: number; until: number } | null = null;

@@ -41,6 +41,11 @@
 html:has(.site) {
   background: var(--c-bg);
   color-scheme: light dark;
+  /* The sticky nav's height (56px is --nav-height) plus 8px (--s-1), so a
+     control that takes focus is never scrolled in under it, ring included.
+     The scroll margins below carry only the gap beyond that, so anchor jumps
+     land where they always did. */
+  scroll-padding-top: calc(var(--nav-measured, 56px) + 8px);
 }
 html[data-theme="light"]:has(.site) {
   color-scheme: light;
@@ -688,11 +693,11 @@ main > section:not(.strip),
 /* The hero's snap point is the top of the page, under the sticky nav, so a
    re-snap after the script changes the layout does not move the page. */
 .hero {
-  scroll-margin-top: calc(var(--nav-offset) + var(--s-1));
+  scroll-margin-top: 0;
 }
 
 .section {
-  scroll-margin-top: calc(var(--nav-offset) + var(--s-1));
+  scroll-margin-top: 0;
   padding-block: var(--s-8);
   border-top: var(--line) solid var(--c-ink);
 }
@@ -714,7 +719,7 @@ main > section:not(.strip),
   letter-spacing: -0.03em;
   margin-top: var(--s-1);
   max-width: 20ch;
-  scroll-margin-top: calc(var(--nav-offset) + var(--s-2));
+  scroll-margin-top: var(--s-1);
 }
 .section-header h2:focus,
 .hero__name:focus,
@@ -736,6 +741,11 @@ main > section:not(.strip),
 .section__more {
   margin-top: var(--s-4);
   font-weight: 600;
+}
+.section__more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 /* The one dark section: projects on ink. */
@@ -854,6 +864,13 @@ main > section:not(.strip),
   }
   .portrait {
     justify-self: end;
+  }
+}
+/* The ink block sits 16 px right of the portrait; under 1000 px that would
+   reach into the pager rail, so the portrait moves left by as much. */
+@media (min-width: 760px) and (max-width: 999.98px) {
+  .portrait {
+    margin-right: var(--s-2);
   }
 }
 
@@ -1405,7 +1422,11 @@ html[data-theme] .contact__wrap {
 .cv-viewer__scroll {
   display: grid;
   gap: var(--s-2);
-  max-height: calc(100dvh - 14rem);
+  /* The 14rem stands for the bar and text above; at large text it left no
+     room, so the pages are never shorter than 40dvh and the popup scrolls
+     as a whole instead. */
+  max-height: max(calc(100dvh - 14rem), 40dvh);
+  flex-shrink: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -1712,21 +1733,30 @@ html[data-theme] .contact__wrap {
 .showcase__dots {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* The button is the 44 by 44 px target; the 24 px square is drawn inside it. */
 .showcase__dot {
-  width: 24px;
-  height: 24px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border: var(--line) solid var(--fg);
-  border-radius: 4px;
+  border: 0;
   background: transparent;
   cursor: pointer;
 }
-.showcase__dot[aria-current] {
+.showcase__dot::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: var(--line) solid var(--fg);
+  border-radius: 4px;
+}
+.showcase__dot[aria-current]::before {
   background: var(--fg);
 }
 
@@ -2001,14 +2031,14 @@ html[data-theme] .contact__wrap {
 }
 
 @media (forced-colors: active) {
-  .showcase__dot,
+  .showcase__dot::before,
   .showcase__switch label,
   .strip__toggle,
   .sheet,
   .pages a {
     border-color: CanvasText;
   }
-  .showcase__dot[aria-current],
+  .showcase__dot[aria-current]::before,
   .pages a[aria-current="page"] {
     forced-color-adjust: none;
     background: Highlight;
