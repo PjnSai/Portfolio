@@ -5,6 +5,7 @@ import { HomeEnhancer } from "@/components/public/HomeEnhancer";
 import { Hero, SectionBlock, SkillsStrip } from "@/components/public/Sections";
 import { SectionPager } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
+import { lookFrom } from "@/lib/public/look";
 import { hiddenMetadata, homeMetadata, personData } from "@/lib/public/meta";
 import { loadSite } from "@/lib/site";
 
@@ -27,16 +28,17 @@ export default async function Home() {
     );
   }
   const model = pageModel(site);
+  const look = lookFrom(site.settings);
   return (
     <>
       <JsonLd data={personData(site, model)} />
       <Hero site={site} model={model} />
-      <SkillsStrip site={site} />
+      {look.show_skills_ticker ? <SkillsStrip site={site} /> : null}
       {model.sections.map((entry) => (
         <SectionBlock key={entry.anchor} entry={entry} site={site} model={model} />
       ))}
       <CvBlock />
-      <SectionPager sections={model.sections} />
+      {look.show_side_tabs ? <SectionPager sections={model.sections} /> : null}
       <HomeEnhancer />
     </>
   );

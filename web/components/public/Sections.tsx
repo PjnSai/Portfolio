@@ -158,7 +158,7 @@ function Content({ entry, site, model }: { entry: PageSection; site: PublicSite;
               <p className="about__location">Based in {text(section.location)}</p>
             ) : null}
           </div>
-          <StatTiles stats={statsFor(site, model)} />
+          {lookFrom(site.settings).show_stat_tiles ? <StatTiles stats={statsFor(site, model)} /> : null}
         </div>
       );
     case "projects": {
