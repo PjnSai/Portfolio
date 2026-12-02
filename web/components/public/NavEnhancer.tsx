@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 import { currentSection, nextStep } from "@/lib/public/sections";
 
-const MOBILE = "(max-width: 759.98px)";
+/** Under this the links fold behind the Menu button (site.css uses the same 1280 px). */
+const FOLDED = "(max-width: 1279.98px)";
 /** Input that can scroll the page: the first one turns scroll snapping on. */
 const SNAP_TRIGGERS = ["wheel", "touchstart", "keydown"] as const;
 
@@ -52,7 +53,8 @@ export function NavEnhancer() {
 
     const onBurger = () => setOpen(!isOpen());
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && isOpen()) {
+      // An open Theme panel takes the first Escape (DisplayMenu closes it).
+      if (event.key === "Escape" && isOpen() && !menu.querySelector('[data-display-toggle][aria-expanded="true"]')) {
         setOpen(false);
         burger.focus();
       }
@@ -62,9 +64,9 @@ export function NavEnhancer() {
       const next = event.relatedTarget;
       if (isOpen() && !(next instanceof Node && menu.contains(next))) setOpen(false);
     };
-    const mobile = window.matchMedia(MOBILE);
+    const folded = window.matchMedia(FOLDED);
     const onResize = () => {
-      if (!mobile.matches) setOpen(false);
+      if (!folded.matches) setOpen(false);
     };
 
     const onClick = (event: MouseEvent) => {
@@ -87,6 +89,8 @@ export function NavEnhancer() {
     // or back to the top from the last. It moves focus as the links do.
     const next = document.querySelector<HTMLButtonElement>("[data-pager-next]");
     const nextLabel = next?.querySelector<HTMLElement>("[data-pager-next-label]");
+    // The pager button is also called Back to top at the bottom; the footer link keeps its words and gets its own name, which still contains them.
+    if (next) document.querySelector(".footer a[href='#top']")?.setAttribute("aria-label", "Back to top of the page");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let marked = -1;
     let jumped: { index: number; until: number } | null = null;
@@ -147,13 +151,13 @@ export function NavEnhancer() {
     document.addEventListener("keydown", onKey);
     menu.addEventListener("focusout", onFocusOut);
     document.addEventListener("click", onClick);
-    mobile.addEventListener("change", onResize);
+    folded.addEventListener("change", onResize);
     return () => {
       burger.removeEventListener("click", onBurger);
       document.removeEventListener("keydown", onKey);
       menu.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("click", onClick);
-      mobile.removeEventListener("change", onResize);
+      folded.removeEventListener("change", onResize);
       observer?.disconnect();
       next?.removeEventListener("click", onNext);
       window.removeEventListener("scroll", onScroll);

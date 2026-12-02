@@ -12,7 +12,9 @@ type Props = {
 
 // Links are real fragments on the home page ("/#projects"), so they work with no
 // JavaScript, from any page, and from a shared URL. NavEnhancer adds the burger
-// menu and the current-section marker when JavaScript runs.
+// menu and the current-section marker when JavaScript runs. The Get in touch
+// link and the Theme control sit inside the nav so that, under 1280 px, they
+// move into the open menu panel (the CSS places them) instead of being repeated.
 export function SiteNav({ name, sections, contact, palettes = [], defaultId }: Props) {
   return (
     <header className="nav" data-nav>
@@ -42,13 +44,13 @@ export function SiteNav({ name, sections, contact, palettes = [], defaultId }: P
               </li>
             ))}
           </ul>
+          {contact ? (
+            <a className="btn btn--fill nav__cta" href={`/#${contact}`}>
+              Get in touch
+            </a>
+          ) : null}
+          <DisplayMenu palettes={palettes} defaultId={defaultId} />
         </nav>
-        {contact ? (
-          <a className="btn btn--fill nav__cta" href={`/#${contact}`}>
-            Get in touch
-          </a>
-        ) : null}
-        <DisplayMenu palettes={palettes} defaultId={defaultId} />
       </div>
     </header>
   );

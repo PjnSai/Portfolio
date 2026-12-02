@@ -488,3 +488,66 @@ The Turnstile check, cache purge, deploy hook and Cloud Storage (and its token s
 Done: the Cloudflare Access signing key fetch (`core/access.py`) stays on PyJWT's `PyJWKClient`. PyJWT 2.15.1, the version pinned in `api/requirements.txt`, builds its own opener with a handler that refuses redirects, so a 3xx fails, nothing follows it and the admin request is refused. Moving the fetch to `core/outbound.py` would have meant rewriting the client's key-set cache, its one refresh for an unknown kid, its 30-second cooldown and its lock, so it was not done. `test_access_keys.py` runs the real client against a local server (redirects, bad key sets, refresh and rotation), so a future PyJWT version that dropped the refusal would fail the tests.
 
 Open redirects: no page or route reads a next, return or redirect value; the API has no redirect (`APPEND_SLASH` is off) and the site's only one is `/desk` to `/desk/sections`. `test_open_redirect.py` walks every API route and `web/tests/redirects.test.ts` checks every navigation target in the web source.
+
+## Nav is one row at every width; links fold behind Menu under 1280 px (design pass 1a)
+
+The sticky nav was 114 px tall at 390, 166 px at 768 and 114 px at 1024, because the links, Get in touch and Theme wrapped onto extra rows below 1280 px. With JavaScript the closed bar is now one row, at most 64 px, from 320 to 1440 px: the links fold behind the Menu button under 1280 px (was 760 px; `FOLDED` in `NavEnhancer.tsx` and the media queries in `site.css` change together). From 760 to 1279 px the bar is name, Get in touch, Theme, Menu. Under 760 px it is the name and Menu only: Get in touch and Theme leave the bar, and Theme is the last item in the open panel. Hidden items are `display: none`, so they are not tabbable.
+
+There is still one Theme control and one Get in touch link in the DOM. Both moved inside the Main `<nav>` (after the links, in the order Get in touch then Theme), and CSS places them, so the existing close-on-focus-leaves rule keeps the open menu open while focus is on Theme. The cost is that Get in touch and Theme are now inside the Main landmark. A closed Theme under 760 px is hidden with `display: none !important` in the `base` layer, because the held-place rule for the not-yet-shown Theme button is `!important` in that layer and beats any unlayered rule. An open Theme panel takes the first Escape and the menu the second (about 100 bytes of JavaScript); otherwise one Escape closed both and left focus on a hidden button. Without JavaScript nothing changes in kind: the links wrap onto a row of their own, now from 760 px up as well.
+
+Tests that encoded the old layout, changed only where they depended on it: `e2e/public.spec.ts` "tabbing past the open menu closes it" now tabs out from Theme, the last control in the open phone menu (tabbing off the last link now lands on Theme, inside the menu); `e2e/pager.spec.ts` "the pager steps aside for the menus" opens Menu below 1280 px (was 760) and opens Menu before Theme below 760 px; `matrix/matrix.spec.ts` "the nav and the burger menu work" expects the burger below 1280 px (was 760); `matrix/matrix.spec.ts` "the theme menu works" opens Menu first under 760 px, where Theme is inside the panel. No assertion was removed or loosened.
+
+## Focus, tap targets, CV popup, footer link and portrait (design pass 1b)
+
+Five fixes, found by measuring in Chromium first. The tests are in `e2e/design-1b.spec.ts` (new file); no existing test was changed.
+
+- **Focus under the sticky nav.** A Tab or Shift+Tab walk at 768 and 1280 px left controls under the bar (an input at top 0, the "privacy notice" link at 35, with the bar 62 px tall). `html:has(.site)` now has `scroll-padding-top: calc(var(--nav-measured, 56px) + 8px)`: the measured nav height (56 px is `--nav-height`, the fallback without JavaScript) plus 8 px, so the focus ring is not cut off either. Plain nav height left some card links 3 px under the bar at 390 px, where Chromium stops a little short of the padded edge. The scroll margins on `.hero`, `.section` and the section heading lost the nav height and the same 8 px (now 0, 0 and 8 px), so anchor jumps still land with the section 70 px and the heading 166 px (198 px at 1280) from the top, as before. Measured with `goto /#id` before and after: the same at 390, 768 and 1280 px for About, Projects, Experience and Skills. Education and Contact moved by 1 to 3 px (education at 390 px: 60 to 57); both sit below 70 in the old run as well, from layout moving after the jump. The scroll position itself rose by about 80 px at 390 px because the page is taller (see tap targets).
+- **Tap targets.** The showcase dot buttons are 44 by 44 px with the 24 px square drawn in `::before` (the gap between dots is gone, so eight dots take two rows at 320 px); "View all projects" is `inline-flex` with a 44 px minimum height. Previous, Next and Send were already 44 px; the 38 px seen at 320 px was taken during the section's enter transition. Links inside running text are not in scope.
+- **CV popup.** Only 320 by 568 px with text at 200% failed: the page scroller was squeezed to 0 px. `.cv-viewer__scroll` is now `max-height: max(calc(100dvh - 14rem), 40dvh)` with `flex-shrink: 0`, so the popup scrolls as a whole when it has to and the close button stays reachable.
+- **Two controls named Back to top.** The pager button must keep that name (existing tests), and the footer link must keep it without JavaScript. `NavEnhancer` therefore gives the footer link `aria-label="Back to top of the page"` when the pager button exists, which contains the visible words (WCAG 2.5.3) and differs from the button's name. Hiding the footer link was rejected: it would drop out of the footer list that `pages.spec.ts` checks and could lose focus while it had it. About 0.1 kB of JavaScript: home 148.6 kB of 150.
+- **Portrait and pager at 760 to 999 px.** The ink block behind the portrait (`.portrait::before`, 16 px right) reached 8 px into the 44 px rail. The existing overlap test cannot see a pseudo-element, so it passed; the new test measures the block. The portrait takes a 16 px right margin in that range.
+
+Known and accepted limit: at 760 to 1279 px the bar reads name, Get in touch, Theme, Menu, but the tab order is Menu, the links, Get in touch, Theme, because one set of elements has to serve both this layout and the 1280 px one. The owner plans a keyboard check at the end of the design pass.
+
+## Design tokens for weights, thin borders and letter-spacing (design pass 2)
+
+Nothing visible changed. Every new token holds the value that was written out before, and the rules now read the token. Computed font-weight, the four border widths, letter-spacing, font-size, line-height and font-family were dumped for every element (and its `::before` and `::after`) on the home page, `/projects` and one case study, at 390 and 1280 px in light and dark: all 12 before and after files are identical. Home JavaScript is unchanged (142.5 kB of 150).
+
+- **Weights.** `--w-display: 800` and `--w-heading: 700`, defined once in `globals.css` so the admin `.prose` headings share them. The display face uses 800 for the name, titles and page headings; 700 is used for the strip list, timeline and skill group headings and the admin prose h3 and h4.
+- **Thin border.** `--line-thin: 1.5px` beside `--line: 2px` in `.site`. The two are kept apart on purpose: joining them would change how the tags, pager button, timeline rules, facts and empty pictures look.
+- **Letter-spacing.** `--ls-mono` (0.02em) and four display steps, `--ls-display` (-0.02em), `--ls-display-tight` (-0.03em), `--ls-display-tighter` (-0.04em) and `--ls-display-tightest` (-0.045em). The sans face is not tracked, so it has no token.
+
+Left alone, so that no value moves:
+- Weights 600, 500 and 400. They are labels, buttons and form text, not heading weights.
+- The admin prose borders (4px quote rule, 1px code block) and the outline and underline widths. They have no matching token and are not part of the public design.
+- Font-size literals (1.125rem, 1.25rem, 2.5rem, 3.5rem, 0.9em and five `clamp()` values). None equals an existing `--t-*` token, and a new type scale would change sizes. Most sizes already use `--t-small`, `--t-body`, `--t-h3`, `--t-h2` and `--t-h1`. A single base size can later be switched at `--t-body` on `.site`, but the other tokens are independent rem values and would first have to be redefined as multiples of it.
+
+## Site look options in the settings (design pass 3, API)
+
+Nine options join the site settings, stored in the draft and published JSON beside the palette choice and written by the same route: `PATCH /admin/settings` (signed-in session, the admin request cap, audit entry `settings_changed` on success only). Publish copies them to `GET /api/v1/site` under `settings`. The lists are defined once, in `core/site_options.py`, and the serializer and the defaults are built from it.
+
+- `font_pair`: `default`, `fraunces-geist`, `schibsted-jetbrains`, `hanken-plex`.
+- `heading_weight`: `default`, `medium`, `light`.
+- `text_size`: `default`, `large`.
+- `border_weight`: `default`, `fine`, `bold`.
+- `section_label`: `numbered`, `plain`, `none`.
+- `hero_text`: `default`, `compact`, `large`.
+- `show_stat_tiles`, `show_skills_ticker`, `show_side_tabs`: true or false.
+
+Every default is today's look (`numbered` is today's "01 / ABOUT"), so a site that nobody touches looks exactly as it does now. Migration 0026 writes the defaults into the draft and into a published copy that is not empty, leaving values already there alone; a copy that was never published stays empty. It adds nothing to the revision history, so the settings page shows unpublished changes once, until the next Publish.
+
+Unknown values are refused with a 400 and nothing is tidied: a different case, a stray space or an empty string is not a listed value. A switch takes only a JSON true or false, never "true", 0, 1 or null. A partial update keeps every field it does not name.
+
+The API stores only the slug. The fonts, weights and sizes belong to the web side: they depend on files, licences and a stylesheet that the API has no part in, so changing a font or a size is a web change and needs no migration or API release. The API also stays free of CSS and font names that could be passed through to a page.
+
+The exclusion list `NOT_TEXT_SETTINGS` in `api/tests/test_devmode_seed.py` was widened for the six slug settings, because they are fixed keywords, not text a visitor reads. No assertion in that test was changed.
+
+## Admin settings schema and running the full e2e (design pass 3, web follow-up)
+
+The settings page checks the draft against `settingsSchema` (`web/lib/admin/schemas.ts`) before it saves, and that schema refuses any key it does not list. Once migration 0026 had put the nine look options into the draft, every save of the General settings stopped with "Unrecognized keys" before anything was sent to the API. The e2e test "settings save with the palette choice in the draft" caught it.
+
+- The schema now lists the nine options as optional keys: `font_pair`, `heading_weight`, `text_size`, `border_weight`, `section_label`, `hero_text`, `show_stat_tiles`, `show_skills_ticker` and `show_side_tabs`, with the same allowed values as `core/site_options.py`. They are optional because a site that was never published has empty settings.
+- This is a stopgap so that saving works. The /desk controls for the options (prompt 5) build on these fields and must reuse them, not add them again.
+- No test was changed and no assertion was loosened. Unit tests: 910 passed. `admin.spec.ts` alone: 81 passed.
+
+Run the full e2e with `--workers=1` (`npx playwright test --workers=1`, about 9 minutes). With the default parallel workers, `contact.spec.ts` posts real messages and spam to the same API that the inbox test is counting, so the folder counts in "the list shows the messages newest first, with a count on each folder" can be wrong (it read Spam 11 where 2 was expected). The same run with one worker passed: 377 passed, 5 skipped, 0 failed. No test was changed for this. Making the inbox test independent of other files is left for later.

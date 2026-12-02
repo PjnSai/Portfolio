@@ -17,6 +17,7 @@
      rows on narrow screens. Scroll margins use it so nothing lands under it. */
   --nav-offset: var(--nav-measured, var(--nav-height));
   --line: 2px;
+  --line-thin: 1.5px;
   --gutter: max(var(--s-2), env(safe-area-inset-left), env(safe-area-inset-right));
 
   --t-small: 0.875rem;
@@ -24,6 +25,14 @@
   --t-h3: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
   --t-h2: clamp(2rem, 1.3rem + 3vw, 3.75rem);
   --t-h1: clamp(2.75rem, 1.2rem + 7vw, 7rem);
+
+  /* Letter-spacing per font: one for mono, four steps for the display face
+     (the larger the type, the tighter). The sans face is never tracked. */
+  --ls-mono: 0.02em;
+  --ls-display: -0.02em;
+  --ls-display-tight: -0.03em;
+  --ls-display-tighter: -0.04em;
+  --ls-display-tightest: -0.045em;
 
   --fg: var(--c-ink);
   --ground: var(--c-bg);
@@ -41,6 +50,11 @@
 html:has(.site) {
   background: var(--c-bg);
   color-scheme: light dark;
+  /* The sticky nav's height (56px is --nav-height) plus 8px (--s-1), so a
+     control that takes focus is never scrolled in under it, ring included.
+     The scroll margins below carry only the gap beyond that, so anchor jumps
+     land where they always did. */
+  scroll-padding-top: calc(var(--nav-measured, 56px) + 8px);
 }
 html[data-theme="light"]:has(.site) {
   color-scheme: light;
@@ -96,7 +110,7 @@ html[data-theme="dark"]:has(.site) {
   font-family: var(--font-mono);
   font-size: var(--t-small);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--ls-mono);
   text-transform: uppercase;
 }
 
@@ -189,7 +203,7 @@ main:focus {
   font-size: var(--t-small);
   line-height: 1.4;
   padding: 2px var(--s-1);
-  border: 1.5px solid currentColor;
+  border: var(--line-thin) solid currentColor;
   border-radius: 4px;
 }
 
@@ -253,9 +267,9 @@ main:focus {
 }
 .nav__name {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: 1.125rem;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-display);
   text-decoration: none;
   margin-right: auto;
   min-height: 44px;
@@ -313,35 +327,60 @@ main:focus {
   order: 2;
 }
 
-/* Under 760 px with JavaScript the links fold behind the Menu button;
-   without it they wrap onto a second row and still work. The fold follows
-   data-theme, which the boot script sets before the first paint, not
+/* With JavaScript the links fold behind the Menu button under 1280 px, and
+   the closed bar is one row: name, Get in touch, Theme, Menu. Under 760 px
+   Get in touch and Theme leave the bar: Theme is the last item in the open
+   panel, and display:none keeps both out of the tab order. Without
+   JavaScript the links wrap onto a row of their own and still work. The fold
+   follows data-theme, which the boot script sets before the first paint, not
    data-enhanced, which comes after hydration: the nav keeps one height and
-   the page below it does not move. */
-@media (max-width: 759.98px) {
-  html[data-theme] .nav .nav__burger {
-    display: inline-flex;
-    align-items: center;
-    order: 2;
-  }
+   the page below it does not move. NavEnhancer uses the same 1280 px. */
+@media (max-width: 1279.98px) {
   html[data-theme] .nav .nav__cta {
     order: 1;
   }
+  html[data-theme] .nav .display {
+    order: 2;
+  }
+  html[data-theme] .nav .nav__burger {
+    display: inline-flex;
+    align-items: center;
+    order: 3;
+  }
   html[data-theme] .nav .nav__links {
     display: none;
-    flex-direction: column;
+    order: 4;
     padding-bottom: var(--s-2);
   }
   .nav[data-enhanced][data-open="true"] .nav__links {
     display: flex;
   }
+}
+@media (max-width: 759.98px) {
+  html[data-theme] .nav .nav__cta {
+    display: none;
+  }
+  html[data-theme] .nav .display {
+    order: 5;
+    width: 100%;
+    padding-bottom: var(--s-2);
+  }
+  html[data-theme] .nav .nav__links {
+    flex-direction: column;
+    padding-bottom: 0;
+  }
   .nav[data-enhanced][data-open="true"] .nav__links a {
     font-size: 1.25rem;
     width: 100%;
   }
+  .nav .display__panel {
+    position: static;
+    width: auto;
+    margin-top: var(--s-1);
+  }
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1280px) {
   .nav__links {
     order: 1;
     width: auto;
@@ -370,6 +409,11 @@ main:focus {
   html[data-theme] .display[hidden] {
     display: block !important;
     visibility: hidden;
+  }
+  @media (max-width: 759.98px) {
+    html[data-theme] .nav:not([data-open="true"]) .display {
+      display: none !important;
+    }
   }
   html[data-theme] .strip__toggle[hidden] {
     display: block !important;
@@ -457,12 +501,6 @@ main:focus {
 .swatch span:nth-child(3) {
   background: var(--c-accent-4);
 }
-@media (max-width: 759.98px) {
-  .display__toggle {
-    padding: 0 var(--s-1);
-  }
-}
-
 /* Section pager: one nav, styled per width. Under 1000 px a dot rail on the
    right edge; from 1000 px a numbered panel with labels on hover, focus and
    the current section; from 1280 px every label shows. Its colours are only
@@ -495,7 +533,7 @@ main:focus {
   gap: var(--s-1);
   font: inherit;
   background: var(--c-bg);
-  border: 1.5px solid var(--c-ink);
+  border: var(--line-thin) solid var(--c-ink);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -527,7 +565,7 @@ main:focus {
   .pager__next {
     pointer-events: auto;
     background: var(--c-bg);
-    border: 1.5px solid var(--c-ink);
+    border: var(--line-thin) solid var(--c-ink);
   }
   .pager ol {
     border-right: 0;
@@ -610,7 +648,7 @@ main:focus {
     font-family: var(--font-mono);
     font-size: var(--t-small);
     background: var(--c-bg);
-    border: 1.5px solid var(--c-ink);
+    border: var(--line-thin) solid var(--c-ink);
     border-radius: 4px;
   }
   .pager__next {
@@ -664,11 +702,11 @@ main > section:not(.strip),
 /* The hero's snap point is the top of the page, under the sticky nav, so a
    re-snap after the script changes the layout does not move the page. */
 .hero {
-  scroll-margin-top: calc(var(--nav-offset) + var(--s-1));
+  scroll-margin-top: 0;
 }
 
 .section {
-  scroll-margin-top: calc(var(--nav-offset) + var(--s-1));
+  scroll-margin-top: 0;
   padding-block: var(--s-8);
   border-top: var(--line) solid var(--c-ink);
 }
@@ -684,13 +722,13 @@ main > section:not(.strip),
 .section-header h2,
 .page__header h1 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h2);
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--ls-display-tight);
   margin-top: var(--s-1);
   max-width: 20ch;
-  scroll-margin-top: calc(var(--nav-offset) + var(--s-2));
+  scroll-margin-top: var(--s-1);
 }
 .section-header h2:focus,
 .hero__name:focus,
@@ -712,6 +750,11 @@ main > section:not(.strip),
 .section__more {
   margin-top: var(--s-4);
   font-weight: 600;
+}
+.section__more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 /* The one dark section: projects on ink. */
@@ -741,10 +784,10 @@ main > section:not(.strip),
 }
 .hero__name {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h1);
   line-height: 0.92;
-  letter-spacing: -0.045em;
+  letter-spacing: var(--ls-display-tightest);
   overflow-wrap: normal;
   word-break: normal;
   hyphens: manual;
@@ -785,7 +828,7 @@ main > section:not(.strip),
   width: 10px;
   height: 10px;
   background: var(--c-primary);
-  border: 1.5px solid var(--c-ink);
+  border: var(--line-thin) solid var(--c-ink);
 }
 
 /* Portrait: 4:5 in the primary block with an ink block offset behind it. */
@@ -832,6 +875,13 @@ main > section:not(.strip),
     justify-self: end;
   }
 }
+/* The ink block sits 16 px right of the portrait; under 1000 px that would
+   reach into the pager rail, so the portrait moves left by as much. */
+@media (min-width: 760px) and (max-width: 999.98px) {
+  .portrait {
+    margin-right: var(--s-2);
+  }
+}
 
 /* Pictures and the hatched placeholder (hatch is allowed for image slots). */
 .picture {
@@ -851,7 +901,7 @@ main > section:not(.strip),
     transparent 0 10px,
     color-mix(in srgb, currentColor 22%, transparent) 10px 12px
   );
-  border: 1.5px solid currentColor;
+  border: var(--line-thin) solid currentColor;
   border-radius: 6px;
 }
 .picture--empty span {
@@ -888,7 +938,7 @@ main > section:not(.strip),
   margin: 0;
   padding: 0;
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--w-heading);
   font-size: clamp(1.125rem, 1rem + 0.8vw, 1.5rem);
 }
 .strip__list li + li::before {
@@ -981,7 +1031,7 @@ html[data-theme] .strip__list,
   height: 100%;
   object-fit: cover;
   border-radius: 6px;
-  border: 1.5px solid currentColor;
+  border: var(--line-thin) solid currentColor;
 }
 .card__body {
   padding: var(--s-2) var(--s-3) var(--s-3);
@@ -999,10 +1049,10 @@ html[data-theme] .strip__list,
 }
 .card__title {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h3);
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-display);
   margin-block: var(--s-1);
 }
 .card__title a {
@@ -1068,10 +1118,10 @@ html[data-theme] .strip__list,
 }
 .tile__value {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: 2.5rem;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--ls-display-tight);
 }
 .tile__label {
   font-family: var(--font-mono);
@@ -1101,10 +1151,10 @@ html[data-theme] .strip__list,
   display: grid;
   gap: var(--s-1);
   padding-block: var(--s-3);
-  border-top: 1.5px solid var(--c-ink);
+  border-top: var(--line-thin) solid var(--c-ink);
 }
 .timeline__entry:last-child {
-  border-bottom: 1.5px solid var(--c-ink);
+  border-bottom: var(--line-thin) solid var(--c-ink);
 }
 .timeline__when,
 .timeline__place {
@@ -1114,7 +1164,7 @@ html[data-theme] .strip__list,
 .timeline h3,
 .skill-group h3 {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--w-heading);
   font-size: var(--t-h3);
   line-height: 1.15;
 }
@@ -1381,7 +1431,11 @@ html[data-theme] .contact__wrap {
 .cv-viewer__scroll {
   display: grid;
   gap: var(--s-2);
-  max-height: calc(100dvh - 14rem);
+  /* The 14rem stands for the bar and text above; at large text it left no
+     room, so the pages are never shorter than 40dvh and the popup scrolls
+     as a whole instead. */
+  max-height: max(calc(100dvh - 14rem), 40dvh);
+  flex-shrink: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -1427,7 +1481,7 @@ html[data-theme] .contact__wrap {
 }
 .placeholder-page h1 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h2);
 }
 
@@ -1437,10 +1491,10 @@ html[data-theme] .contact__wrap {
 }
 .case__header h1 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h1);
   line-height: 0.95;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--ls-display-tighter);
   margin-block: var(--s-2) var(--s-3);
 }
 .case__header .prose {
@@ -1454,9 +1508,9 @@ html[data-theme] .contact__wrap {
 }
 .case__main > h2 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ls-display);
   margin-block: var(--s-6) var(--s-2);
 }
 .case__main > h2:first-child {
@@ -1468,7 +1522,7 @@ html[data-theme] .contact__wrap {
   margin: 0;
 }
 .facts div {
-  border-top: 1.5px solid var(--c-ink);
+  border-top: var(--line-thin) solid var(--c-ink);
   padding-top: var(--s-1);
 }
 .facts dt {
@@ -1566,7 +1620,7 @@ html[data-theme] .contact__wrap {
 }
 
 
-/* Name, Get in touch and Menu on one row on a phone. */
+/* Without JavaScript Get in touch stays in the bar on a phone: keep it compact. */
 @media (max-width: 759.98px) {
   .nav__inner {
     column-gap: var(--s-1);
@@ -1688,21 +1742,30 @@ html[data-theme] .contact__wrap {
 .showcase__dots {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* The button is the 44 by 44 px target; the 24 px square is drawn inside it. */
 .showcase__dot {
-  width: 24px;
-  height: 24px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border: var(--line) solid var(--fg);
-  border-radius: 4px;
+  border: 0;
   background: transparent;
   cursor: pointer;
 }
-.showcase__dot[aria-current] {
+.showcase__dot::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: var(--line) solid var(--fg);
+  border-radius: 4px;
+}
+.showcase__dot[aria-current]::before {
   background: var(--fg);
 }
 
@@ -1977,14 +2040,14 @@ html[data-theme] .contact__wrap {
 }
 
 @media (forced-colors: active) {
-  .showcase__dot,
+  .showcase__dot::before,
   .showcase__switch label,
   .strip__toggle,
   .sheet,
   .pages a {
     border-color: CanvasText;
   }
-  .showcase__dot[aria-current],
+  .showcase__dot[aria-current]::before,
   .pages a[aria-current="page"] {
     forced-color-adjust: none;
     background: Highlight;
@@ -2018,7 +2081,7 @@ html[data-theme] .contact__wrap {
 }
 .doc__body h2 {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: var(--w-display);
   font-size: var(--t-h3);
   line-height: 1.15;
   margin: var(--s-6) 0 var(--s-2);

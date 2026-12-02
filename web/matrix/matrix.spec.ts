@@ -9,6 +9,8 @@ import { frames, settled } from "../e2e/fixtures/settled";
 
 const combo = () => test.info().project.metadata as Combo;
 const PHONE = 760;
+/** From this width the nav links sit in the bar; under it they fold behind Menu. */
+const FOLD = 1280;
 const PAGES = [
   "/",
   "/projects",
@@ -78,7 +80,7 @@ test("the nav and the burger menu work", async ({ page }) => {
   await open(page, "/projects");
   const burger = mainNav(page).getByRole("button", { name: "Menu" });
   const projectsLink = mainNav(page).getByRole("link", { name: /Projects/ });
-  if (!js || width >= PHONE) {
+  if (!js || width >= FOLD) {
     await expect(burger).toBeHidden();
     await expect(projectsLink).toBeVisible();
     await projectsLink.click();
@@ -142,6 +144,8 @@ test("the theme menu works, or stays hidden without JavaScript", async ({ page }
     await expect(toggle).toBeHidden();
     return;
   }
+  // Under 760 px Theme is the last item in the open Menu panel.
+  if (combo().width < PHONE) await page.getByRole("button", { name: "Menu" }).click();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const choice = combo().scheme === "dark" ? "Light" : "Dark";

@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from core import audit, media, pages, privacy, serializers, slugs, theme
+from core import audit, media, pages, privacy, serializers, site_options, slugs, theme
 from core.models import (
     Media,
     Owner,
@@ -473,6 +473,7 @@ DEFAULT_SETTINGS = {
     "palette_mode": "fixed",
     "default_palette_id": theme.DEFAULT_PALETTE,
     "enabled_palette_ids": [theme.DEFAULT_PALETTE],
+    **site_options.DEFAULTS,
 }
 PALETTE_KEYS = ("palette_mode", "default_palette_id", "enabled_palette_ids")
 

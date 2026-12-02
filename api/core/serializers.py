@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from rest_framework import serializers
 
-from core import limits, theme
+from core import limits, site_options, theme
 from core.models import Media, Palette
 
 SECTION_TYPES = (
@@ -379,7 +379,21 @@ class PaletteChoice(Strict):
         return attrs
 
 
-class Settings(PaletteChoice):
+SiteLook = type(
+    "SiteLook",
+    (Strict,),
+    {
+        "__doc__": "How the public site looks: one slug or switch each.",
+        **{
+            name: Choice(choices=values)
+            for name, values in site_options.CHOICES.items()
+        },
+        **{name: Flag() for name in site_options.FLAGS},
+    },
+)
+
+
+class Settings(PaletteChoice, SiteLook):
     title = line(80)
     description = line(300, required=False)
     contact_form = Flag()

@@ -52,6 +52,16 @@ describe("public components", () => {
     expect(nav).toContain('href="/#contact"');
   });
 
+  it("renders one Theme control and one Get in touch link, both inside the Main nav", () => {
+    const nav = html(<SiteNav name="N" sections={model.sections} contact="contact" />);
+    expect(nav.match(/data-display="true"/g)).toHaveLength(1);
+    expect(nav.match(/id="display-panel"/g)).toHaveLength(1);
+    expect(nav.match(/nav__cta/g)).toHaveLength(1);
+    const main = nav.slice(nav.indexOf('<nav class="nav__menu"'), nav.lastIndexOf("</nav>"));
+    expect(main).toContain("data-display");
+    expect(main).toContain("nav__cta");
+  });
+
   it("the footer links every footer page in its own labelled nav", () => {
     const footer = html(<Footer name="N" hasProjects />);
     expect(footer).toMatch(/^<footer class="footer">/);
