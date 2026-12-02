@@ -541,3 +541,13 @@ Unknown values are refused with a 400 and nothing is tidied: a different case, a
 The API stores only the slug. The fonts, weights and sizes belong to the web side: they depend on files, licences and a stylesheet that the API has no part in, so changing a font or a size is a web change and needs no migration or API release. The API also stays free of CSS and font names that could be passed through to a page.
 
 The exclusion list `NOT_TEXT_SETTINGS` in `api/tests/test_devmode_seed.py` was widened for the six slug settings, because they are fixed keywords, not text a visitor reads. No assertion in that test was changed.
+
+## Admin settings schema and running the full e2e (design pass 3, web follow-up)
+
+The settings page checks the draft against `settingsSchema` (`web/lib/admin/schemas.ts`) before it saves, and that schema refuses any key it does not list. Once migration 0026 had put the nine look options into the draft, every save of the General settings stopped with "Unrecognized keys" before anything was sent to the API. The e2e test "settings save with the palette choice in the draft" caught it.
+
+- The schema now lists the nine options as optional keys: `font_pair`, `heading_weight`, `text_size`, `border_weight`, `section_label`, `hero_text`, `show_stat_tiles`, `show_skills_ticker` and `show_side_tabs`, with the same allowed values as `core/site_options.py`. They are optional because a site that was never published has empty settings.
+- This is a stopgap so that saving works. The /desk controls for the options (prompt 5) build on these fields and must reuse them, not add them again.
+- No test was changed and no assertion was loosened. Unit tests: 910 passed. `admin.spec.ts` alone: 81 passed.
+
+Run the full e2e with `--workers=1` (`npx playwright test --workers=1`, about 9 minutes). With the default parallel workers, `contact.spec.ts` posts real messages and spam to the same API that the inbox test is counting, so the folder counts in "the list shows the messages newest first, with a count on each folder" can be wrong (it read Spam 11 where 2 was expected). The same run with one worker passed: 377 passed, 5 skipped, 0 failed. No test was changed for this. Making the inbox test independent of other files is left for later.
