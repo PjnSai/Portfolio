@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { fontVariables } from "@/lib/fonts";
 import { BOOT_SCRIPT } from "@/lib/public/boot-script";
+import { lookAttributes, lookFrom } from "@/lib/public/look";
 import { defaultPalette, paletteCss, paletteMode, validPalettes } from "@/lib/public/tokens";
 import { siteOrigin } from "@/lib/seo";
 import { loadSite } from "@/lib/site";
@@ -27,6 +28,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-palette={start?.id}
       data-palette-mode={paletteMode(site.settings.palette_mode)}
       data-palettes={palettes.map((palette) => palette.id).join(" ")}
+      {...lookAttributes(lookFrom(site.settings))}
       suppressHydrationWarning
     >
       <head>
