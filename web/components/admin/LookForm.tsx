@@ -18,6 +18,15 @@ const TODAY = "font-mono text-xs uppercase text-muted";
 
 type Errors = Record<string, string[]>;
 
+function Problem({ id, messages }: { id?: string; messages?: string[] }) {
+  if (!id) return null;
+  return (
+    <div id={id}>
+      <FieldErrors messages={messages} />
+    </div>
+  );
+}
+
 export function LookFormView({
   prefix,
   values,
@@ -58,9 +67,7 @@ export function LookFormView({
               {value === todaysChoice(field) && <span className={TODAY}>Today&apos;s look</span>}
             </label>
           ))}
-          <div id={problem(field.name)}>
-            <FieldErrors messages={errors[field.name]} />
-          </div>
+          <Problem id={problem(field.name)} messages={errors[field.name]} />
         </fieldset>
       ))}
 
@@ -80,9 +87,7 @@ export function LookFormView({
               <span>{field.label}</span>
               <span className={TODAY}>Today&apos;s look: on</span>
             </label>
-            <div id={problem(field.name)}>
-              <FieldErrors messages={errors[field.name]} />
-            </div>
+            <Problem id={problem(field.name)} messages={errors[field.name]} />
           </div>
         ))}
       </fieldset>
