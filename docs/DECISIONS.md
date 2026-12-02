@@ -626,3 +626,25 @@ Ink and brass, light (derived, warm off-white page, near-black text, brass darke
 **New tests.** `api/tests/test_more_palettes.py` (the two presets and their 13 slots, the checker in both modes, the sampled values, the exact order of all seven ids in the model and in `GET /admin/palettes`, the default, enabled list and mode unchanged, the migration run forwards over a settings row and back, the first five presets identical before and after and equal to 0010 and 0011) and `web/e2e/more-palettes.spec.ts` (the `/desk/settings` list shows the seven presets in order, and the two new ones are neither ticked as enabled nor the default). `test_palette_migration.py` was not changed.
 
 **Sizes.** Home initial JavaScript (gzipped, `check:export`) on a build of the dev site's content (`API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`): 147.7 kB before the migration was applied to the dev database and 147.7 kB after; 142.5 kB on a build with no API, unchanged. The palettes in the page come from the published copy (three palettes in the dev site), and the new ones are not enabled, so nothing was added. One build in between gave 147.3 kB with a longer `_headers` line and was not repeated by the next two; the inputs and the code were the same, and I did not find the cause. Nothing under `web/app/(site)`, `web/components/public` or `web/lib/public` changed.
+
+## The 404 page built apart from the pages (home page limits)
+
+**Cause.** With the owner's content (4 projects, 3 jobs, education, 5 skill groups) the home page was over two limits on a build with `API_BASE_URL=http://localhost:8000`: initial JavaScript 150.3 kB of 150 (`check:export`), and a Content-Security-Policy line of 2072 characters against Cloudflare Pages' 2000 (`write-headers` threw). Both follow from the inline scripts Next uses to stream the page's data (`self.__next_f.push`): 31 scripts, about 70 kB raw and 11.2 kB gzipped, 30 distinct hashes. React's server renderer cuts that data into rows of about 3 kB, so the script count and the hash count follow the size of the data. Four of the 31 scripts (about 15 kB raw) were the 404 page, with its nav and footer, twice: `app/not-found.tsx` is sent inside every page of the app (Next documents this), at the body level and again at the `main` level. The same copies sat in every other page too (the next biggest page had 21 hashes).
+
+**Change.** The 404 page is now `app/global-not-found.tsx` (Next's `experimental.globalNotFound`, set in `next.config.ts`), which is built as its own document and is not sent with other pages. `app/not-found.tsx` is removed. The document markup (the `<html>` attributes, boot script and palette style) moved from `app/layout.tsx` into `components/public/RootDocument.tsx`, which the layout and the 404 page both use, so both write the same head. The 404 page's text, links, nav, footer and status are unchanged; the only difference in its HTML is two empty React comment markers. The ESLint exemption for plain `<a>` links followed the file, and the `no-head-element` rule (a Pages Router rule that never applied in `app/layout.tsx`) is off for `RootDocument.tsx`. Nothing in the limits or the CSP changed.
+
+**Figures** (build with content; `_headers` line is the home page's policy):
+
+| | Before | After |
+|---|---|---|
+| Inline scripts on the home page | 31 | 27 |
+| Distinct script hashes | 30 | 26 |
+| Longest `_headers` line | 2072 | 1856 |
+| Home initial JS, with the API | 150.3 kB | 149.7 kB |
+| Home initial JS, no API | 142.5 kB (earlier build) | 142.7 kB |
+
+**Not enough headroom yet.** The aim was a line of about 1700 and 147 kB; this reaches 1856 (about two and a half hashes to spare) and 149.7 kB (0.3 kB to spare). The 404 copies were repeated markup, so they compress well (0.6 kB gzipped for 15 kB raw). What is left is the page's own data, in the verbose form React sends it. Estimated saving of each remaining lever, from removing it from the built page: contact form markup 0.7 kB gzipped and about 4 kB raw; Theme menu 0.4 kB and 3 kB (hidden until JavaScript; the Theme menu is already noted as a lever above); palette `<style>` sent as a file instead of inline 0.7 kB and 4.6 kB. Together they would give about 148 kB, so 147 kB is not reachable without changing how static sections are sent. Left for the owner to choose.
+
+**Tried and dropped.** A custom `app/global-error.tsx` to replace Next's built-in one: the built-in code stayed in other chunks and the total did not fall (139.2 kB against 139.1 kB of external script), so it was removed.
+
+**New tests.** `web/tests/global-not-found.test.tsx` (the 404 page is a whole document with nav, footer, words and way home; the projects link only when there are projects; its head equals the layout's; no root `not-found.tsx`; the flag is set) and `web/e2e/not-found-payload.spec.ts` (home, `/projects`, `/privacy` and a project page do not contain the 404 page; an unknown path still gets status 404, noindex, the nav and a policy; no style attributes). No existing test changed.
