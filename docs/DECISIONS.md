@@ -508,3 +508,16 @@ Five fixes, found by measuring in Chromium first. The tests are in `e2e/design-1
 - **Portrait and pager at 760 to 999 px.** The ink block behind the portrait (`.portrait::before`, 16 px right) reached 8 px into the 44 px rail. The existing overlap test cannot see a pseudo-element, so it passed; the new test measures the block. The portrait takes a 16 px right margin in that range.
 
 Known and accepted limit: at 760 to 1279 px the bar reads name, Get in touch, Theme, Menu, but the tab order is Menu, the links, Get in touch, Theme, because one set of elements has to serve both this layout and the 1280 px one. The owner plans a keyboard check at the end of the design pass.
+
+## Design tokens for weights, thin borders and letter-spacing (design pass 2)
+
+Nothing visible changed. Every new token holds the value that was written out before, and the rules now read the token. Computed font-weight, the four border widths, letter-spacing, font-size, line-height and font-family were dumped for every element (and its `::before` and `::after`) on the home page, `/projects` and one case study, at 390 and 1280 px in light and dark: all 12 before and after files are identical. Home JavaScript is unchanged (142.5 kB of 150).
+
+- **Weights.** `--w-display: 800` and `--w-heading: 700`, defined once in `globals.css` so the admin `.prose` headings share them. The display face uses 800 for the name, titles and page headings; 700 is used for the strip list, timeline and skill group headings and the admin prose h3 and h4.
+- **Thin border.** `--line-thin: 1.5px` beside `--line: 2px` in `.site`. The two are kept apart on purpose: joining them would change how the tags, pager button, timeline rules, facts and empty pictures look.
+- **Letter-spacing.** `--ls-mono` (0.02em) and four display steps, `--ls-display` (-0.02em), `--ls-display-tight` (-0.03em), `--ls-display-tighter` (-0.04em) and `--ls-display-tightest` (-0.045em). The sans face is not tracked, so it has no token.
+
+Left alone, so that no value moves:
+- Weights 600, 500 and 400. They are labels, buttons and form text, not heading weights.
+- The admin prose borders (4px quote rule, 1px code block) and the outline and underline widths. They have no matching token and are not part of the public design.
+- Font-size literals (1.125rem, 1.25rem, 2.5rem, 3.5rem, 0.9em and five `clamp()` values). None equals an existing `--t-*` token, and a new type scale would change sizes. Most sizes already use `--t-small`, `--t-body`, `--t-h3`, `--t-h2` and `--t-h1`. A single base size can later be switched at `--t-body` on `.site`, but the other tokens are independent rem values and would first have to be redefined as multiples of it.
