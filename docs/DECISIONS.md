@@ -583,3 +583,46 @@ The owner now sets the nine look options from `/desk/settings`. Admin code only:
 **Tests.** New files only: `tests/admin-look-fields.test.tsx` (21 tests: the field list against `LOOK_CHOICES`, labels, defaults, missing-key switches, the existing flags, the markup) and `e2e/look-options.spec.ts` (8 tests: place and note, defaults, keyboard, axe, change-save-reload with the exact nine keys sent, General and Look saving independently, a refused save shown next to the control, choosing today's look again). The e2e does not sign in with a passkey: `admin.spec.ts` owns the one-off set-up, which can run only once, so the spec uses the session the e2e API seeds at start (as the matrix specs do) plus the Access header. It publishes nothing and posts no contact messages. No existing test or helper was changed.
 
 **Sizes.** Home initial JavaScript (gzipped, `check:export`), before this pass and after: 147.7 kB and 147.7 kB on a build of the dev site's content (`API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`; the build accepts `localhost` but not `127.0.0.1`), and 142.5 kB on a build with no API. The admin code is in the admin route chunks, not the public home page.
+
+## Two more preset palettes: Cool and teal, Ink and brass (design pass 6)
+
+Migration `0027_more_palettes` adds two presets (kind `preset`, 13 slots in light and in dark). Reverse deletes only these two ids. It does not touch the settings: `palette_mode`, `default_palette_id` and `enabled_palette_ids` are as they were, so what visitors see does not change. The owner switches the new presets on in `/desk/settings`. If one was enabled or made the default and the migration is then reversed, the draft would name a palette that no longer exists, so reverse only after switching them off.
+
+**Ids.** Cool and teal `1576303e-c62b-427e-b1eb-9e1cf59d2176`; Ink and brass `3edfef96-655e-497a-ba4c-8ea5f5ef09af`.
+
+**Order.** Palettes list by `-kind, created_at, name`; there is no separate order field. The migration reads the `created_at` of Graphite and signal green and of Original and gives the new rows the first and second third of that gap, so the list is: Ink and signal red, Forest green and ink, Oxblood and stone, Graphite and signal green, Cool and teal, Ink and brass, Original. No existing row is edited. The dev database showed exactly this order after `python -m devmode seed --if-new` applied the migration.
+
+**Slots**, as in 0010: `bg`, `ink`, `surface`, `primary`, `on_primary`, then `accent_1` to `accent_4` each with its `on_accent_n`. Image means sampled from the owner's reference in `docs/design/` and used exactly; derived means chosen from the same hue family.
+
+Cool and teal, light (the image shows this mode):
+- `bg` #F2F4F5, `surface` #FAFBFB, `ink` #0E1A24, `primary` #0B6E8A: image.
+- `accent_1` #0B6E8A, `accent_2` #B5552E, `accent_3` #4C6A3D, `accent_4` #5A5F8C: image (the four card top bars, in order).
+- `on_primary` and all four `on_accent_n` #FFFFFF: derived (white, as on the button in the image).
+
+Cool and teal, dark (derived, same cool blue-grey family, teal lifted):
+- `bg` #0E161D, `surface` #16212A, `ink` #E8EEF1, `primary` #3FB0CF, `on_primary` #0E161D.
+- `accent_1` #3FB0CF, `accent_2` #E08B63, `accent_3` #93BD80, `accent_4` #A3A8DB, each with `on_accent_n` #0E161D.
+
+Ink and brass, dark (the image shows this mode):
+- `bg` #101214, `surface` #171A1C, `ink` #ECEDEA, `primary` #D9A441: image. The image border #26292B has no slot and is not used.
+- `on_primary` #101214: derived (dark text on the brass, as on the buttons in the image; the same value as `bg`).
+- `accent_1` #ECEDEA, `accent_2` #EBCB8B, `accent_3` #8C8F8A, `accent_4` #7FA0B5, each with `on_accent_n` #101214: derived, with the same roles as preset A (ink, a warm light accent, a grey, a blue).
+
+Ink and brass, light (derived, warm off-white page, near-black text, brass darkened):
+- `bg` #F6F3EC, `surface` #FDFBF6, `ink` #14120E, `primary` #AE7F1C, `on_primary` #14120E.
+- `accent_1` #14120E on #F6F3EC; `accent_2` #C9A24A on #14120E; `accent_3` #5F625C on #FFFFFF; `accent_4` #3F6078 on #FFFFFF.
+- The brass is darkened to #AE7F1C so it is 3.24:1 against the page (the primary has no rule against the page, but 3:1 is the bar the pager and the Original preset used) and keeps dark text on it at 5.21:1, the same pairing as the dark mode.
+
+**Contrast.** Every pair in `core.theme.PAIRS` (the code that refuses a save) passes in all four modes; the lowest is 4.88:1 (Cool and teal light, `on_accent_2` on `accent_2`). Ink on bg is 15.97 (Cool and teal light), 15.58 (Cool and teal dark), 16.88 (Ink and brass light) and 15.97 (Ink and brass dark). No sampled value was changed, so no pair was adjusted. The web editor's `contrast.ts` uses the same sums and shares test vectors with `theme.py`; a throwaway unit test (not kept) ran all four modes through it too and found no failures.
+
+**Existing tests changed (approved by the owner first).** All in `api/tests/test_palettes.py`, no assertion loosened, only the expected values:
+1. `test_five_presets_exist_and_every_one_passes_in_both_modes` is now `test_seven_presets_exist_...`, and `presets.count() == 5` is now `== 7`.
+2. `test_old_trashed_palettes_are_purged`: `Palette.objects.filter(kind="preset").count() == 5` is now `== 7`.
+3. `test_each_mode_can_be_chosen_and_is_audited`: audit detail `"enabled": 5` is now `"enabled": 7` (the test enables every preset).
+4. `test_the_list_shows_presets_first_and_the_choice`: `kinds == ["preset"] * 5 + ["custom"]` is now `["preset"] * 7 + ["custom"]`.
+5. The same test: `listed["palettes"][4]["id"] == ORIGINAL` is now `[6]`.
+6. `test_palette_routes_refuse_without_a_session`: `Palette.objects.count() == 5` is now `== 7`.
+
+**New tests.** `api/tests/test_more_palettes.py` (the two presets and their 13 slots, the checker in both modes, the sampled values, the exact order of all seven ids in the model and in `GET /admin/palettes`, the default, enabled list and mode unchanged, the migration run forwards over a settings row and back, the first five presets identical before and after and equal to 0010 and 0011) and `web/e2e/more-palettes.spec.ts` (the `/desk/settings` list shows the seven presets in order, and the two new ones are neither ticked as enabled nor the default). `test_palette_migration.py` was not changed.
+
+**Sizes.** Home initial JavaScript (gzipped, `check:export`) on a build of the dev site's content (`API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`): 147.7 kB before the migration was applied to the dev database and 147.7 kB after; 142.5 kB on a build with no API, unchanged. The palettes in the page come from the published copy (three palettes in the dev site), and the new ones are not enabled, so nothing was added. One build in between gave 147.3 kB with a longer `_headers` line and was not repeated by the next two; the inputs and the code were the same, and I did not find the cause. Nothing under `web/app/(site)`, `web/components/public` or `web/lib/public` changed.

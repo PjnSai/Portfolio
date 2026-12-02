@@ -74,10 +74,10 @@ def test_contrast_ratio(one, two, expected):
 # Presets
 
 
-def test_five_presets_exist_and_every_one_passes_in_both_modes():
+def test_seven_presets_exist_and_every_one_passes_in_both_modes():
     presets = Palette.objects.filter(kind="preset")
 
-    assert presets.count() == 5
+    assert presets.count() == 7
     for found in presets:
         for mode in theme.MODES:
             colours = getattr(found, mode)
@@ -434,7 +434,7 @@ def test_old_trashed_palettes_are_purged():
 
     assert content.purge_trash()["palettes"] == 1
     assert not Palette.objects.filter(id=made.id).exists()
-    assert Palette.objects.filter(kind="preset").count() == 5
+    assert Palette.objects.filter(kind="preset").count() == 7
 
 
 # Mode, default and enabled list
@@ -473,7 +473,7 @@ def test_each_mode_can_be_chosen_and_is_audited(signed_in, mode):
     assert draft["enabled_palette_ids"] == others
     entry = AuditLog.objects.order_by("-seq").first()
     assert entry.event == "palettes_chosen"
-    assert entry.detail == {"mode": mode, "default": ORIGINAL, "enabled": 5}
+    assert entry.detail == {"mode": mode, "default": ORIGINAL, "enabled": 7}
 
 
 @pytest.mark.parametrize(
@@ -543,8 +543,8 @@ def test_the_list_shows_presets_first_and_the_choice(signed_in):
     listed = signed_in.get("/palettes").json()
 
     kinds = [p["kind"] for p in listed["palettes"]]
-    assert kinds == ["preset"] * 5 + ["custom"]
-    assert listed["palettes"][4]["id"] == ORIGINAL
+    assert kinds == ["preset"] * 7 + ["custom"]
+    assert listed["palettes"][6]["id"] == ORIGINAL
     assert listed["default_palette_id"] == DEFAULT
     assert listed["max_custom"] == 12
 
@@ -657,4 +657,4 @@ def test_palette_routes_refuse_without_a_session(api, passkey, method, path):
 
     assert response.status_code == 401
     assert preset().light == before
-    assert Palette.objects.count() == 5
+    assert Palette.objects.count() == 7
