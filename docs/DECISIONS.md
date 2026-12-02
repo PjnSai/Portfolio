@@ -521,3 +521,23 @@ Left alone, so that no value moves:
 - Weights 600, 500 and 400. They are labels, buttons and form text, not heading weights.
 - The admin prose borders (4px quote rule, 1px code block) and the outline and underline widths. They have no matching token and are not part of the public design.
 - Font-size literals (1.125rem, 1.25rem, 2.5rem, 3.5rem, 0.9em and five `clamp()` values). None equals an existing `--t-*` token, and a new type scale would change sizes. Most sizes already use `--t-small`, `--t-body`, `--t-h3`, `--t-h2` and `--t-h1`. A single base size can later be switched at `--t-body` on `.site`, but the other tokens are independent rem values and would first have to be redefined as multiples of it.
+
+## Site look options in the settings (design pass 3, API)
+
+Nine options join the site settings, stored in the draft and published JSON beside the palette choice and written by the same route: `PATCH /admin/settings` (signed-in session, the admin request cap, audit entry `settings_changed` on success only). Publish copies them to `GET /api/v1/site` under `settings`. The lists are defined once, in `core/site_options.py`, and the serializer and the defaults are built from it.
+
+- `font_pair`: `default`, `fraunces-geist`, `schibsted-jetbrains`, `hanken-plex`.
+- `heading_weight`: `default`, `medium`, `light`.
+- `text_size`: `default`, `large`.
+- `border_weight`: `default`, `fine`, `bold`.
+- `section_label`: `numbered`, `plain`, `none`.
+- `hero_text`: `default`, `compact`, `large`.
+- `show_stat_tiles`, `show_skills_ticker`, `show_side_tabs`: true or false.
+
+Every default is today's look (`numbered` is today's "01 / ABOUT"), so a site that nobody touches looks exactly as it does now. Migration 0026 writes the defaults into the draft and into a published copy that is not empty, leaving values already there alone; a copy that was never published stays empty. It adds nothing to the revision history, so the settings page shows unpublished changes once, until the next Publish.
+
+Unknown values are refused with a 400 and nothing is tidied: a different case, a stray space or an empty string is not a listed value. A switch takes only a JSON true or false, never "true", 0, 1 or null. A partial update keeps every field it does not name.
+
+The API stores only the slug. The fonts, weights and sizes belong to the web side: they depend on files, licences and a stylesheet that the API has no part in, so changing a font or a size is a web change and needs no migration or API release. The API also stays free of CSS and font names that could be passed through to a page.
+
+The exclusion list `NOT_TEXT_SETTINGS` in `api/tests/test_devmode_seed.py` was widened for the six slug settings, because they are fixed keywords, not text a visitor reads. No assertion in that test was changed.
