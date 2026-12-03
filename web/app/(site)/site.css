@@ -1567,6 +1567,9 @@ html[data-theme] .contact__wrap {
 .case__main > h2:first-child {
   margin-top: 0;
 }
+.card__more {
+  margin-top: var(--s-2);
+}
 .facts {
   display: grid;
   gap: var(--s-2);

@@ -22,6 +22,7 @@ export default async function config(): Promise<NextConfig> {
   return {
     output: "export",
     images: { unoptimized: true },
+    experimental: { globalNotFound: true },
     env: {
       NEXT_PUBLIC_API_BASE_URL: apiOrigin(process.env.API_BASE_URL),
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: siteKeyFrom(process.env),
