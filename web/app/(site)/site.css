@@ -1839,7 +1839,12 @@ html[data-theme] .contact__wrap {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
+  /* No scroll bar: Previous, Next and the dots are the visible way along. */
+  scrollbar-width: none;
   padding-block: var(--s-1) var(--s-2);
+}
+.showcase[data-mode="flat"] .showcase__deck::-webkit-scrollbar {
+  display: none;
 }
 .showcase[data-mode="flat"] .showcase__slot {
   flex: 0 0 min(85%, 400px);
@@ -1856,7 +1861,11 @@ html[data-theme] .contact__wrap {
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
+    scrollbar-width: none;
     padding-block: var(--s-1) var(--s-2);
+  }
+  html[data-theme] .showcase:not([data-mode], [data-layout="grid"]) .showcase__deck::-webkit-scrollbar {
+    display: none;
   }
   html[data-theme] .showcase:not([data-mode], [data-layout="grid"]) .showcase__slot {
     flex: 0 0 min(85%, 400px);
