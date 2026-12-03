@@ -25,7 +25,7 @@ const SLOTS = [
 type Slots = Record<(typeof SLOTS)[number], string>;
 type Palette = { id: string; name: string; light: Slots; dark: Slots };
 
-const PALETTE_LINK = /<link rel="stylesheet" href="(\/palettes\/[0-9a-f]{16}\.css)"\/>/g;
+const PALETTE_LINK = /<link rel="stylesheet" href="(\/palettes\/[0-9a-f]{16}\.css)" data-precedence="palette"\/>/g;
 const BOOT = "<script>(function(){";
 
 async function published(request: APIRequestContext): Promise<Palette[]> {

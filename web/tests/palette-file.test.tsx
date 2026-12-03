@@ -128,7 +128,7 @@ describe("the document head", () => {
 
   it("links the palette file by its CSS's name, before the boot script, with no inline style", () => {
     const text = head();
-    const link = `<link rel="stylesheet" href="${paletteHref(paletteCss(PALETTES))}"/>`;
+    const link = `<link rel="stylesheet" href="${paletteHref(paletteCss(PALETTES))}" data-precedence="palette"/>`;
     expect(text).toContain(link);
     expect(text.indexOf(link)).toBeLessThan(text.indexOf("<script>"));
     expect(text).not.toContain("<style");

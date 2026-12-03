@@ -11,7 +11,9 @@ import type { PublicSite } from "@/lib/site";
 // scripts/write-headers.ts). The palette CSS is a file on this site
 // (lib/public/palette-file.ts), linked before the boot script: the browser
 // paints nothing until it has loaded, and runs the boot script only after it, so
-// the colours are in place before the body is parsed. The boot script picks the
+// the colours are in place before the body is parsed. Its precedence puts it
+// straight after Next's stylesheets, ahead of the scripts, so it is requested
+// with them rather than last. The boot script picks the
 // visitor's palette and theme, so it changes attributes React rendered on
 // <html>; suppressHydrationWarning covers that element only.
 export function RootDocument({ site, children }: { site: PublicSite; children: ReactNode }) {
@@ -40,7 +42,7 @@ export function RootDocument({ site, children }: { site: PublicSite; children: R
       suppressHydrationWarning
     >
       <head>
-        <link rel="stylesheet" href={palettesHref} />
+        <link rel="stylesheet" href={palettesHref} precedence="palette" />
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
       <body>{children}</body>
