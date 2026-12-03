@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DisplayMenu } from "@/components/public/DisplayMenu";
+import { DisplayPanel } from "@/components/public/DisplayPanel";
 import { SiteNav } from "@/components/public/SiteNav";
 import { paletteMode } from "@/lib/public/tokens";
 
@@ -25,23 +26,23 @@ describe("theme menu markup", () => {
     expect(html).toContain('aria-live="polite"');
   });
 
-  it("always offers the three theme states, device first", () => {
-    const html = renderToStaticMarkup(<DisplayMenu palettes={[]} />);
+  it("always offers the three theme states, device first (built by the lazy menu)", () => {
+    const html = renderToStaticMarkup(<DisplayPanel palettes={[]} />);
     const values = radios(html, "theme").map((input) => input.value);
     expect(values).toEqual(["system", "light", "dark"]);
     expect(html).toContain("<legend");
   });
 
-  it("has no palette picker with no palettes or one (fixed and rotate pass none)", () => {
+  it("has no palette picker with no palettes or one (fixed and rotate pass none) (built by the lazy menu)", () => {
     for (const palettes of [[], [A]]) {
-      const html = renderToStaticMarkup(<DisplayMenu palettes={palettes} defaultId={A.id} />);
+      const html = renderToStaticMarkup(<DisplayPanel palettes={palettes} palette={A.id} />);
       expect(html).not.toContain('name="palette"');
       expect(html).not.toContain("data-palette-picker");
     }
   });
 
-  it("lists exactly the palettes given, the default checked, swatches hidden from readers", () => {
-    const html = renderToStaticMarkup(<DisplayMenu palettes={[A, E]} defaultId={E.id} />);
+  it("lists exactly the palettes given, the one in use checked, swatches hidden from readers (built by the lazy menu)", () => {
+    const html = renderToStaticMarkup(<DisplayPanel palettes={[A, E]} palette={E.id} />);
     const inputs = radios(html, "palette");
     expect(inputs.map((input) => input.value)).toEqual([A.id, E.id]);
     expect(inputs.filter((input) => input.checked).map((input) => input.value)).toEqual([E.id]);

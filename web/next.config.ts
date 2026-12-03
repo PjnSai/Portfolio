@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { apiOrigin } from "./lib/api-base";
 import { lookFrom } from "./lib/public/look";
-import { writePaletteFile } from "./lib/public/palette-file";
-import { paletteCss } from "./lib/public/tokens";
+import { PALETTE_NAMES_FILE, writePaletteFile, writePaletteNames } from "./lib/public/palette-file";
+import { paletteCss, pickablePalettes } from "./lib/public/tokens";
 import { privacyEmailFrom } from "./lib/public/privacy-email";
 import { siteKeyFrom } from "./lib/public/turnstile-key";
 import { siteOrigin } from "./lib/seo";
@@ -24,12 +24,14 @@ siteOrigin(process.env);
 // The palette CSS is written here too, from the same settings, to a file named
 // by its hash (lib/public/palette-file.ts), only when Next builds or serves the
 // site. RootDocument names the file from the palettes it reads and refuses to
-// build if that file was not written.
+// build if that file was not written. The names the Theme menu offers are
+// written beside it for "chosen-palette-names"; DisplayMenu checks them.
 export default async function config(phase?: string): Promise<NextConfig> {
   const site = await loadSite();
   const pair = lookFrom(site.settings).font_pair;
   if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
     writePaletteFile(paletteCss(site.palettes));
+    writePaletteNames(pickablePalettes(site));
   }
   return {
     output: "export",
@@ -41,7 +43,10 @@ export default async function config(phase?: string): Promise<NextConfig> {
       NEXT_PUBLIC_PRIVACY_EMAIL: privacyEmailFrom(process.env),
     },
     turbopack: {
-      resolveAlias: { "chosen-font-pair": `./lib/font-pairs/${pair}.ts` },
+      resolveAlias: {
+        "chosen-font-pair": `./lib/font-pairs/${pair}.ts`,
+        "chosen-palette-names": `./${PALETTE_NAMES_FILE}`,
+      },
       rules: {
         "*.css": {
           loaders: ["@tailwindcss/turbopack"],

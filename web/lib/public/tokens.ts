@@ -79,6 +79,12 @@ export function paletteMode(value: unknown): PaletteUse {
   return PALETTE_MODES.find((mode) => mode === value) ?? "fixed";
 }
 
+/** The palettes a visitor may pick from, id and name: none unless the mode is "visitor picks". */
+export function pickablePalettes(site: { settings: { palette_mode?: unknown }; palettes: readonly unknown[] }) {
+  if (paletteMode(site.settings.palette_mode) !== "pick") return [];
+  return validPalettes(site.palettes).map(({ id, name }) => ({ id, name }));
+}
+
 function declarations(slots: Slots): string {
   return SLOTS.map((slot) => `${tokenName(slot)}:${slots[slot].toUpperCase()}`).join(";");
 }

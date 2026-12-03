@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL(".", import.meta.url)),
       "chosen-font-pair": fileURLToPath(new URL("./lib/font-pairs/default.ts", import.meta.url)),
+      "chosen-palette-names": fileURLToPath(new URL("./lib/public/palette-names-fallback.json", import.meta.url)),
     },
   },
   test: {

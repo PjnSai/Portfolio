@@ -509,6 +509,11 @@ main:focus {
   border: var(--line) solid var(--c-ink);
   border-radius: var(--radius-card);
 }
+/* Holds the groups the menu's script builds; its children are the panel's
+   grid items, as if it were not there. */
+.display__groups {
+  display: contents;
+}
 .display__group {
   display: grid;
   margin: 0;
