@@ -689,3 +689,41 @@ The Theme menu change did not shorten the line: the page data was still sent as 
 `tests/public-components.test.tsx` line 58 was not changed: `id="display-panel"` stays in the shell.
 
 **New tests.** `web/tests/palette-file.test.tsx`: the file name follows the CSS; writing is exact, left alone when unchanged, keeps one file and leaves no temporary file; the names file; `pickablePalettes`; the head links the file before the boot script with no `<style>`; the cache rule; the alias; the nav carries no names, radios or legends. `web/tests/theme-menu-lazy.test.tsx`: the shell's parts and no choices; the built choices check the theme and palette in use and name each palette in order; no style attributes; `paletteOptions`. `web/e2e/palette-file.spec.ts`: home and the 404 page link one file before the boot script, no inline style, `style-src 'self'`; the file is CSS, `immutable`, and holds each enabled palette; every token and the painted background for each enabled palette in each theme; no JavaScript; the file blocked (contrast, links, contact form, CV viewer). `web/e2e/theme-menu-lazy.spec.ts`: the page has no choices or names; nothing moves when the menu appears; the menu's code blocked.
+
+## The palette file and the first paint (Lighthouse on PR #52)
+
+**Cause.** CI's Lighthouse check failed on `/projects/log-parser` (LCP 2267 and 2271 ms against the 2000 ms limit) after the palette CSS became a file. Lighthouse's default simulated run on a local machine did not show it (log-parser 933 ms on main, 932 on the branch), but a run with real throttling (`--settings.throttlingMethod=devtools`, same build and server as the CI job) did: 1681 ms on main and 2206 ms on the branch. The page asks for four font preloads and Next's two stylesheets first, which fills the six connections a browser opens to one host over HTTP/1.1. The palette file was the seventh request, so it waited for a connection and finished about 580 ms after Next's CSS. A stylesheet in `<head>` holds back the first paint, so LCP waited with it. On every URL LCP is the first paint (the case study's `<h1>`, the hero name). The Theme menu's lazy chunk is fetched after the first paint and played no part.
+
+**Change, in two commits.**
+1. The palette `<link>` has `precedence="palette"`, so React puts it straight after Next's stylesheets and ahead of the scripts. Before, it came after the eight async scripts and React added a separate preload for it. It is still after Next's stylesheets (it wins the same ties) and before the boot script, on the pages and on the 404 page, so there is still no flash of the wrong colour. On its own this did not help: 2206 ms.
+2. The mono face is no longer preloaded (`preload: false` in all four font-pair files). The display and text faces are still preloaded. That leaves five requests at the start, so the palette file is fetched with them. Mono is used only for small text (labels, tags, nav numbers, the availability line). It is `display: swap` with Next's size-matched fallback, so that text shows in the fallback font until the file arrives. The largest layout shift measured was 0.0019 (0 on main).
+
+Reverting to the inline `<style>` was not needed and was not done.
+
+**Figures.** Median of three runs, FCP / LCP in ms, all four URLs, same machine and settings.
+
+| Run | / | /projects | /projects/log-parser | /#contact |
+|---|---|---|---|---|
+| main, default | 1087 / 1087 | 935 / 935 | 933 / 933 | 1092 / 1092 |
+| main, real throttling | 2037 / 2037 | 1810 / 1810 | 1681 / 1681 | 1998 / 1998 |
+| precedence only, default | 937 / 937 | 937 / 937 | 932 / 932 | 936 / 936 |
+| precedence only, real throttling | 2581 / 2581 | 2313 / 2313 | 2206 / 2206 | 2507 / 2507 |
+| precedence and no mono preload, default | 932 / 932 | 925 / 925 | 923 / 923 | 929 / 929 |
+| precedence and no mono preload, real throttling | 1932 / 1932 | 1717 / 1717 | 1632 / 1632 | 1869 / 1869 |
+
+Performance score with real throttling: 0.97 to 0.98 on main, 0.98 to 0.99 now.
+
+**Sizes** (measured, `check:export` and `write-headers` on the build CI makes: the e2e API's content, `API_BASE_URL=http://localhost:8100`).
+
+| | main | branch before | precedence | precedence and no mono preload | inline `<style>` again (not kept) |
+|---|---|---|---|---|---|
+| Home initial JS | 148.0 kB | 147.1 kB | 147.1 kB | 147.0 kB | 147.7 kB |
+| Longest `_headers` line | 1478 | 1370 | 1370 | 1370 | 1478 |
+
+Going back to inline would have cost 0.6 kB of home JavaScript and 108 characters on the policy line.
+
+**Tests changed (approved by the owner first; both are new in this PR, not on main).** The rendered link now carries `data-precedence="palette"`, so the exact text each test expects gains that attribute. Nothing was removed or loosened: each still expects the exact link text, with the file name, before the boot script; the e2e test still checks home and the 404 page, exactly one link, no inline style, `style-src 'self'`, and the link after Next's stylesheets.
+1. `web/tests/palette-file.test.tsx` line 131: the expected link is now `<link rel="stylesheet" href="…" data-precedence="palette"/>`.
+2. `web/e2e/palette-file.spec.ts` line 28: `PALETTE_LINK` now matches ` data-precedence="palette"` after the `href`.
+
+Checks: unit tests 1025 passed; typecheck and lint clean; full e2e with one worker 404 passed, 5 skipped, 0 failed.
