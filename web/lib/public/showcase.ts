@@ -4,13 +4,14 @@
 // screen with a fine pointer and no reduced-motion preference; otherwise a
 // flat swipe carousel (scroll snap) with the same controls.
 
-export const LAYOUTS = ["ring", "vertical", "stack", "train"] as const;
+export const LAYOUTS = ["ring", "vertical", "stack", "train", "grid"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 export const LAYOUT_NAMES: Record<Layout, string> = {
   ring: "Ring",
   vertical: "Vertical",
   stack: "Stack",
   train: "Train",
+  grid: "Grid",
 };
 
 export const layoutOf = (value: unknown): Layout =>

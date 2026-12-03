@@ -298,7 +298,7 @@ ITEM_TYPES = {
 
 # Site settings
 
-LAYOUTS = ("ring", "vertical", "stack", "train")
+LAYOUTS = ("ring", "vertical", "stack", "train", "grid")
 SEO_PAGES = ("home", "projects", "privacy", "security", "how_built")
 
 

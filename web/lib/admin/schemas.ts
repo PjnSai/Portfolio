@@ -90,7 +90,7 @@ for (const type of ["projects", "experience", "education", "skills", "text", "ga
 export const STATUSES = ["live", "demo", "local", "in_progress"] as const;
 export const CARD_COLOURS = ["orange", "blue", "pink", "olive", "yellow", "ink"] as const;
 export const LINK_KINDS = ["demo", "repository", "other"] as const;
-export const LAYOUTS = ["ring", "vertical", "stack", "train"] as const;
+export const LAYOUTS = ["ring", "vertical", "stack", "train", "grid"] as const;
 export const SEO_PAGES = ["home", "projects", "privacy", "security", "how_built"] as const;
 
 const dated = {

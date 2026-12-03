@@ -74,6 +74,7 @@ const LAYOUT_OPTIONS = words(LAYOUTS, {
   vertical: "Vertical ring",
   stack: "Stack",
   train: "Train",
+  grid: "Grid",
 });
 
 const TITLE: Field = { name: "title", label: "Section title", kind: "line", required: true, max: 80 };
