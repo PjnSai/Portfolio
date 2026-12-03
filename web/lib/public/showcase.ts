@@ -17,7 +17,15 @@ export const LAYOUT_NAMES: Record<Layout, string> = {
 export const layoutOf = (value: unknown): Layout =>
   LAYOUTS.includes(value as Layout) ? (value as Layout) : "ring";
 
-export const THREE_D = "(min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
+/** What the showcase is where 3D is off (small screens, touch, reduced motion):
+    the swipe carousel, or the grid. A missing or odd value is the carousel. */
+export const SMALL_SCREENS = ["carousel", "grid"] as const;
+export type SmallScreen = (typeof SMALL_SCREENS)[number];
+
+export const smallOf = (value: unknown): SmallScreen =>
+  SMALL_SCREENS.includes(value as SmallScreen) ? (value as SmallScreen) : "carousel";
+
+export const THREE_D ="(min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 const MAX_OFFSET = 3;
 const SWIPE = 48;
 
@@ -122,9 +130,11 @@ export function setupShowcase(root: HTMLElement): () => void {
   }
 
   // Grid is a mode of its own: every card is shown, so nothing is positioned,
-  // hidden or scrolled, and the carousel controls are not used.
+  // hidden or scrolled, and the carousel controls are not used. It is the
+  // owner's layout, or the owner's choice for where 3D is off.
   function setMode() {
-    root.dataset.mode = root.dataset.layout === "grid" ? "grid" : wide.matches ? "3d" : "flat";
+    const small = !wide.matches && smallOf(root.dataset.small) === "grid";
+    root.dataset.mode = root.dataset.layout === "grid" || small ? "grid" : wide.matches ? "3d" : "flat";
     paint();
     if (mode() === "flat") scrollToActive(false);
   }
