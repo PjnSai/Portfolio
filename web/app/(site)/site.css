@@ -677,7 +677,7 @@ main:focus {
     border-radius: var(--radius-control) 0 0 var(--radius-control);
   }
   /* Room for the rail, so it never covers content or controls. */
-  .site:has(.pager) :is(main .wrap, .footer .wrap, .cv-block),
+  .site:has(.pager) :is(main .wrap, .footer .wrap),
   .site:has(.pager) .strip {
     padding-right: calc(var(--rail) + env(safe-area-inset-right) + var(--s-1));
   }
@@ -749,7 +749,7 @@ main:focus {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .site:has(.pager) :is(main .wrap, .cv-block) {
+  .site:has(.pager) main .wrap {
     padding-right: calc(var(--s-2) + var(--pager-room) + var(--s-1));
   }
 }
@@ -1474,67 +1474,6 @@ html[data-theme] .contact__wrap {
 .contact-cv__hint {
   margin: 0;
   font-size: var(--t-small);
-}
-
-/* The CV block closes the page after the last section. It is empty, with no
-   height, until the browser has asked the API what is switched on. It sits
-   outside .wrap, so it takes the same side room (and room for the pager). */
-.cv-block {
-  padding-inline: var(--gutter);
-}
-.cv {
-  --fg: var(--c-ink);
-  --ground: var(--c-bg);
-  display: grid;
-  gap: var(--s-3);
-  max-width: 44rem;
-  margin-block: var(--s-6);
-  margin-inline: auto;
-  padding: var(--s-3);
-  background: var(--ground);
-  color: var(--fg);
-  border: var(--line) solid var(--fg);
-  border-radius: var(--radius-card);
-  font-size: var(--t-body);
-}
-.cv__title {
-  margin: 0;
-  font-size: var(--t-h3);
-  line-height: 1.2;
-}
-.cv__updated,
-.cv__status {
-  margin: 0;
-  font-size: var(--t-small);
-}
-.cv__status:empty {
-  display: none;
-}
-.cv__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.cv__actions .btn,
-.cv .contact-form__send {
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-}
-.cv__actions .btn:disabled {
-  cursor: not-allowed;
-  border-style: dashed;
-}
-.cv .contact-form,
-.cv .contact-sent {
-  padding: 0;
-  border: 0;
-}
-.cv .contact-form__status {
-  min-height: 3.5em;
-}
-.cv .contact-form__error {
-  min-height: 1.6em;
 }
 
 /* The CV viewer: pages drawn onto canvases inside the detail sheet's box. */
