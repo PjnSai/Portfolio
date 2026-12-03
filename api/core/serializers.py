@@ -298,7 +298,9 @@ ITEM_TYPES = {
 
 # Site settings
 
-LAYOUTS = ("ring", "vertical", "stack", "train")
+LAYOUTS = ("ring", "vertical", "stack", "train", "grid")
+# What the showcase is where 3D is off: small screens, touch and reduced motion.
+SMALL_SCREENS = ("carousel", "grid")
 SEO_PAGES = ("home", "projects", "privacy", "security", "how_built")
 
 
@@ -399,6 +401,9 @@ class Settings(PaletteChoice, SiteLook):
     contact_form = Flag()
     showcase_layout = Choice(choices=LAYOUTS)
     layout_switcher = Flag()
+    # Optional: a site saved before this existed has no value, which reads as
+    # the carousel.
+    showcase_small = Choice(choices=SMALL_SCREENS, required=False)
     seo = Seo(required=False)
     social_image = ImageSlot(required=False, allow_null=True)
 

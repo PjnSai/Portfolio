@@ -471,9 +471,22 @@ main:focus {
     visibility: hidden;
   }
   html[data-theme] .showcase:not([data-enhanced]) .showcase__switch[hidden],
-  html[data-theme] .showcase:not([data-enhanced]):has(.showcase__slot + .showcase__slot) .showcase__controls[hidden] {
+  html[data-theme]
+    .showcase:not([data-enhanced], [data-layout="grid"], [data-small="grid"]):has(.showcase__slot + .showcase__slot)
+    .showcase__controls[hidden] {
     display: flex !important;
     visibility: hidden;
+  }
+  /* Where the owner chose the grid for small screens the controls are never
+     shown there, so a place is held for them only where 3D is on (THREE_D in
+     lib/public/showcase.ts). */
+  @media (min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    html[data-theme]
+      .showcase[data-small="grid"]:not([data-enhanced], [data-layout="grid"]):has(.showcase__slot + .showcase__slot)
+      .showcase__controls[hidden] {
+      display: flex !important;
+      visibility: hidden;
+    }
   }
 }
 .display__panel[hidden] {
@@ -1837,7 +1850,12 @@ html[data-theme] .contact__wrap {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
+  /* No scroll bar: Previous, Next and the dots are the visible way along. */
+  scrollbar-width: none;
   padding-block: var(--s-1) var(--s-2);
+}
+.showcase[data-mode="flat"] .showcase__deck::-webkit-scrollbar {
+  display: none;
 }
 .showcase[data-mode="flat"] .showcase__slot {
   flex: 0 0 min(85%, 400px);
@@ -1847,16 +1865,20 @@ html[data-theme] .contact__wrap {
    lib/public/showcase.ts), it is laid out so from the first paint, so the
    page below does not move up when the script starts. */
 @media not all and (min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html[data-theme] .showcase:not([data-mode]) .showcase__deck {
+  html[data-theme] .showcase:not([data-mode], [data-layout="grid"], [data-small="grid"]) .showcase__deck {
     display: flex;
     gap: var(--s-3);
     position: relative;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
+    scrollbar-width: none;
     padding-block: var(--s-1) var(--s-2);
   }
-  html[data-theme] .showcase:not([data-mode]) .showcase__slot {
+  html[data-theme] .showcase:not([data-mode], [data-layout="grid"], [data-small="grid"]) .showcase__deck::-webkit-scrollbar {
+    display: none;
+  }
+  html[data-theme] .showcase:not([data-mode], [data-layout="grid"], [data-small="grid"]) .showcase__slot {
     flex: 0 0 min(85%, 400px);
     scroll-snap-align: start;
   }
@@ -1995,6 +2017,17 @@ html[data-theme] .contact__wrap {
 }
 .showcase[data-mode="3d"][data-layout="train"] .showcase__slot[data-offset="0"] {
   transform: translateY(calc(var(--s-4) * -1));
+}
+
+/* Grid: every card at once, in rows that wrap to the width, whether it is the
+   owner's layout or their choice for small screens. The deck keeps the .cards
+   grid it has without the script, so nothing here positions a card; the
+   carousel controls go, and the status line stays for the layout announcement. */
+.showcase[data-mode="grid"] .showcase__controls {
+  margin-top: 0;
+}
+.showcase[data-mode="grid"] .showcase__controls > :not([data-showcase-status]) {
+  display: none;
 }
 
 /* Hover lifts a card: the card, not its slot, so the two transforms add up. */

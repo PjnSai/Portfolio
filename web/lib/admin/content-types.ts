@@ -1,6 +1,6 @@
 // Section types and the fields each editor shows, matching core/serializers.py.
 
-import { CARD_COLOURS, LAYOUTS, LINK_KINDS, STATUSES } from "./schemas";
+import { CARD_COLOURS, LAYOUTS, LINK_KINDS, SMALL_SCREENS, STATUSES } from "./schemas";
 
 export const SECTION_TYPES = [
   ["hero", "Intro"],
@@ -74,6 +74,11 @@ const LAYOUT_OPTIONS = words(LAYOUTS, {
   vertical: "Vertical ring",
   stack: "Stack",
   train: "Train",
+  grid: "Grid",
+});
+const SMALL_SCREEN_OPTIONS = words(SMALL_SCREENS, {
+  carousel: "Carousel",
+  grid: "Grid",
 });
 
 const TITLE: Field = { name: "title", label: "Section title", kind: "line", required: true, max: 80 };
@@ -164,6 +169,13 @@ export const SETTINGS_FIELDS: Field[] = [
   { name: "contact_form", label: "Contact form is open", kind: "flag" },
   { name: "showcase_layout", label: "Project showcase layout", kind: "choice", options: LAYOUT_OPTIONS },
   { name: "layout_switcher", label: "Let visitors switch the layout", kind: "flag" },
+  {
+    name: "showcase_small",
+    label: "Project showcase on small screens",
+    kind: "choice",
+    options: SMALL_SCREEN_OPTIONS,
+    hint: "Also used on touch screens and when a visitor asks for less motion.",
+  },
   { name: "social_image", label: "Social preview image", kind: "image" },
 ];
 

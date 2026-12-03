@@ -4,19 +4,28 @@
 // screen with a fine pointer and no reduced-motion preference; otherwise a
 // flat swipe carousel (scroll snap) with the same controls.
 
-export const LAYOUTS = ["ring", "vertical", "stack", "train"] as const;
+export const LAYOUTS = ["ring", "vertical", "stack", "train", "grid"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 export const LAYOUT_NAMES: Record<Layout, string> = {
   ring: "Ring",
   vertical: "Vertical",
   stack: "Stack",
   train: "Train",
+  grid: "Grid",
 };
 
 export const layoutOf = (value: unknown): Layout =>
   LAYOUTS.includes(value as Layout) ? (value as Layout) : "ring";
 
-export const THREE_D = "(min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
+/** What the showcase is where 3D is off (small screens, touch, reduced motion):
+    the swipe carousel, or the grid. A missing or odd value is the carousel. */
+export const SMALL_SCREENS = ["carousel", "grid"] as const;
+export type SmallScreen = (typeof SMALL_SCREENS)[number];
+
+export const smallOf = (value: unknown): SmallScreen =>
+  SMALL_SCREENS.includes(value as SmallScreen) ? (value as SmallScreen) : "carousel";
+
+export const THREE_D ="(min-width: 760px) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 const MAX_OFFSET = 3;
 const SWIPE = 48;
 
@@ -35,6 +44,15 @@ export const counterText = (active: number, count: number) =>
   `${String(active + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}`;
 
 const circular = (layout: string | undefined) => layout === "ring" || layout === "vertical";
+
+/** Stack wraps too, with one card on the gone side: the one just before the
+    front card. Every other card waits behind, so after the last project the
+    first ones are behind it and the step round is like any other. With two
+    cards the other one is simply behind. */
+export function stackOffsetOf(index: number, active: number, count: number): number {
+  if (count < 3) return index === active ? 0 : 1;
+  return Math.min(MAX_OFFSET, ((((index - active + 1) % count) + count) % count) - 1);
+}
 
 export function setupShowcase(root: HTMLElement): () => void {
   const deck = root.querySelector<HTMLElement>("[data-showcase-deck]");
@@ -67,7 +85,12 @@ export function setupShowcase(root: HTMLElement): () => void {
     const threeD = mode() === "3d";
     slots.forEach((slot, i) => {
       const front = !threeD || i === active;
-      if (threeD) slot.dataset.offset = String(offsetOf(i, active, count, circular(root.dataset.layout)));
+      if (threeD) {
+        const layout = root.dataset.layout;
+        const offset =
+          layout === "stack" ? stackOffsetOf(i, active, count) : offsetOf(i, active, count, circular(layout));
+        slot.dataset.offset = String(offset);
+      }
       else delete slot.dataset.offset;
       // Only the front card matters to a screen reader and the Tab key; side
       // cards stay clickable, so they are not inert.
@@ -106,8 +129,12 @@ export function setupShowcase(root: HTMLElement): () => void {
     if (focusCard) titleLink(active)?.focus({ preventScroll: mode() === "3d" });
   }
 
+  // Grid is a mode of its own: every card is shown, so nothing is positioned,
+  // hidden or scrolled, and the carousel controls are not used. It is the
+  // owner's layout, or the owner's choice for where 3D is off.
   function setMode() {
-    root.dataset.mode = wide.matches ? "3d" : "flat";
+    const small = !wide.matches && smallOf(root.dataset.small) === "grid";
+    root.dataset.mode = root.dataset.layout === "grid" || small ? "grid" : wide.matches ? "3d" : "flat";
     paint();
     if (mode() === "flat") scrollToActive(false);
   }
@@ -154,7 +181,7 @@ export function setupShowcase(root: HTMLElement): () => void {
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target as HTMLElement;
-    if (switcher?.contains(target) || sheet.contains(target)) return;
+    if (switcher?.contains(target) || sheet.contains(target) || mode() === "grid") return;
     const vertical = mode() === "3d" && root.dataset.layout === "vertical";
     const step =
       event.key === "ArrowLeft" || (vertical && event.key === "ArrowUp")
@@ -195,7 +222,7 @@ export function setupShowcase(root: HTMLElement): () => void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const index = slots.indexOf(slot);
     const link = target.closest("a");
-    const front = mode() === "flat" || index === active;
+    const front = mode() !== "3d" || index === active;
     // The front card's own links (a demo, the repository) work as links.
     if (front && link && !link.closest(".card__title")) return;
     event.preventDefault();
@@ -216,7 +243,7 @@ export function setupShowcase(root: HTMLElement): () => void {
     const input = event.target as HTMLInputElement;
     if (input.name !== "showcase-layout") return;
     root.dataset.layout = layoutOf(input.value);
-    paint();
+    setMode();
     status.textContent = `Layout: ${LAYOUT_NAMES[layoutOf(input.value)]}`;
   };
 

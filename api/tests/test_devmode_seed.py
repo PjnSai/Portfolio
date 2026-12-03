@@ -29,6 +29,7 @@ NOT_TEXT_SETTINGS = {
     "default_palette_id",
     "enabled_palette_ids",
     "showcase_layout",
+    "showcase_small",
     "font_pair",
     "heading_weight",
     "text_size",

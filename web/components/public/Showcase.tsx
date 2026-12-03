@@ -1,5 +1,5 @@
 import type { ProjectEntry } from "@/lib/public/content";
-import { LAYOUTS, LAYOUT_NAMES, layoutOf } from "@/lib/public/showcase";
+import { LAYOUTS, LAYOUT_NAMES, layoutOf, smallOf } from "@/lib/public/showcase";
 import type { PublicSite } from "@/lib/site";
 import { ProjectCard } from "./ProjectCard";
 
@@ -13,7 +13,7 @@ export function Showcase({ projects, site }: { projects: ProjectEntry[]; site: P
   const layout = layoutOf(site.settings.showcase_layout);
   const switcher = site.settings.layout_switcher === true && projects.length > 1;
   return (
-    <div className="showcase" data-showcase data-layout={layout}>
+    <div className="showcase" data-showcase data-layout={layout} data-small={smallOf(site.settings.showcase_small)}>
       {switcher ? (
         <fieldset className="showcase__switch" data-showcase-switch hidden>
           <legend className="label">Layout</legend>

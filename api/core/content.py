@@ -470,6 +470,7 @@ DEFAULT_SETTINGS = {
     "contact_form": True,
     "showcase_layout": "ring",
     "layout_switcher": False,
+    "showcase_small": "carousel",
     "palette_mode": "fixed",
     "default_palette_id": theme.DEFAULT_PALETTE,
     "enabled_palette_ids": [theme.DEFAULT_PALETTE],

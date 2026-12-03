@@ -90,7 +90,8 @@ for (const type of ["projects", "experience", "education", "skills", "text", "ga
 export const STATUSES = ["live", "demo", "local", "in_progress"] as const;
 export const CARD_COLOURS = ["orange", "blue", "pink", "olive", "yellow", "ink"] as const;
 export const LINK_KINDS = ["demo", "repository", "other"] as const;
-export const LAYOUTS = ["ring", "vertical", "stack", "train"] as const;
+export const LAYOUTS = ["ring", "vertical", "stack", "train", "grid"] as const;
+export const SMALL_SCREENS = ["carousel", "grid"] as const;
 export const SEO_PAGES = ["home", "projects", "privacy", "security", "how_built"] as const;
 
 const dated = {
@@ -180,6 +181,7 @@ export const settingsSchema = z.strictObject({
   contact_form: z.boolean(),
   showcase_layout: z.enum(LAYOUTS),
   layout_switcher: z.boolean(),
+  showcase_small: z.enum(SMALL_SCREENS).optional(),
   font_pair: z.enum(["default", "fraunces-geist", "schibsted-jetbrains", "hanken-plex"]).optional(),
   heading_weight: z.enum(["default", "medium", "light"]).optional(),
   text_size: z.enum(["default", "large"]).optional(),
