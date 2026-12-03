@@ -13,6 +13,7 @@ import {
   contentSecurityPolicy,
   isPrivatePath,
   PAGE_CACHE,
+  PALETTE_DIR,
   PRIVATE_HEADERS,
   STATIC_HEADERS,
 } from "./security-headers.ts";
@@ -131,6 +132,11 @@ export function buildRules(pages: Page[], notFound: Page, api: string): Rule[] {
     },
     {
       path: "/_next/static/*",
+      set: [["Cache-Control", ASSET_CACHE]],
+      unset: ["Cache-Control"],
+    },
+    {
+      path: `/${PALETTE_DIR}/*`,
       set: [["Cache-Control", ASSET_CACHE]],
       unset: ["Cache-Control"],
     },

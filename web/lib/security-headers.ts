@@ -112,5 +112,8 @@ export const PRIVATE_HEADERS: Readonly<Record<string, string>> = {
  */
 export const PAGE_CACHE = "public, max-age=0, must-revalidate";
 
-/** Built files under /_next/static have content hashes in their names. */
+/** Built files under /_next/static and /palettes have content hashes in their names. */
 export const ASSET_CACHE = "public, max-age=31536000, immutable";
+
+/** The folder under public/ (and the URL path) for the palette file (lib/public/palette-file.ts). */
+export const PALETTE_DIR = "palettes";

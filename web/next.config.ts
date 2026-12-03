@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { apiOrigin } from "./lib/api-base";
 import { lookFrom } from "./lib/public/look";
+import { writePaletteFile } from "./lib/public/palette-file";
+import { paletteCss } from "./lib/public/tokens";
 import { privacyEmailFrom } from "./lib/public/privacy-email";
 import { siteKeyFrom } from "./lib/public/turnstile-key";
 import { siteOrigin } from "./lib/seo";
@@ -17,8 +20,17 @@ siteOrigin(process.env);
 // is an alias for the one module the published settings name, so the files of
 // the other pairs are never downloaded, built or listed in a page. app/layout.tsx
 // reads the settings again and refuses to build if they no longer agree.
-export default async function config(): Promise<NextConfig> {
-  const pair = lookFrom((await loadSite()).settings).font_pair;
+//
+// The palette CSS is written here too, from the same settings, to a file named
+// by its hash (lib/public/palette-file.ts), only when Next builds or serves the
+// site. RootDocument names the file from the palettes it reads and refuses to
+// build if that file was not written.
+export default async function config(phase?: string): Promise<NextConfig> {
+  const site = await loadSite();
+  const pair = lookFrom(site.settings).font_pair;
+  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
+    writePaletteFile(paletteCss(site.palettes));
+  }
   return {
     output: "export",
     images: { unoptimized: true },
