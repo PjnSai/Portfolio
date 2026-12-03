@@ -884,6 +884,37 @@ main > section:not(.strip),
   gap: var(--s-2);
   margin-top: var(--s-4);
 }
+/* Preview CV: a real button that reads as a text link. It keeps its place but
+   stays invisible (and out of reach) until the API says the CV can be viewed,
+   so nothing moves when it appears and nothing about a CV shows when it is off. */
+.hero__cv {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  visibility: hidden;
+}
+.hero__cv[data-ready] {
+  visibility: visible;
+}
+.hero__cv:disabled {
+  cursor: progress;
+  text-decoration-style: dashed;
+}
+.hero__cv-note {
+  min-height: 1.5em;
+  margin-top: var(--s-1);
+  font-size: var(--t-small);
+}
 .hero__availability {
   margin-top: var(--s-3);
   font-family: var(--font-mono);
