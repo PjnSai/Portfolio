@@ -44,7 +44,7 @@ describe("the choices the lazy menu builds", () => {
     const labels = [...html.matchAll(/<label class="display__option">[\s\S]*?<\/label>/g)]
       .map((match) => match[0])
       .filter((label) => label.includes('name="palette"'))
-      .map((label) => label.replace(/<[^>]+>/g, ""));
+      .map((label) => label.slice(label.lastIndexOf("</span>") + "</span>".length, label.lastIndexOf("</label>")));
     expect(labels).toEqual([E.name, A.name]);
   });
 

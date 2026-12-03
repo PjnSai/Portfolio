@@ -75,10 +75,10 @@ describe("writePaletteFile", () => {
     const root = scratch();
     const css = paletteCss(PALETTES);
     const path = join(root, "public", ...writePaletteFile(css, root).split("/").filter(Boolean));
+    expect(readFileSync(path, "utf8")).toBe(css);
     const first = statSync(path).mtimeMs;
     writePaletteFile(css, root);
     expect(statSync(path).mtimeMs).toBe(first);
-    expect(readFileSync(path, "utf8")).toBe(css);
   });
 
   it("keeps only the newest file, with no temporary file left over", () => {
