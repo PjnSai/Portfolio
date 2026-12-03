@@ -37,6 +37,15 @@ export const counterText = (active: number, count: number) =>
 
 const circular = (layout: string | undefined) => layout === "ring" || layout === "vertical";
 
+/** Stack wraps too, with one card on the gone side: the one just before the
+    front card. Every other card waits behind, so after the last project the
+    first ones are behind it and the step round is like any other. With two
+    cards the other one is simply behind. */
+export function stackOffsetOf(index: number, active: number, count: number): number {
+  if (count < 3) return index === active ? 0 : 1;
+  return Math.min(MAX_OFFSET, ((((index - active + 1) % count) + count) % count) - 1);
+}
+
 export function setupShowcase(root: HTMLElement): () => void {
   const deck = root.querySelector<HTMLElement>("[data-showcase-deck]");
   const controls = root.querySelector<HTMLElement>("[data-showcase-controls]");
@@ -68,7 +77,12 @@ export function setupShowcase(root: HTMLElement): () => void {
     const threeD = mode() === "3d";
     slots.forEach((slot, i) => {
       const front = !threeD || i === active;
-      if (threeD) slot.dataset.offset = String(offsetOf(i, active, count, circular(root.dataset.layout)));
+      if (threeD) {
+        const layout = root.dataset.layout;
+        const offset =
+          layout === "stack" ? stackOffsetOf(i, active, count) : offsetOf(i, active, count, circular(layout));
+        slot.dataset.offset = String(offset);
+      }
       else delete slot.dataset.offset;
       // Only the front card matters to a screen reader and the Tab key; side
       // cards stay clickable, so they are not inert.
