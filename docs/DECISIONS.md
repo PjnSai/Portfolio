@@ -648,3 +648,82 @@ Ink and brass, light (derived, warm off-white page, near-black text, brass darke
 **Tried and dropped.** A custom `app/global-error.tsx` to replace Next's built-in one: the built-in code stayed in other chunks and the total did not fall (139.2 kB against 139.1 kB of external script), so it was removed.
 
 **New tests.** `web/tests/global-not-found.test.tsx` (the 404 page is a whole document with nav, footer, words and way home; the projects link only when there are projects; its head equals the layout's; no root `not-found.tsx`; the flag is set) and `web/e2e/not-found-payload.spec.ts` (home, `/projects`, `/privacy` and a project page do not contain the 404 page; an unknown path still gets status 404, noindex, the nav and a policy; no style attributes). No existing test changed.
+
+## Palette CSS as a file and the Theme menu built in its lazy module (home page limits)
+
+**Why.** With the dev site's content the home page was at 149.8 kB of initial JavaScript (150 allowed) and its `_headers` policy line at 1802 of 2000 characters. Both grow with the page's inline data. Two things in that data were only needed once JavaScript had run or could live in a file: the palette CSS (4.6 kB raw, about 0.7 kB gzipped, sent twice: as the `<style>` and again in the page data) and the Theme menu's choices (2.5 kB raw, about 0.3 kB gzipped). The contact form markup is left for a later change.
+
+**Palette CSS is now a file.** This reverses the 3A-1 decision to write it as an inline `<style>`. `next.config.ts` already reads the published settings for the font pair; when Next builds or serves the site it also writes `paletteCss(palettes)` to `public/palettes/<first 16 hex of its SHA-256>.css`, and `RootDocument` links it. The text is byte for byte the old `<style>`. Details:
+- **Not through Next's CSS pipeline.** Importing it made Next minify the values (`#F4F2EE` to `#f4f2ee`, `#111111` to `#111`). The colours are the same, but a token's value is its text, and the browser tests read it. A plain file in `public/` is served as written.
+- **Policy.** `style-src 'self'` already allows a stylesheet from this site, so nothing was added. The home page's policy lost its one style hash; `style-src` on public pages is now `'self'` alone.
+- **No flash of the wrong colour.** The link sits where the `<style>` was: after Next's stylesheets (so it wins the same ties) and before the boot script. A stylesheet in `<head>` holds back the first paint, and the browser runs the boot script only after it has loaded. So `data-palette`, `data-theme` and the tokens are all in place before the body is parsed, in fixed, rotate and pick modes, light and dark. Without JavaScript the link still applies and the device decides, as before. The existing test that reads `--c-bg` when the body first appears still passes.
+- **Cascade.** Nothing else defines a `--c-*` token. A browser test compares all thirteen tokens, and the painted background, with the published values for each enabled palette: light, dark, and from the device in both schemes.
+- **Cache.** The name changes when the CSS does, so `/palettes/*` gets the same `immutable` rule as `/_next/static/*` (one more `_headers` rule: 34 with content). Pages keep `must-revalidate`.
+- **Writing safely.** The file is written only in the build and dev-server phases, so tests that call the configuration write nothing. Unchanged text is left alone (Next loads its configuration more than once). New text goes to a temporary file and is renamed into place. Older palette files are removed, so `out/` holds only the one its pages link. `RootDocument` names the file from the palettes it reads and stops the build if no such file was written (settings changed during the build), as the font pair check does; unit tests skip that check.
+- **Where it is set up.** The folder name is in `lib/security-headers.ts` because the web container copies only that file and `lib/pages-headers.ts` for `serve-static.ts`. `web/public/palettes/` is git-ignored. Nothing imports the file, so lint, typecheck and unit tests need it in no form. Every `next build` and `next dev` writes it; with no API it is the fallback palette (920 bytes). The 404 page and `/desk` use `RootDocument`, so they link it too.
+- **With the file blocked.** The page falls back to the browser's own colours: no token is set, so the backgrounds are the canvas and the text is the canvas text colour. It reads as plain black on white, or white on near-black on a dark device. The palette's colour blocks are gone. axe finds no contrast failure in either scheme; links, the contact form and the CV viewer work. No fallback was added.
+
+**Theme menu choices are built by its lazy module.** The page keeps a shell: the hidden menu, the Theme button (same label, same place, `aria-controls="display-panel"`), the panel it controls, the live line, and an empty `[data-display-groups]` (`display: contents`, so the panel's grid is unchanged). After the page is up, `lib/public/display-menu.ts` renders `DisplayPanel` there with React (`createRoot` and `flushSync`; React is already loaded). `DisplayPanel` holds the same fieldsets, legends, radios and swatches as before, checked to match `<html>`. Then the module wires the menu up as before. The reserved space rule in `site.css` is unchanged, so nothing moves when the menu appears (browser test). If the module cannot load, the menu stays hidden and keeps its place, as before (browser test).
+
+**Palette names.** Two ways were measured on the content build (three names): a `data-palette-names` attribute on the shell cost 52 bytes gzipped of initial JavaScript (106 bytes raw, no change in the number of hashes); a data module imported only by the lazy code costs nothing in the page. The module is used. `next.config.ts` writes `generated/palette-names.json` (id and name of each palette a visitor may pick, empty unless the mode is "visitor picks") and points `chosen-palette-names` at it. It is git-ignored; `lib/public/chosen-palette-names.d.ts` declares it, and a vitest alias (approved by the owner) points unit tests at the committed `lib/public/palette-names-fallback.json` (`[]`). The lazy code pairs the names with the ids on `<html>`, in that order, and offers no picker if they do not line up. `DisplayMenu` compares its `palettes` with the file at build time and stops the build if they differ.
+
+**Figures** (`check:export`; content build with `API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`, the dev API running):
+
+| | Before | Palette file | Theme menu too |
+|---|---|---|---|
+| Home initial JS, with content | 149.8 kB | 149.1 kB | 148.8 kB |
+| Home inline data, gzipped | 10.7 kB | 10.0 kB | 9.7 kB |
+| Home inline scripts / style hashes | 26 / 1 | 25 / 0 | 25 / 0 |
+| Longest `_headers` line (home) | 1802 | 1694 | 1694 |
+| Home initial JS, no API | 142.7 kB | 142.6 kB | 142.4 kB |
+
+The Theme menu change did not shorten the line: the page data was still sent as 22 chunks, so the number of script hashes stayed the same.
+
+**Skipped or left.** `SiteNav` still accepts `defaultId`, now unused (the menu reads the palette in use from `<html>`): `tests/display-menu.test.tsx` line 52 passes it, and that line was not approved to change. The contact form markup was not touched.
+
+**Existing tests changed (approved by the owner first).** In `web/tests/display-menu.test.tsx` only, three tests now render `DisplayPanel` (the markup the lazy module builds) instead of `DisplayMenu`. The assertions are unchanged; each name gains "(built by the lazy menu)":
+1. Line 28, "always offers the three theme states, device first": same radio values in the same order, and a legend.
+2. Line 35, "has no palette picker with no palettes or one": same two cases, `defaultId` passed as `palette`.
+3. Line 43, "lists exactly the palettes given, …": same ids in order, the one given checked, same swatch markup; "the default checked" now reads "the one in use checked".
+
+`tests/public-components.test.tsx` line 58 was not changed: `id="display-panel"` stays in the shell.
+
+**New tests.** `web/tests/palette-file.test.tsx`: the file name follows the CSS; writing is exact, left alone when unchanged, keeps one file and leaves no temporary file; the names file; `pickablePalettes`; the head links the file before the boot script with no `<style>`; the cache rule; the alias; the nav carries no names, radios or legends. `web/tests/theme-menu-lazy.test.tsx`: the shell's parts and no choices; the built choices check the theme and palette in use and name each palette in order; no style attributes; `paletteOptions`. `web/e2e/palette-file.spec.ts`: home and the 404 page link one file before the boot script, no inline style, `style-src 'self'`; the file is CSS, `immutable`, and holds each enabled palette; every token and the painted background for each enabled palette in each theme; no JavaScript; the file blocked (contrast, links, contact form, CV viewer). `web/e2e/theme-menu-lazy.spec.ts`: the page has no choices or names; nothing moves when the menu appears; the menu's code blocked.
+
+## The palette file and the first paint (Lighthouse on PR #52)
+
+**Cause.** CI's Lighthouse check failed on `/projects/log-parser` (LCP 2267 and 2271 ms against the 2000 ms limit) after the palette CSS became a file. Lighthouse's default simulated run on a local machine did not show it (log-parser 933 ms on main, 932 on the branch), but a run with real throttling (`--settings.throttlingMethod=devtools`, same build and server as the CI job) did: 1681 ms on main and 2206 ms on the branch. The page asks for four font preloads and Next's two stylesheets first, which fills the six connections a browser opens to one host over HTTP/1.1. The palette file was the seventh request, so it waited for a connection and finished about 580 ms after Next's CSS. A stylesheet in `<head>` holds back the first paint, so LCP waited with it. On every URL LCP is the first paint (the case study's `<h1>`, the hero name). The Theme menu's lazy chunk is fetched after the first paint and played no part.
+
+**Change, in two commits.**
+1. The palette `<link>` has `precedence="palette"`, so React puts it straight after Next's stylesheets and ahead of the scripts. Before, it came after the eight async scripts and React added a separate preload for it. It is still after Next's stylesheets (it wins the same ties) and before the boot script, on the pages and on the 404 page, so there is still no flash of the wrong colour. On its own this did not help: 2206 ms.
+2. The mono face is no longer preloaded (`preload: false` in all four font-pair files). The display and text faces are still preloaded. That leaves five requests at the start, so the palette file is fetched with them. Mono is used only for small text (labels, tags, nav numbers, the availability line). It is `display: swap` with Next's size-matched fallback, so that text shows in the fallback font until the file arrives. The largest layout shift measured was 0.0019 (0 on main).
+
+Reverting to the inline `<style>` was not needed and was not done.
+
+**Figures.** Median of three runs, FCP / LCP in ms, all four URLs, same machine and settings.
+
+| Run | / | /projects | /projects/log-parser | /#contact |
+|---|---|---|---|---|
+| main, default | 1087 / 1087 | 935 / 935 | 933 / 933 | 1092 / 1092 |
+| main, real throttling | 2037 / 2037 | 1810 / 1810 | 1681 / 1681 | 1998 / 1998 |
+| precedence only, default | 937 / 937 | 937 / 937 | 932 / 932 | 936 / 936 |
+| precedence only, real throttling | 2581 / 2581 | 2313 / 2313 | 2206 / 2206 | 2507 / 2507 |
+| precedence and no mono preload, default | 932 / 932 | 925 / 925 | 923 / 923 | 929 / 929 |
+| precedence and no mono preload, real throttling | 1932 / 1932 | 1717 / 1717 | 1632 / 1632 | 1869 / 1869 |
+
+Performance score with real throttling: 0.97 to 0.98 on main, 0.98 to 0.99 now.
+
+**Sizes** (measured, `check:export` and `write-headers` on the build CI makes: the e2e API's content, `API_BASE_URL=http://localhost:8100`).
+
+| | main | branch before | precedence | precedence and no mono preload | inline `<style>` again (not kept) |
+|---|---|---|---|---|---|
+| Home initial JS | 148.0 kB | 147.1 kB | 147.1 kB | 147.0 kB | 147.7 kB |
+| Longest `_headers` line | 1478 | 1370 | 1370 | 1370 | 1478 |
+
+Going back to inline would have cost 0.6 kB of home JavaScript and 108 characters on the policy line.
+
+**Tests changed (approved by the owner first; both are new in this PR, not on main).** The rendered link now carries `data-precedence="palette"`, so the exact text each test expects gains that attribute. Nothing was removed or loosened: each still expects the exact link text, with the file name, before the boot script; the e2e test still checks home and the 404 page, exactly one link, no inline style, `style-src 'self'`, and the link after Next's stylesheets.
+1. `web/tests/palette-file.test.tsx` line 131: the expected link is now `<link rel="stylesheet" href="…" data-precedence="palette"/>`.
+2. `web/e2e/palette-file.spec.ts` line 28: `PALETTE_LINK` now matches ` data-precedence="palette"` after the `href`.
+
+Checks: unit tests 1025 passed; typecheck and lint clean; full e2e with one worker 404 passed, 5 skipped, 0 failed.

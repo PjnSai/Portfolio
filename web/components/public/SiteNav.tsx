@@ -7,6 +7,7 @@ type Props = {
   sections: readonly PageSection[];
   contact?: string;
   palettes?: readonly PaletteOption[];
+  /** Not used: the Theme menu reads the palette in use from <html> when it is built. */
   defaultId?: string;
 };
 
@@ -15,7 +16,7 @@ type Props = {
 // menu and the current-section marker when JavaScript runs. The Get in touch
 // link and the Theme control sit inside the nav so that, under 1280 px, they
 // move into the open menu panel (the CSS places them) instead of being repeated.
-export function SiteNav({ name, sections, contact, palettes = [], defaultId }: Props) {
+export function SiteNav({ name, sections, contact, palettes = [] }: Props) {
   return (
     <header className="nav" data-nav>
       <div className="nav__inner wrap">
@@ -49,7 +50,7 @@ export function SiteNav({ name, sections, contact, palettes = [], defaultId }: P
               Get in touch
             </a>
           ) : null}
-          <DisplayMenu palettes={palettes} defaultId={defaultId} />
+          <DisplayMenu palettes={palettes} />
         </nav>
       </div>
     </header>

@@ -19,6 +19,7 @@ const mono = IBM_Plex_Mono({
   weight: ["400", "600"],
   variable: "--font-mono-face",
   display: "swap",
+  preload: false,
 });
 
 export const FONT_PAIR = "default";

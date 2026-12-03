@@ -19,6 +19,7 @@ const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono-face",
   display: "swap",
+  preload: false,
 });
 
 export const FONT_PAIR = "schibsted-jetbrains";

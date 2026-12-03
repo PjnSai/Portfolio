@@ -1,22 +1,26 @@
-import { THEMES, type Theme } from "@/lib/public/boot-script";
+import PALETTE_NAMES from "chosen-palette-names";
+import type { PaletteOption } from "@/components/public/DisplayPanel";
 
-export type PaletteOption = { id: string; name: string };
+export type { PaletteOption };
 
 type Props = {
   /** The palettes a visitor may pick from; empty unless the owner chose "visitor picks". */
   palettes: readonly PaletteOption[];
-  defaultId?: string;
-};
-
-const THEME_LABELS: Record<Theme, string> = {
-  system: "Match my device",
-  light: "Light",
-  dark: "Dark",
 };
 
 // Prerendered hidden: without JavaScript nothing could apply a choice, and
-// the theme follows the device. DisplayEnhancer shows it and wires it up.
-export function DisplayMenu({ palettes, defaultId }: Props) {
+// the theme follows the device. DisplayEnhancer shows it and builds the
+// choices (DisplayPanel) into [data-display-groups], so they are not in the
+// page; the names come from "chosen-palette-names", which next.config.ts wrote
+// from the same settings. The button, the panel it controls and the live line
+// are here from the start, so the button holds its place and nothing points at
+// nothing.
+export function DisplayMenu({ palettes }: Props) {
+  // As with the font pair and the palette file: stop rather than build a page
+  // whose menu would offer other palettes. Unit tests write no file.
+  if (process.env.NODE_ENV !== "test" && JSON.stringify(palettes) !== JSON.stringify(PALETTE_NAMES)) {
+    throw new Error("The published palettes have changed since the build began. Build again.");
+  }
   return (
     <div className="display" data-display hidden>
       <button
@@ -29,36 +33,7 @@ export function DisplayMenu({ palettes, defaultId }: Props) {
         Theme
       </button>
       <div className="display__panel" id="display-panel" hidden>
-        <fieldset className="display__group">
-          <legend className="label">Light or dark</legend>
-          {THEMES.map((theme) => (
-            <label className="display__option" key={theme}>
-              <input type="radio" name="theme" value={theme} defaultChecked={theme === "system"} />
-              {THEME_LABELS[theme]}
-            </label>
-          ))}
-        </fieldset>
-        {palettes.length > 1 ? (
-          <fieldset className="display__group" data-palette-picker>
-            <legend className="label">Colours</legend>
-            {palettes.map((palette) => (
-              <label className="display__option" key={palette.id}>
-                <input
-                  type="radio"
-                  name="palette"
-                  value={palette.id}
-                  defaultChecked={palette.id === defaultId}
-                />
-                <span className="swatch" data-palette={palette.id} aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                {palette.name}
-              </label>
-            ))}
-          </fieldset>
-        ) : null}
+        <div className="display__groups" data-display-groups />
         <p className="visually-hidden" aria-live="polite" data-display-status />
       </div>
     </div>

@@ -18,6 +18,7 @@ const mono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono-face",
   display: "swap",
+  preload: false,
 });
 
 export const FONT_PAIR = "fraunces-geist";

@@ -20,6 +20,10 @@
 # production
 /build
 
+# written by next.config.ts from the published palettes
+/public/palettes/
+/generated/
+
 # misc
 .DS_Store
 *.pem
