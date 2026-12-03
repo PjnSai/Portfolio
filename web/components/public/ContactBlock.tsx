@@ -1,7 +1,6 @@
 import { API_ORIGIN } from "@/lib/api-base";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 import type { PublicSite } from "@/lib/site";
-import { ContactFormView } from "./ContactForm";
 import { ContactLoader } from "./ContactLoader";
 
 /**
@@ -15,10 +14,11 @@ export function contactAvailable(site: PublicSite): boolean {
 }
 
 /**
- * The contact form's markup is in the page itself. Without JavaScript only the
- * note shows (the form is hidden until the boot script has run, which sets
- * data-theme on the page); with it, the form is there from the first paint and
- * its code is fetched when the visitor gets near it (ContactLoader).
+ * The page holds an empty box of the form's height, not the form: its markup
+ * and code are fetched together when the visitor gets near it (ContactLoader),
+ * so nothing moves when it appears. Without JavaScript only the note shows
+ * (the box is hidden until the boot script has run, which sets data-theme on
+ * the page). If the code cannot be fetched, the box says so.
  */
 export function ContactBlock({ site }: { site: PublicSite }) {
   if (!contactAvailable(site)) {
@@ -37,12 +37,10 @@ export function ContactBlock({ site }: { site: PublicSite }) {
         </p>
       </noscript>
       <div className="contact__wrap">
-        <div data-contact-root>
-          <ContactFormView />
-        </div>
         <p className="contact-note" data-contact-failed hidden>
           The form could not be loaded. Please reload the page, or use one of the professional links below.
         </p>
+        <div data-contact-root />
       </div>
       <ContactLoader />
     </div>

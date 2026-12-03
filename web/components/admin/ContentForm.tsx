@@ -129,19 +129,32 @@ function FieldEditor({
           <FieldErrors messages={errors} />
         </label>
       );
-    case "flag":
-      return (
+    case "flag": {
+      const hintId = field.hint ? `flag-${field.name}-hint` : undefined;
+      const flag = (
         <label className="flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
             className="size-5"
             checked={value === true}
+            aria-describedby={hintId}
             onChange={(e) => onChange(e.target.checked)}
           />
           <span>{field.label}</span>
           <FieldErrors messages={errors} />
         </label>
       );
+      return field.hint ? (
+        <div>
+          {flag}
+          <p id={hintId} className="text-sm">
+            {field.hint}
+          </p>
+        </div>
+      ) : (
+        flag
+      );
+    }
     case "pairs":
     case "links":
     case "images":

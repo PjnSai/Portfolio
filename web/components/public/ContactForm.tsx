@@ -1,5 +1,9 @@
 import type { FormEvent } from "react";
 import {
+  CV_BY_HAND_HINT,
+  CV_INSTANT_HINT,
+  CV_ONLY_HINT,
+  CV_OPTION_LABEL,
   type Errors,
   FIELD_LABEL,
   type FieldName,
@@ -7,15 +11,28 @@ import {
   REASONS,
   SENT_TEXT,
 } from "@/lib/public/contact";
+import { LINK_NOTE } from "@/lib/public/cv";
 
 // The contact form's markup. It is a plain component with no state and no
-// hooks, so the same markup is written into the page at build time and, when
-// the visitor reaches the form, taken over by ContactApp (which fetches this
-// file again, in its own chunk). Fields are not controlled: what a visitor
-// types before the form's code arrives is kept. No field has a name and the
-// form's method is POST, so a native submit before the code arrives (from a
-// script; the button is off) can never carry what was typed, least of all in
-// the address. The code reads the fields by id.
+// hooks; ContactApp draws it when the visitor reaches the form, so it is not
+// in the page's own HTML. Fields other than the CV option are not controlled,
+// and no field has a name with the form's method POST, so a native submit (from
+// a script) can never carry what was typed, least of all in the address. The
+// code reads the fields by id.
+
+/** What the sent panel says: which sends went through, and the CV download. */
+export type Sent = {
+  /** A message was among what was sent; otherwise it was a CV request only. */
+  message: boolean;
+  /** The one-minute download link, if the CV request's answer carried one. */
+  download: string | null;
+  /** The minute is up. */
+  expired: boolean;
+  /** The message went, the CV request after it did not: why, in plain words. */
+  cvProblem: string;
+  /** The CV request is being tried again. */
+  retrying: boolean;
+};
 
 export type FormState = {
   status: "idle" | "sending" | "sent";
@@ -24,6 +41,16 @@ export type FormState = {
   announcement: string;
   /** False until the form's code has taken over; the button is off until then. */
   ready: boolean;
+  sent?: Sent;
+};
+
+/** The CV option, shown only while the API says requests are on. */
+export type CvChoice = {
+  checked: boolean;
+  instant: boolean;
+  /** "Updated 20 November 2026." or "". */
+  updated: string;
+  onChange?: (checked: boolean) => void;
 };
 
 export const INITIAL_STATE: FormState = {
@@ -37,12 +64,75 @@ export const IDS = {
   form: "contact-form",
   status: "contact-status",
   sent: "contact-sent",
+  /** The CV option's block: the viewer's "request one" link points here. */
+  cvBlock: "cv-request",
+  cv: "contact-cv",
 } as const;
 
 type Handlers = {
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
   onAnother?: () => void;
+  onRetryCv?: () => void;
 };
+
+const MESSAGE_ONLY: Sent = { message: true, download: null, expired: false, cvProblem: "", retrying: false };
+
+function SentPanel({ sent, announcement, onAnother, onRetryCv }: { sent: Sent; announcement: string } & Handlers) {
+  const live = sent.download && !sent.expired;
+  return (
+    <div className="contact-sent" id={IDS.sent} tabIndex={-1} data-contact-sent>
+      <h3>{sent.message ? "Message sent" : "Request sent"}</h3>
+      <p>{SENT_TEXT}</p>
+      {live ? (
+        <a className="btn btn--fill" href={sent.download ?? undefined} rel="noreferrer">
+          Download the CV
+        </a>
+      ) : null}
+      {live ? <p>{LINK_NOTE}</p> : null}
+      {sent.download && sent.expired ? <p>The download link has expired.</p> : null}
+      {sent.cvProblem ? (
+        <>
+          <p>Your message was received, but the CV request was not sent. {sent.cvProblem}</p>
+          <button type="button" className="btn btn--outline" disabled={sent.retrying} onClick={onRetryCv}>
+            {sent.retrying ? "Sending…" : "Try the CV request again"}
+          </button>
+        </>
+      ) : null}
+      <button type="button" className="btn btn--outline" onClick={onAnother}>
+        Send another message
+      </button>
+      <p role="status" aria-live="polite" className="visually-hidden">
+        {announcement}
+      </p>
+    </div>
+  );
+}
+
+function CvOption({ cv }: { cv: CvChoice }) {
+  return (
+    <div id={IDS.cvBlock} className="contact-cv">
+      <label className="contact-cv__label" htmlFor={IDS.cv}>
+        <input
+          type="checkbox"
+          id={IDS.cv}
+          checked={cv.checked}
+          aria-describedby="contact-cv-hint"
+          onChange={(event) => cv.onChange?.(event.currentTarget.checked)}
+        />
+        <span>{CV_OPTION_LABEL}</span>
+      </label>
+      <p id="contact-cv-hint" className="contact-cv__hint">
+        {cv.instant ? CV_INSTANT_HINT : CV_BY_HAND_HINT}
+        {cv.updated ? (
+          <>
+            <br />
+            {cv.updated}
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
+}
 
 function Field({
   name,
@@ -87,23 +177,22 @@ function Field({
 
 export function ContactFormView({
   state = INITIAL_STATE,
+  cv = null,
   onSubmit,
   onAnother,
-}: { state?: FormState } & Handlers) {
+  onRetryCv,
+}: { state?: FormState; cv?: CvChoice | null } & Handlers) {
   const { errors, status, announcement, ready } = state;
+  const cvOnly = Boolean(cv?.checked);
 
   if (status === "sent") {
     return (
-      <div className="contact-sent" id={IDS.sent} tabIndex={-1} data-contact-sent>
-        <h3>Message sent</h3>
-        <p>{SENT_TEXT}</p>
-        <button type="button" className="btn btn--outline" onClick={onAnother}>
-          Send another message
-        </button>
-        <p role="status" aria-live="polite" className="visually-hidden">
-          {announcement}
-        </p>
-      </div>
+      <SentPanel
+        sent={state.sent ?? MESSAGE_ONLY}
+        announcement={announcement}
+        onAnother={onAnother}
+        onRetryCv={onRetryCv}
+      />
     );
   }
 
@@ -146,9 +235,10 @@ export function ContactFormView({
           </select>
         )}
       </Field>
-      <Field name="body" errors={errors} required>
+      <Field name="body" errors={errors} required={!cvOnly} hint={cvOnly ? CV_ONLY_HINT : undefined}>
         {(props) => <textarea rows={6} maxLength={LIMITS.bodyMax} {...props} />}
       </Field>
+      {cv ? <CvOption cv={cv} /> : null}
 
       {/* A trap for scripts that fill every field. Not for people: off screen,
           out of the tab order and hidden from screen readers. */}
@@ -157,7 +247,6 @@ export function ContactFormView({
         <input type="text" id="contact-website" tabIndex={-1} autoComplete="off" />
       </div>
 
-      <div data-turnstile className="contact-form__turnstile" />
 
       <button
         type="submit"
@@ -170,8 +259,8 @@ export function ContactFormView({
         {announcement}
       </p>
       <p className="contact-form__privacy">
-        Your name, email and message are kept so that I can reply. They are not shown to anyone else.
-        This form is protected by Cloudflare Turnstile. Read the <a href="/privacy">privacy notice</a>.
+        {`${cv ? "Your name, email and message, and your CV request, are" : "Your name, email and message are"} kept so that I can reply. They are not shown to anyone else. This form is protected by Cloudflare Turnstile. Read the `}
+        <a href="/privacy">privacy notice</a>.
       </p>
     </form>
   );

@@ -166,7 +166,7 @@ export const ITEM_FIELDS: Record<string, Field[]> = {
 export const SETTINGS_FIELDS: Field[] = [
   { name: "title", label: "Site title", kind: "line", required: true, max: 80 },
   { name: "description", label: "Site description", kind: "line", max: 300 },
-  { name: "contact_form", label: "Contact form is open", kind: "flag" },
+  { name: "contact_form", label: "Contact form is open", kind: "flag", hint: "Also turns off CV requests." },
   { name: "showcase_layout", label: "Project showcase layout", kind: "choice", options: LAYOUT_OPTIONS },
   { name: "layout_switcher", label: "Let visitors switch the layout", kind: "flag" },
   {

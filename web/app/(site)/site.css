@@ -1280,6 +1280,21 @@ html[data-theme] .strip__list,
 }
 .contact__wrap {
   display: none;
+  /* The form is built when the visitor gets near it, so its box is held from
+     the first paint: the tallest the form measures at these widths (with the CV
+     option and the hint lines), scaled with the text size. Nothing below moves
+     when it appears. */
+  min-height: calc(81rem * var(--t-scale));
+}
+@media (min-width: 340px) {
+  .contact__wrap {
+    min-height: calc(79rem * var(--t-scale));
+  }
+}
+@media (min-width: 640px) {
+  .contact__wrap {
+    min-height: calc(69rem * var(--t-scale));
+  }
 }
 /* The boot script sets data-theme on the page; without JavaScript it never
    runs, the form stays hidden and the note in <noscript> shows. */
@@ -1391,6 +1406,43 @@ html[data-theme] .contact__wrap {
 .contact-form__privacy a {
   color: inherit;
   text-decoration: underline;
+}
+
+/* The CV option: its own block in the reverse of the card's pair (page colour
+   on ink), so it stands out with no new colour and the same contrast. */
+.contact-cv {
+  --fg: var(--c-bg);
+  --ground: var(--c-ink);
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  background: var(--ground);
+  color: var(--fg);
+  border-radius: var(--radius-control);
+}
+.contact-form .contact-cv__label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 44px;
+  font-size: calc(1.125rem * var(--t-scale));
+  font-weight: var(--w-heading);
+  cursor: pointer;
+}
+.contact-form .contact-cv input {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  appearance: auto;
+  accent-color: var(--fg);
+  cursor: pointer;
+}
+.contact-cv__hint {
+  margin: 0;
+  font-size: var(--t-small);
 }
 
 /* The CV block closes the page after the last section. It is empty, with no
