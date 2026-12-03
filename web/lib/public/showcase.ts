@@ -107,8 +107,10 @@ export function setupShowcase(root: HTMLElement): () => void {
     if (focusCard) titleLink(active)?.focus({ preventScroll: mode() === "3d" });
   }
 
+  // Grid is a mode of its own: every card is shown, so nothing is positioned,
+  // hidden or scrolled, and the carousel controls are not used.
   function setMode() {
-    root.dataset.mode = wide.matches ? "3d" : "flat";
+    root.dataset.mode = root.dataset.layout === "grid" ? "grid" : wide.matches ? "3d" : "flat";
     paint();
     if (mode() === "flat") scrollToActive(false);
   }
@@ -155,7 +157,7 @@ export function setupShowcase(root: HTMLElement): () => void {
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target as HTMLElement;
-    if (switcher?.contains(target) || sheet.contains(target)) return;
+    if (switcher?.contains(target) || sheet.contains(target) || mode() === "grid") return;
     const vertical = mode() === "3d" && root.dataset.layout === "vertical";
     const step =
       event.key === "ArrowLeft" || (vertical && event.key === "ArrowUp")
@@ -196,7 +198,7 @@ export function setupShowcase(root: HTMLElement): () => void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const index = slots.indexOf(slot);
     const link = target.closest("a");
-    const front = mode() === "flat" || index === active;
+    const front = mode() !== "3d" || index === active;
     // The front card's own links (a demo, the repository) work as links.
     if (front && link && !link.closest(".card__title")) return;
     event.preventDefault();
@@ -217,7 +219,7 @@ export function setupShowcase(root: HTMLElement): () => void {
     const input = event.target as HTMLInputElement;
     if (input.name !== "showcase-layout") return;
     root.dataset.layout = layoutOf(input.value);
-    paint();
+    setMode();
     status.textContent = `Layout: ${LAYOUT_NAMES[layoutOf(input.value)]}`;
   };
 
