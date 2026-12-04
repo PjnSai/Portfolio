@@ -118,6 +118,7 @@ export const CV_INSTANT_HINT =
   "A link to download my CV appears as soon as you send. It works for one minute. I read every request and may email you a fuller version too.";
 export const CV_BY_HAND_HINT = "I read every request, then email you my CV.";
 export const CV_ONLY_HINT = "Leave this empty if you only want my CV.";
+export const CV_KEPT = "A CV request is kept in the same way.";
 
 /** The names of the fields with a problem, in form order. */
 export function problems(errors: Errors): FieldName[] {

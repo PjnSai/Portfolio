@@ -1429,7 +1429,8 @@ html[data-theme] .contact__wrap {
    written into the page only if requests were on at build time, and keeps its
    place but stays invisible (and out of reach) until the API confirms they
    still are, so nothing moves either way. */
-.contact-cv:not([data-ready]) {
+.contact-cv:not([data-ready]),
+.contact-cv__kept:not([data-ready]) {
   visibility: hidden;
 }
 .contact-cv {

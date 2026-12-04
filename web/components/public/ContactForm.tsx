@@ -2,6 +2,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import {
   CV_BY_HAND_HINT,
   CV_INSTANT_HINT,
+  CV_KEPT,
   CV_ONLY_HINT,
   CV_OPTION_LABEL,
   type Errors,
@@ -273,8 +274,14 @@ export function ContactFormView({
         {announcement}
       </p>
       <p className="contact-form__privacy">
-        {`${cv ? "Your name, email and message, and your CV request, are" : "Your name, email and message are"} kept so that I can reply. They are not shown to anyone else. This form is protected by Cloudflare Turnstile. Read the `}
-        <a href="/privacy">privacy notice</a>.
+        Your name, email and message are kept so that I can reply. They are not shown to anyone else.
+        This form is protected by Cloudflare Turnstile. Read the <a href="/privacy">privacy notice</a>.
+        {cv ? (
+          <span className="contact-cv__kept" data-ready={cv.shown ? "" : undefined}>
+            {" "}
+            {CV_KEPT}
+          </span>
+        ) : null}
       </p>
     </form>
   );
