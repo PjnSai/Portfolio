@@ -54,7 +54,9 @@ export function setupNav(): (() => void) | undefined {
 
   const onBurger = () => setOpen(!isOpen());
   const onKey = (event: KeyboardEvent) => {
-    // An open Theme panel takes the first Escape (DisplayMenu closes it).
+    // An open Theme panel takes the first Escape (DisplayMenu closes it). This
+    // listener is in the capture phase, so it reads the panel before DisplayMenu's
+    // bubble-phase listener closes it, whichever code arrived first.
     if (event.key === "Escape" && isOpen() && !menu.querySelector('[data-display-toggle][aria-expanded="true"]')) {
       setOpen(false);
       burger.focus();
@@ -149,13 +151,13 @@ export function setupNav(): (() => void) | undefined {
   window.addEventListener("scroll", onScroll, { passive: true });
 
   burger.addEventListener("click", onBurger);
-  document.addEventListener("keydown", onKey);
+  document.addEventListener("keydown", onKey, true);
   menu.addEventListener("focusout", onFocusOut);
   document.addEventListener("click", onClick);
   folded.addEventListener("change", onResize);
   return () => {
     burger.removeEventListener("click", onBurger);
-    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("keydown", onKey, true);
     menu.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("click", onClick);
     folded.removeEventListener("change", onResize);
