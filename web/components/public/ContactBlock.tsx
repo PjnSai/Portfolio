@@ -3,7 +3,6 @@ import type { CvStatus } from "@/lib/public/cv-status";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 import type { PublicSite } from "@/lib/site";
 import { type CvChoice, ContactFormView } from "./ContactForm";
-import { ContactLoader } from "./ContactLoader";
 
 /**
  * The form is offered only when the owner has it switched on, the build knows
@@ -27,7 +26,8 @@ export function builtCvChoice(cv: CvStatus | null): CvChoice | null {
  * The contact form's markup is in the page itself. Without JavaScript only the
  * note shows (the form is hidden until the boot script has run, which sets
  * data-theme on the page); with it, the form is there from the first paint and
- * its code is fetched when the visitor gets near it (ContactLoader).
+ * its code is fetched when the visitor gets near it (ContactLoader, placed by
+ * the home page through PageLoaders).
  */
 export function ContactBlock({ site, cv = null }: { site: PublicSite; cv?: CvStatus | null }) {
   if (!contactAvailable(site)) {
@@ -54,7 +54,6 @@ export function ContactBlock({ site, cv = null }: { site: PublicSite; cv?: CvSta
           The form could not be loaded. Please reload the page, or use one of the professional links below.
         </p>
       </div>
-      <ContactLoader />
     </div>
   );
 }

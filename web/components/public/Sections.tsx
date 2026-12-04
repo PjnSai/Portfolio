@@ -19,7 +19,6 @@ import { lookFrom } from "@/lib/public/look";
 import type { PublicSite, SiteSection } from "@/lib/site";
 import { Button, Picture, Placeholder, SectionHeader, StatTiles, Tags } from "./bits";
 import { ContactBlock } from "./ContactBlock";
-import { CvPreviewLoader } from "./CvPreviewLoader";
 import { Showcase } from "./Showcase";
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -67,7 +66,6 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
             <>
               <p id="cv-preview-note" className="hero__cv-note" role="status" aria-live="polite" data-cv-note />
               <div data-cv-check />
-              <CvPreviewLoader />
             </>
           ) : null}
           {availability ? <p className="hero__availability">{availability}</p> : null}
