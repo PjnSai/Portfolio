@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { API_ORIGIN } from "@/lib/api-base";
-import { pageStatus } from "@/lib/public/cv-status";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 
 const OPEN_FAILED_TEXT = "The CV could not be opened. Reload the page and try again.";
@@ -45,12 +44,16 @@ export function CvPreviewLoader() {
         });
     };
     let live = true;
+    // The status code is fetched at idle too, so the first load carries none of it.
     const cancel = whenIdle(() => {
-      void pageStatus(API_ORIGIN).then((status) => {
-        if (!live || !status?.canView) return;
-        button.dataset.ready = "";
-        button.addEventListener("click", open);
-      });
+      void import("@/lib/public/cv-status")
+        .then(({ pageStatus }) => pageStatus(API_ORIGIN))
+        .then((status) => {
+          if (!live || !status?.canView) return;
+          button.dataset.ready = "";
+          button.addEventListener("click", open);
+        })
+        .catch(() => undefined);
     });
     return () => {
       live = false;
