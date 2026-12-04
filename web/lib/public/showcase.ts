@@ -40,6 +40,13 @@ export function offsetOf(index: number, active: number, count: number, circular:
   return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, offset));
 }
 
+/** The items two at a time, in order; the last group holds one when the count is odd. */
+export function inPairs<T>(items: readonly T[]): T[][] {
+  const pairs: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) pairs.push(items.slice(i, i + 2));
+  return pairs;
+}
+
 export const counterText = (active: number, count: number) =>
   `${String(active + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}`;
 
