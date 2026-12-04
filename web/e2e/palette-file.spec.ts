@@ -158,7 +158,7 @@ test.describe("with the palette file blocked", () => {
     await withCvAddress(page);
     await page.goto("/");
     await reachCv(page);
-    await page.getByRole("button", { name: "View the CV" }).click();
+    await page.getByRole("button", { name: "Preview CV" }).click();
     const dialog = page.locator("dialog.cv-viewer");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("canvas")).toHaveCount(2);

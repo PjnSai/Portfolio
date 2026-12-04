@@ -3,20 +3,22 @@ import { resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { API } from "../e2e/fixtures/contact";
-import { reachCv, stubPost, withCvAddress } from "../e2e/fixtures/cv";
+import { stubPost, withCvAddress } from "../e2e/fixtures/cv";
 import { stubTurnstile } from "../e2e/fixtures/form";
 import { settled } from "../e2e/fixtures/settled";
 import type { Combo } from "../playwright.matrix.config";
 
-// The CV in every browser, width, colour scheme and motion setting: the public
-// viewer and request form (the file comes from the real API, the request is a
-// stand-in because of the daily cap on real messages) and the owner's CV page,
-// opened with the session the e2e API makes at start, as the inbox matrix does.
-// Reading and opening only. axe runs in every browser, Firefox too; a crash
-// there is reported as it is, not skipped.
+// The CV in every browser, width, colour scheme and motion setting: the hero's
+// Preview CV and the viewer (the file comes from the real API), the CV option
+// in the contact form (the request is a stand-in because of the daily cap on
+// real messages) and the owner's CV page, opened with the session the e2e API
+// makes at start, as the inbox matrix does. Ported one for one from the old
+// matrix/cv.spec.ts. axe runs in every browser, Firefox too; a crash there is
+// reported as it is, not skipped.
 
 const combo = () => test.info().project.metadata as Combo;
 const read = (name: string) => readFileSync(resolve(__dirname, "../../api", name), "utf8").trim();
+const FORM = "[data-contact-form]";
 
 const noSidewaysScroll = async (page: Page, label: string) => {
   const { scroll, client } = await page.evaluate(() => ({
@@ -26,10 +28,11 @@ const noSidewaysScroll = async (page: Page, label: string) => {
   expect(scroll, label).toBeLessThanOrEqual(client);
 };
 
+// was: with JavaScript off the page says nothing about a CV
 test("with JavaScript off the page says nothing about a CV", async ({ page }) => {
   test.skip(combo().js, "JavaScript is on in this project");
   await page.goto("/");
-  await expect(page.locator("[data-cv-root]")).toBeEmpty();
+  await expect(page.getByRole("button", { name: "Preview CV" })).toHaveCount(0);
   expect(await page.locator("main").innerText()).not.toMatch(/\bCV\b/);
   await noSidewaysScroll(page, "no JavaScript");
 });
@@ -41,30 +44,35 @@ test.describe("the public CV", () => {
     await withCvAddress(page);
     await stubPost(page, "request", 201, { detail: "Thank you." });
     await page.goto("/");
-    await reachCv(page);
   });
 
-  test("the block, the request form and its answer fit the screen and have no violations", async ({ page }) => {
-    await expect(page.getByRole("button", { name: "View the CV" })).toBeEnabled();
+  // was: the block, the request form and its answer fit the screen and have no violations
+  test("the option, its problems and its answer fit the screen and have no violations", async ({ page }) => {
+    await page.locator("[data-contact-root]").scrollIntoViewIfNeeded();
+    const option = page.getByRole("checkbox", { name: "Send me your CV as well" });
+    await expect(option).toBeEnabled();
+    await option.check();
     await settled(page);
     await noSidewaysScroll(page, "block");
-    expect((await new AxeBuilder({ page }).include("#cv").analyze()).violations, "block").toEqual([]);
+    expect((await new AxeBuilder({ page }).include(FORM).analyze()).violations, "block").toEqual([]);
 
-    await page.getByRole("button", { name: "Request a copy" }).click();
-    await expect(page.locator("#cv-request-email-error")).toHaveText("Error: Enter a valid email address.");
-    await expect(page.getByLabel(/^Your email/)).toBeFocused();
+    await page.getByLabel(/^Name/).fill("Matrix Tester");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.locator("#contact-email-error")).toHaveText("Error: Enter a valid email address.");
+    await expect(page.getByLabel(/^Email/)).toBeFocused();
     await noSidewaysScroll(page, "problems");
-    expect((await new AxeBuilder({ page }).include("#cv").analyze()).violations, "problems").toEqual([]);
+    expect((await new AxeBuilder({ page }).include(FORM).analyze()).violations, "problems").toEqual([]);
 
-    await page.getByLabel(/^Your email/).fill("matrix@example.com");
-    await page.getByRole("button", { name: "Request a copy" }).click();
-    await expect(page.locator("#cv-request-sent")).toContainText("Thank you. Your message has been received.");
+    await page.getByLabel(/^Email/).fill("matrix@example.com");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.locator("#contact-sent")).toContainText("Thank you. Your message has been received.");
     await noSidewaysScroll(page, "received");
-    expect((await new AxeBuilder({ page }).include("#cv").analyze()).violations, "received").toEqual([]);
+    expect((await new AxeBuilder({ page }).include(FORM).analyze()).violations, "received").toEqual([]);
   });
 
+  // was: the viewer opens, fits the screen, closes with Escape and has no violations
   test("the viewer opens, fits the screen, closes with Escape and has no violations", async ({ page }) => {
-    await page.getByRole("button", { name: "View the CV" }).click();
+    await page.getByRole("button", { name: "Preview CV" }).click();
     const dialog = page.locator("dialog.cv-viewer");
     await expect(dialog.getByRole("img")).toHaveCount(2);
     await settled(page);
@@ -77,7 +85,7 @@ test.describe("the public CV", () => {
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("button", { name: "View the CV" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Preview CV" })).toBeFocused();
   });
 });
 
@@ -105,6 +113,7 @@ test.describe("the owner's CV page", () => {
     ]);
   });
 
+  // was: the switches, versions and views fit the screen and have no violations
   test("the switches, versions and views fit the screen and have no violations", async ({ page }) => {
     await page.goto("/desk/cv");
     await expect(page.getByRole("heading", { level: 1, name: "CV" })).toBeVisible();
