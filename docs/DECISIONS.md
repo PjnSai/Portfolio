@@ -978,3 +978,27 @@ The pairs add about 60 bytes (the Fragment keys) and save two scripts; the loade
 
 TBT varies between runs by more than the differences (for example `/#contact` ran 47, 62 and 15 ms in its three runs, `/projects` 101, 45 and 56), so none of the differences is read as a change. The 4 + 4 card fixture of part 1 (JS 149.6 kB, line 1802) was not rebuilt; the figures above are the CI build's, which part 1 also reported.
 
+### Part 2: the showcase's controls and sheet stay in the page (design pass 10)
+
+**Question.** Part 1 left two levers: build the carousel controls (Previous, Next, counter, dots) and the sheet dialog and layout switcher in `setupShowcase` instead of writing them in the page, each expected to save one inline script.
+
+**What was measured.** A scratch copy of `web/`, same settings for every build: the owner's dev content (`API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`, 4 projects) and the 4 + 4 card fixture of part 1 at the short (28 characters) and long (69) API origins. JS is home initial JS in bytes gzipped; scripts are inline scripts on the home page; line is the longest `_headers` line.
+
+| Build | Scripts | JS | Line |
+|---|---|---|---|
+| Before, dev content | 24 | 147,915 | 1640 |
+| Before, 8 cards short | 27 | 149,665 | 1816 |
+| Before, 8 cards long | 27 | 149,814 | 1898 |
+| Before, no API | 10 | 141,204 | 923 |
+| A: controls and dialog in one keyed Fragment, dev / short / long | 24 / 27 / 27 | 147,918 / 149,672 / 149,818 | 1640 / 1816 / 1898 |
+| B: deck, controls and dialog in one keyed Fragment, dev / short / long | 24 / 27 / 27 | 147,920 / 149,670 / 149,815 | 1640 / 1816 / 1898 |
+| Dialog left out of the page, dev / short / long | 24 / 27 / 27 | 147,837 / 149,581 / 149,729 | 1640 / 1816 / 1898 |
+
+A and B wrote the same markup byte for byte (the page with its page-data scripts removed, compared with `cmp`). The Fragment does put the controls and dialog in one row of the page data, but no script goes: the deferred rows each get a script except the last one, which shares a script with the rows after the showcase (the "View all projects" link and the contact form's parts). The dialog was that last row, so merging it, or taking it out, leaves the count as it was. Taking it out saves 78 to 85 bytes of JS and no line characters.
+
+**Decision.** Nothing moved. The sheet dialog stays in the page: under 0.1 kB is not worth a dialog that exists only after a lazy chunk (a deep link or a click before the chunk would have no sheet to open, and its tests would need the chunk held back). The controls and the layout switcher were deliberately not moved. With JavaScript the page is laid out for the showcase before its code arrives, and `site.css` holds their places (visibility hidden, full size) so nothing jumps when the code shows them. Their height depends on the width, the number of cards, the font pair and the text size (the 8 dots wrap onto a second or third row on a phone), so a place held without the real elements would be a guess, and a wrong guess moves the cards or the contact section. The tests for the held places (`e2e/showcase-small.spec.ts`) and the no-jump test would have had to be rewritten, which this pass does not do.
+
+**What would save a script.** None of these. The room left is the part 1 figure: with eight cards the long origin's line is 1898, two under the 1900 target.
+
+**Changed.** Only the comment in `lib/public/cv-status.ts` (the status code is a chunk of its own, fetched at idle, since part 1). A build of the branch after it matches the build before byte for byte except the build ID Next.js writes into the first page-data script (and so that script's hash in `_headers`). No test changed or added: nothing a test could see changed.
+
