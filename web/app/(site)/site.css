@@ -2054,6 +2054,7 @@ html[data-theme] .contact__wrap {
 /* Detail sheet: the front card, enlarged in its own colour. */
 .sheet {
   width: min(880px, calc(100vw - 2 * var(--gutter)));
+  margin: auto;
   max-height: calc(100dvh - 2 * var(--s-4));
   padding: 0;
   border: var(--line) solid var(--c-ink);
