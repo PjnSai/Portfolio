@@ -1307,6 +1307,7 @@ html[data-theme] .strip__list,
 
 .contact {
   margin-top: var(--s-4);
+  margin-inline: auto;
   max-width: 40rem;
 }
 .contact__wrap {
