@@ -1,5 +1,6 @@
+import { Fragment } from "react";
 import type { ProjectEntry } from "@/lib/public/content";
-import { LAYOUTS, LAYOUT_NAMES, layoutOf, smallOf } from "@/lib/public/showcase";
+import { LAYOUTS, LAYOUT_NAMES, inPairs, layoutOf, smallOf } from "@/lib/public/showcase";
 import type { PublicSite } from "@/lib/site";
 import { ProjectCard } from "./ProjectCard";
 
@@ -26,10 +27,16 @@ export function Showcase({ projects, site }: { projects: ProjectEntry[]; site: P
         </fieldset>
       ) : null}
       <ul className="cards showcase__deck" data-showcase-deck>
-        {projects.map((project) => (
-          <li key={project.id} className="showcase__slot" data-slot>
-            <ProjectCard project={project} site={site} detail />
-          </li>
+        {/* Two cards per Fragment: React writes each deferred element of the page
+            data as its own inline script, and every script adds a hash to the CSP. */}
+        {inPairs(projects).map((pair) => (
+          <Fragment key={pair[0].id}>
+            {pair.map((project) => (
+              <li key={project.id} className="showcase__slot" data-slot>
+                <ProjectCard project={project} site={site} detail />
+              </li>
+            ))}
+          </Fragment>
         ))}
       </ul>
       <div className="showcase__controls" data-showcase-controls hidden>

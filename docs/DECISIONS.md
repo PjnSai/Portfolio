@@ -911,3 +911,70 @@ New tests (16): `e2e/cv-preview.spec.ts` 3 (a switched-off option keeps its plac
 **Existing tests changed, with the owner's approval.** `web/e2e/contact.spec.ts` test 10 (keyboard): one more Tab, with an assertion that the CV option has focus. `web/e2e/design-1b.spec.ts` and `web/e2e/palette-file.spec.ts`: the button name "View the CV" becomes "Preview CV", one line each. Nothing else in an existing test changed; `contact.spec.ts` tests 2, 3 and 11 to 13 and `contact-form.test.tsx` are as on main (they were changed for the lazy form and put back with it).
 
 Checks: unit 1056 passed; lint and typecheck clean; API 4950 passed, 1 skipped (the symlink test, as before); e2e `contact`, `contact-cv`, `cv-preview`, `home`, `display`, `nav`, `csp`, `admin`, `design-1b` and `palette-file` 222 passed, 1 skipped (the live Turnstile test, which needs the network), with one worker; `matrix/cv-preview.spec.ts` in Chromium 50 passed, 22 skipped (the no-JavaScript projects), as the old file did. The browser tests post no contact message of their own: every message in `contact-cv.spec.ts` is answered by a stand-in, and CV requests use an email unique to the run. `e2e/cv-admin-tests.ts` and the other admin tests do not use the public CV form.
+
+## Room for eight project cards on the home page (design pass 9, part 1)
+
+**Why.** With eight project cards (the owner's four plus four of a typical size) the home page went over two limits: initial JS 151.2 kB of the 150 kB budget, and the `/` policy line in `_headers` 1964 characters with a local API, 2060 (refused, over 2000) with a 69-character `*.run.app` API origin. The target was eight cards with the line at most 1900 (100 to spare) and the JS at most 150,000 bytes, with no change to the budget, `MAX_LINE` or the policy. Two causes: React writes each element it defers in the page data as its own inline script, and each script is one more hash (54 characters) on the policy line; once a page passes about 3200 characters of page data, every card after that point was deferred on its own. The nav's code (about 1.5 kB gzipped) was in the first load on every page.
+
+**What changed.** Visitors see no difference.
+1. Cards in pairs. The showcase deck wraps its cards in keyed Fragments of two (`inPairs` in `lib/public/showcase.ts`), so one deferred row holds two cards; an odd count leaves one card in the last group. A Fragment writes no element, so the deck's markup is the same list as before (a new test compares it with the plain list for 1, 2, 3, 4, 7 and 8 cards). The dots are not grouped: they sit in the controls, which are one row already. Groups of three and four were measured and saved fewer scripts.
+2. One client component for the three page loaders. `PageLoaders` renders `CvPreviewLoader`, `ContactLoader` and `HomeEnhancer` in that order (their order in the page before) at the end of the home page, so the page data names one client component instead of three. Each loader renders nothing and finds its own markup by data attribute (`[data-cv-preview]`, `[data-contact-root]`), so its place in the page does not matter; one whose markup is not there does nothing, as before. The form keeps the id `contact-form` that the hashed boot script checks.
+3. The nav's code is fetched after hydration. `lib/public/site-nav.ts` holds what `NavEnhancer` did (burger menu, nav height measurement, focus for jump links, the pager, snap start), moved unchanged; `NavEnhancer` imports it as `HomeEnhancer` imports the motion. `data-enhanced` is still set when the code runs. Nothing moves when it arrives: the fold of the nav follows `html[data-theme]`, which the boot script sets before the first paint, so the nav has its final height from the start (a new test compares the nav height and the top of `main` at DOMContentLoaded and after the code has run, on `/` and `/projects` at 390, 800, 1280 and 1440 px).
+
+**Figures.** One scratch copy of `web/`, the fixture with the owner's 4 projects plus 4 typical cards served by a stand-in API on localhost:8001, no `CF_PAGES`, same settings every time. Home initial JS in bytes gzipped; scripts are inline scripts on the home page; line is the longest `_headers` line. Origins: local API `http://localhost:8001` (21 characters), short `https://api.example123.co.uk` (28), long `https://portfolio-api-production-eu-123456789012.europe-west2.run.app` (69), and no API.
+
+| Build | Before | 1 Pairs | 2 Loaders | 3 Lazy nav |
+|---|---|---|---|---|
+| JS, local API | 151,161 | 151,224 | 151,185 | 149,639 |
+| JS, short API | 151,171 | 151,254 | 151,212 | 149,667 |
+| JS, long API | 151,246 | 151,391 | 151,358 | 149,811 |
+| JS, no API | 142,735 | 142,732 | 142,746 | 141,203 |
+| Inline scripts (any API) | 30 | 28 | 27 | 27 |
+| Inline scripts, no API | 10 | 10 | 10 | 10 |
+| Line, local API | 1964 | 1856 | 1802 | 1802 |
+| Line, short API | 1978 | 1870 | 1816 | 1816 |
+| Line, long API | 2060 (refused) | 1952 | 1898 | 1898 |
+| Line, no API | 923 | 923 | 923 | 923 |
+| Home HTML gzipped, local API | 19,032 | 19,092 | 19,037 | 19,037 |
+| Home HTML gzipped, long API | 19,206 | 19,359 | 19,304 | 19,306 |
+
+The pairs add about 60 bytes (the Fragment keys) and save two scripts; the loaders save one script; the lazy nav saves about 1.5 kB and no script. With the long origin the line is 1898, two under the 1900 target: a ninth card, or any other new deferred element, would pass it. With the short origin there are 84 characters to spare, room for one more script. On the build CI's Lighthouse job uses (the e2e seed), `check:export` read 147.8 kB before step 3 and 146.2 kB after.
+
+**Lighthouse.** CI's job run locally (`tools/lighthouse/lighthouserc.json`: three runs per URL, medians, export served gzipped on 3100 against the e2e API), before and after step 3. All assertions passed both times; performance 1.00 on every URL.
+
+| URL | LCP before | LCP after | CLS before | CLS after | TBT before | TBT after |
+|---|---|---|---|---|---|---|
+| `/` | 1084 ms | 933 ms | 0.0035 | 0.0035 | 45 ms | 33 ms |
+| `/projects` | 922 ms | 927 ms | 0 | 0 | 53 ms | 37 ms |
+| `/projects/log-parser` | 928 ms | 929 ms | 0 | 0 | 43 ms | 44 ms |
+| `/#contact` | 1083 ms | 932 ms | 0.0035 | 0.0035 | 48 ms | 42 ms |
+
+**Skipped on purpose.** Index keys for the static lists: on their own they saved about 0.8 kB of page data and no script, but in the combined build they added scripts, which is the limit that matters for the policy line. An own `global-error` screen: measured on the same fixture it saved 90 bytes and no script, too little for one more page to keep. The carousel controls and the sheet dialog built by the showcase code, and the stale comment in `cv-status.ts`, are part 2 and wait for the owner (they change four existing tests).
+
+**Tests.** No existing test changed. New: `tests/showcase-pairs.test.tsx` (15), `tests/page-loaders.test.tsx` (3), `tests/site-nav.test.ts` (2), `e2e/page-loaders.spec.ts` (2: one load starts the motion and Preview CV, and the form only when reached; a click on Preview CV before the status is read does nothing), `e2e/nav-lazy.spec.ts` (9). Checks: unit 1076 passed; lint and typecheck clean; e2e `page-loaders`, `contact`, `cv-preview`, `contact-cv`, `home`, `showcase`, `showcase-grid`, `showcase-small` 149 passed, 1 skipped (after step 2); `nav`, `pager`, `design-1b`, `public`, `nav-lazy`, `page-loaders` 177 passed, 4 skipped (after step 3); matrix nav, pager, theme menu and "stays where it loads" tests 216 passed in Chromium, Firefox and WebKit; `check:export` passes.
+
+### A click lost during the contact section's reveal (design pass 9, part 1b)
+
+**The bug.** CI failed `contact-cv.spec.ts:141` on PR #55: the box "Send me your CV as well" stayed unticked after `check()`. The contact section starts `data-reveal="pending"` (opacity 0, 48 px down, tilted) and fades in over 550 ms. A pointer press on a field focused it; the `focusin` handler in `lib/public/motion.ts` set the section to `"now"` at once, so the transform dropped in the middle of the press and the box jumped. The release then landed on another element, so the click went to their common ancestor (`#contact-form`) and the control never saw it. It is older than part 1 (reproduced on `main`), and a visitor who clicks within the reveal can lose a click the same way.
+
+**How it was found.** An investigation of the CI failure, which reproduced it on purpose: put the section back into `pending` after the form was ready and call `check()`. It failed on this branch and on `main`.
+
+**What changed.** `motion.ts` only. Focus that arrives while a pointer button is down no longer shows the section at once: the section is remembered, and after the pointer is released (`pointerup`, `pointercancel`, or a key press, in case the release was missed) it gets its normal reveal (`pending` to `in`, the same transition a scrolling visitor sees), in a timeout so it starts after the click has been dispatched. Focus from the keyboard, a jump link or a script still shows the section at once, as before; the existing tests for that are unchanged and pass. Reduced motion is as it was (no section is held back, so none of this runs). About 25 lines, no CSS, no new dependency.
+
+**Why this option.** (a) Fade only, no transform: removes the shift, which is the look of the reveal; not acceptable. (c) Reveal earlier by widening the observer margin: the reveal would finish before the visitor sees it, which is also a visible change, and it would not help a section opened by a click on a link into it. (b) changes nothing a scrolling visitor sees and fixes the proven cause, which is the box moving between press and release.
+
+**What it does not cover.** A press made while the 550 ms transition is already running still sees the box move for as long as the button is held (how far, I have not measured; the form sits well below the top of the section, where the reveal starts). The proven cause was the jump, and that is gone; I did not add a pause of the running transition, because I could not test it without timing guesses. If it is ever seen, pausing the section's animations from `pointerdown` to `pointerup` is the next step.
+
+**Test.** New file `e2e/contact-reveal-click.spec.ts` (4 tests), no existing file touched. Each waits for the form to be ready and for the section to reach `in` (so the observer has finished with it and cannot change it again), then sets `data-reveal="pending"` by hand and checks that it is really hidden and moved (opacity 0, transform not none). Then: `check()` on the CV option and it is ticked; a click on the Name field reaches it (a click listener on the field itself fires once) and it has focus; a click on Send message reaches the button; the section finishes shown in all three. The fourth test is a guard: keyboard focus (`focus()`) still sets `"now"` with opacity 1 and no transform. Before the fix the first three failed (the first with "Clicking the checkbox did not change its state", the other two with a click count of 0); the guard passed. After the fix all four pass. No timing is guessed: the state is forced, the assertions wait for the final state.
+
+**Checks and figures** (scratch copy; CI's settings; build against the test API on 8100, served gzipped on 3100). Lint and typecheck clean; unit 1076 passed (no unit test added or changed). E2E `home`, `contact`, `contact-cv`, `cv-preview`, `design-1b`, `pager`, `nav`, `nav-lazy`, `page-loaders`, `escape-order`, `showcase` (the file that tests `data-reveal`) and the new file: 232 passed, 1 skipped (the live Turnstile test), with one worker. `contact-cv.spec.ts` with `--repeat-each=20 --workers=1`: 460 passed, 0 failed. `check:export`: home initial JS 146.2 kB of 150 (146.2 before the change, same build settings), longest `_headers` line 1424 (1424 before). Lighthouse, CI's job, medians of three: all assertions passed, performance 1.00.
+
+| URL | LCP before | LCP now | CLS before | CLS now | TBT before | TBT now |
+|---|---|---|---|---|---|---|
+| `/` | 933 ms | 933 ms | 0.0035 | 0.0035 | 33 ms | 34 ms |
+| `/projects` | 927 ms | 921 ms | 0 | 0 | 37 ms | 56 ms |
+| `/projects/log-parser` | 929 ms | 928 ms | 0 | 0 | 44 ms | 41 ms |
+| `/#contact` | 932 ms | 930 ms | 0.0035 | 0.0035 | 42 ms | 47 ms |
+
+TBT varies between runs by more than the differences (for example `/#contact` ran 47, 62 and 15 ms in its three runs, `/projects` 101, 45 and 56), so none of the differences is read as a change. The 4 + 4 card fixture of part 1 (JS 149.6 kB, line 1802) was not rebuilt; the figures above are the CI build's, which part 1 also reported.
+

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/public/bits";
-import { HomeEnhancer } from "@/components/public/HomeEnhancer";
+import { PageLoaders } from "@/components/public/PageLoaders";
 import { Hero, SectionBlock, SkillsStrip } from "@/components/public/Sections";
 import { SectionPager } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
@@ -39,7 +39,7 @@ export default async function Home() {
         <SectionBlock key={entry.anchor} entry={entry} site={site} model={model} cv={cv} />
       ))}
       {look.show_side_tabs ? <SectionPager sections={model.sections} /> : null}
-      <HomeEnhancer />
+      <PageLoaders />
     </>
   );
 }
