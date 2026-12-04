@@ -1,0 +1,180 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  type BuildReport,
+  type BuildState,
+  buildState,
+  describeLimits,
+  fetchBuildReport,
+} from "@/lib/admin/build-report";
+import { cardSizeNotes } from "@/lib/admin/card-size";
+import type { ItemData } from "@/lib/admin/content-types";
+import { shortDate } from "@/lib/admin/time";
+
+const RECHECK_MS = 60_000;
+const WARNING = "rounded-md bg-notice px-3 py-2 text-sm font-semibold text-on-notice";
+
+/**
+ * The live build's report (undefined until read), read again when a new build
+ * is requested and each minute while one is in progress.
+ */
+function useBuildState(calledAt: string | null) {
+  const [read, setRead] = useState<{ report: BuildReport | null; at: Date } | undefined>(undefined);
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void fetchBuildReport().then((report) => {
+      if (live) setRead({ report, at: new Date() });
+    });
+    return () => {
+      live = false;
+    };
+  }, [calledAt, round]);
+
+  const state = read ? buildState(read.report, calledAt, read.at) : undefined;
+  const building = state?.kind === "building";
+  useEffect(() => {
+    if (!building) return;
+    const timer = setTimeout(() => setRound((n) => n + 1), RECHECK_MS);
+    return () => clearTimeout(timer);
+  }, [building, round]);
+
+  return read && state ? { report: read.report, state } : undefined;
+}
+
+export function BuildStateText({ state }: { state: BuildState }) {
+  switch (state.kind) {
+    case "missing":
+      return (
+        <p className={WARNING} data-testid="build-state" data-state="missing">
+          No build report found yet. The figures appear after the next site build.
+        </p>
+      );
+    case "live":
+      return (
+        <p className="text-sm text-muted" data-testid="build-state" data-state="live">
+          The live site was built at {shortDate(state.builtAt)}.
+        </p>
+      );
+    case "building":
+      return (
+        <p className="text-sm text-muted" data-testid="build-state" data-state="building">
+          A build is in progress (requested {shortDate(state.calledAt)}). The live site was built at{" "}
+          {shortDate(state.builtAt)}.
+        </p>
+      );
+    case "failed":
+      return (
+        <p className={WARNING} data-testid="build-state" data-state="failed">
+          The latest publish has not gone live: the build failed or is still running. The live site
+          was built at {shortDate(state.builtAt)}. Cloudflare Pages shows the build log under
+          Deployments.
+        </p>
+      );
+  }
+}
+
+/** One line under the build request on every /desk page. */
+export function BuildStateLine({ calledAt }: { calledAt: string | null }) {
+  const read = useBuildState(calledAt);
+  if (!read) return null;
+  return (
+    <div role="status" className="mt-2">
+      <BuildStateText state={read.state} />
+    </div>
+  );
+}
+
+export function BuildLimitsView({ report, state }: { report: BuildReport | null; state: BuildState }) {
+  const limits = report ? describeLimits(report) : null;
+  return (
+    <div className="space-y-4" data-testid="build-limits">
+      <p className="text-sm text-muted">
+        Each site build measures the home page. A build over a limit fails, and the live site stays
+        on the last good build.
+      </p>
+      <BuildStateText state={state} />
+      {limits && (
+        <ul className="space-y-3">
+          <li data-testid="limit-js">
+            <p className="font-semibold">{limits.js}</p>
+            {limits.allowedByOwner && (
+              <p className="text-sm" data-testid="limit-js-allowed">
+                {limits.allowedByOwner}
+              </p>
+            )}
+            {limits.jsNear && (
+              <p className={`mt-1 ${WARNING}`} data-testid="limit-js-near">
+                {limits.jsNear}
+              </p>
+            )}
+          </li>
+          <li data-testid="limit-line">
+            <p className="font-semibold">{limits.line}</p>
+            {limits.lineNear && (
+              <p className={`mt-1 ${WARNING}`} data-testid="limit-line-near">
+                {limits.lineNear}
+              </p>
+            )}
+          </li>
+          <li data-testid="limit-cards">
+            <p className="font-semibold">{limits.cards}</p>
+          </li>
+        </ul>
+      )}
+      <div className="space-y-2 text-sm" data-testid="build-limits-help">
+        <h3 className="font-bold">What these mean</h3>
+        <p>
+          Home page JS is the JavaScript a browser loads first on the home page, compressed. The
+          target is 150 kB.
+        </p>
+        <p>
+          To allow more for a while, set <code>HOME_JS_ALLOWED_KB</code> to a figure from 150 to 200
+          (for example 152) in Cloudflare: the Pages project, Settings, Variables and Secrets. Set it
+          for Production and for Preview separately. It takes effect at the next build, so Publish
+          again or use Retry deployment in Cloudflare. A value that is not a figure from 150 to 200
+          fails the build.
+        </p>
+        <p>
+          The header line is the longest line of the site&apos;s security headers file. Cloudflare
+          refuses a line over 2000 characters, so this limit cannot be raised. Each project card adds
+          a little to it.
+        </p>
+        <p>
+          The limits are planned for up to eight project cards, each with a short description of
+          about 200 characters, 5 tags or fewer and 2 links or fewer. A bigger card can still be
+          saved; the project editor says when a card is past these.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** The panel on /desk/settings. */
+export function BuildLimits({ calledAt }: { calledAt: string | null }) {
+  const read = useBuildState(calledAt);
+  if (!read) return <p className="text-muted">Reading the build report…</p>;
+  return <BuildLimitsView report={read.report} state={read.state} />;
+}
+
+/** In the project editor: a card past the planned size can be saved, but says so. */
+export function CardSizeNotice({ data }: { data: ItemData }) {
+  const notes = cardSizeNotes(data);
+  if (!notes.length) return null;
+  return (
+    <div className="rounded-md bg-notice px-4 py-3 text-sm text-on-notice" data-testid="card-size-notice">
+      <p className="font-semibold">This card is bigger than the home page limits are planned for.</p>
+      <ul className="mt-1 list-disc pl-5">
+        {notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+      <p className="mt-1">
+        It can still be saved. With eight cards like it, a site build could fail; see Site limits in
+        Settings.
+      </p>
+    </div>
+  );
+}

@@ -190,6 +190,7 @@ function SectionEditor({ id }: { id: string }) {
                   last={index === items.length - 1}
                   onMove={(by) => moveItem(index, by)}
                   act={act}
+                  cardSize={section.type === "projects"}
                 />
               </li>
             ))}
@@ -202,6 +203,7 @@ function SectionEditor({ id }: { id: string }) {
               schema={itemSchema}
               submitLabel="Add item"
               clearAfterSave
+              cardSize={section.type === "projects"}
               onSave={(data) => act(() => api.post(`/sections/${id}/items`, { data }), "Item added.")}
             />
           </Card>
@@ -260,6 +262,7 @@ function ItemRow({
   last,
   onMove,
   act,
+  cardSize,
 }: {
   item: Item;
   fields: Field[];
@@ -268,6 +271,7 @@ function ItemRow({
   last: boolean;
   onMove: (by: number) => Promise<unknown>;
   act: Act;
+  cardSize: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   return (
@@ -318,6 +322,7 @@ function ItemRow({
             data={item.data}
             schema={schema}
             submitLabel="Save item"
+            cardSize={cardSize}
             onSave={async (data) => {
               const saved = await act(() => api.patch(`/items/${item.id}`, { data }), "Item saved.");
               if (saved.ok) setEditing(false);

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { z } from "zod";
+import { CardSizeNotice } from "@/components/admin/BuildLimits";
 import { MediaPicker, Thumbnail } from "@/components/admin/MediaPicker";
 import { Button, FieldErrors, INPUT, Label } from "@/components/admin/ui";
 import {
@@ -27,6 +28,7 @@ export function ContentForm({
   submitLabel,
   onSave,
   clearAfterSave = false,
+  cardSize = false,
 }: {
   fields: Field[];
   data: ItemData;
@@ -34,6 +36,8 @@ export function ContentForm({
   submitLabel: string;
   onSave: (data: ItemData) => Promise<SaveResult>;
   clearAfterSave?: boolean;
+  /** A project card: say when it is bigger than the home page limits are planned for. */
+  cardSize?: boolean;
 }) {
   const [values, setValues] = useState(() => toForm(fields, data));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -69,6 +73,7 @@ export function ContentForm({
           onChange={(value) => set(field.name, value)}
         />
       ))}
+      {cardSize && <CardSizeNotice data={fromForm(fields, values, data)} />}
       <Button type="submit" variant="primary">
         {submitLabel}
       </Button>
