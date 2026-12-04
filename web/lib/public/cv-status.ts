@@ -47,13 +47,19 @@ export async function fetchStatus(fetcher: Fetcher, origin: string): Promise<CvS
 
 let once: Promise<CvStatus | null> | null = null;
 
+/** Resolves once the page's load event has fired. */
+export function loaded(): Promise<void> {
+  if (document.readyState === "complete") return Promise.resolve();
+  return new Promise((done) => window.addEventListener("load", () => done(), { once: true }));
+}
+
 /**
- * The status for this page visit, asked for once and shared by the hero's
- * Preview CV button and the contact form. It also wakes an API that has gone
- * to sleep before anyone sends.
+ * The status for this page visit, asked for once, after the page has loaded,
+ * and shared by the hero's Preview CV button and the contact form. It also
+ * wakes an API that has gone to sleep before anyone sends.
  */
 export function pageStatus(origin: string): Promise<CvStatus | null> {
-  once ??= fetchStatus((url, init) => fetch(url, init), origin);
+  once ??= loaded().then(() => fetchStatus((url, init) => fetch(url, init), origin));
   return once;
 }
 

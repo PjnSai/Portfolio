@@ -13,6 +13,7 @@ import {
 } from "@/lib/public/content";
 import { API_ORIGIN } from "@/lib/api-base";
 import { Markdown, safeHref } from "@/lib/markdown";
+import type { CvStatus } from "@/lib/public/cv-status";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 import { lookFrom } from "@/lib/public/look";
 import type { PublicSite, SiteSection } from "@/lib/site";
@@ -170,7 +171,15 @@ function Timeline({ entries }: { entries: { key: string; title: string; place: s
   );
 }
 
-function Content({ entry, site, model }: { entry: PageSection; site: PublicSite; model: PageModel }) {
+type BlockProps = {
+  entry: PageSection;
+  site: PublicSite;
+  model: PageModel;
+  /** The CV status as the build read it, for the contact form's CV option. */
+  cv?: CvStatus | null;
+};
+
+function Content({ entry, site, model, cv = null }: BlockProps) {
   const { section } = entry;
   switch (entry.type) {
     case "about":
@@ -273,7 +282,7 @@ function Content({ entry, site, model }: { entry: PageSection; site: PublicSite;
       return (
         <>
           <Body section={section} />
-          <ContactBlock site={site} />
+          <ContactBlock site={site} cv={cv} />
           <LinkList links={model.links} />
         </>
       );
@@ -306,7 +315,7 @@ function Content({ entry, site, model }: { entry: PageSection; site: PublicSite;
   }
 }
 
-export function SectionBlock({ entry, site, model }: { entry: PageSection; site: PublicSite; model: PageModel }) {
+export function SectionBlock({ entry, site, model, cv = null }: BlockProps) {
   return (
     <section
       id={entry.anchor}
@@ -322,7 +331,7 @@ export function SectionBlock({ entry, site, model }: { entry: PageSection; site:
           id={`${entry.anchor}-title`}
           labelStyle={lookFrom(site.settings).section_label}
         />
-        <Content entry={entry} site={site} model={model} />
+        <Content entry={entry} site={site} model={model} cv={cv} />
       </div>
     </section>
   );

@@ -1311,21 +1311,6 @@ html[data-theme] .strip__list,
 }
 .contact__wrap {
   display: none;
-  /* The form is built when the visitor gets near it, so its box is held from
-     the first paint: the tallest the form measures at these widths (with the CV
-     option and the hint lines), scaled with the text size. Nothing below moves
-     when it appears. */
-  min-height: calc(81rem * var(--t-scale));
-}
-@media (min-width: 340px) {
-  .contact__wrap {
-    min-height: calc(79rem * var(--t-scale));
-  }
-}
-@media (min-width: 640px) {
-  .contact__wrap {
-    min-height: calc(69rem * var(--t-scale));
-  }
 }
 /* The boot script sets data-theme on the page; without JavaScript it never
    runs, the form stays hidden and the note in <noscript> shows. */
@@ -1440,7 +1425,13 @@ html[data-theme] .contact__wrap {
 }
 
 /* The CV option: its own block in the reverse of the card's pair (page colour
-   on ink), so it stands out with no new colour and the same contrast. */
+   on ink), so it stands out with no new colour and the same contrast. It is
+   written into the page only if requests were on at build time, and keeps its
+   place but stays invisible (and out of reach) until the API confirms they
+   still are, so nothing moves either way. */
+.contact-cv:not([data-ready]) {
+  visibility: hidden;
+}
 .contact-cv {
   --fg: var(--c-bg);
   --ground: var(--c-ink);

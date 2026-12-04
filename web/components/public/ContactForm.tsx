@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import {
   CV_BY_HAND_HINT,
   CV_INSTANT_HINT,
@@ -11,14 +11,16 @@ import {
   REASONS,
   SENT_TEXT,
 } from "@/lib/public/contact";
-import { LINK_NOTE } from "@/lib/public/cv";
+import { LINK_NOTE, updatedText } from "@/lib/public/cv";
 
 // The contact form's markup. It is a plain component with no state and no
-// hooks; ContactApp draws it when the visitor reaches the form, so it is not
-// in the page's own HTML. Fields other than the CV option are not controlled,
-// and no field has a name with the form's method POST, so a native submit (from
-// a script) can never carry what was typed, least of all in the address. The
-// code reads the fields by id.
+// hooks, so the same markup is written into the page at build time and, when
+// the visitor reaches the form, taken over by ContactApp (which fetches this
+// file again, in its own chunk). Fields other than the CV option are not
+// controlled: what a visitor types before the form's code arrives is kept. No
+// field has a name and the form's method is POST, so a native submit before the
+// code arrives (from a script; the button is off) can never carry what was
+// typed, least of all in the address. The code reads the fields by id.
 
 /** What the sent panel says: which sends went through, and the CV download. */
 export type Sent = {
@@ -44,12 +46,17 @@ export type FormState = {
   sent?: Sent;
 };
 
-/** The CV option, shown only while the API says requests are on. */
+/**
+ * The CV option. It is written into the page when requests were on at build
+ * time, and shown only once the API confirms they still are.
+ */
 export type CvChoice = {
   checked: boolean;
   instant: boolean;
-  /** "Updated 20 November 2026." or "". */
-  updated: string;
+  /** The live CV's date, YYYY-MM-DD, or null. */
+  date: string | null;
+  /** The API has confirmed requests are on. */
+  shown: boolean;
   onChange?: (checked: boolean) => void;
 };
 
@@ -109,24 +116,31 @@ function SentPanel({ sent, announcement, onAnother, onRetryCv }: { sent: Sent; a
 }
 
 function CvOption({ cv }: { cv: CvChoice }) {
+  const { onChange } = cv;
+  const updated = updatedText(cv.date);
+  // In the page's own HTML there is no handler, so the box is not controlled
+  // there; the code that takes it over controls it.
+  const state = onChange
+    ? { checked: cv.checked, onChange: (event: ChangeEvent<HTMLInputElement>) => onChange(event.currentTarget.checked) }
+    : { defaultChecked: cv.checked };
   return (
-    <div id={IDS.cvBlock} className="contact-cv">
+    <div
+      id={IDS.cvBlock}
+      className="contact-cv"
+      data-instant={String(cv.instant)}
+      data-date={cv.date ?? ""}
+      data-ready={cv.shown ? "" : undefined}
+    >
       <label className="contact-cv__label" htmlFor={IDS.cv}>
-        <input
-          type="checkbox"
-          id={IDS.cv}
-          checked={cv.checked}
-          aria-describedby="contact-cv-hint"
-          onChange={(event) => cv.onChange?.(event.currentTarget.checked)}
-        />
+        <input type="checkbox" id={IDS.cv} aria-describedby="contact-cv-hint" {...state} />
         <span>{CV_OPTION_LABEL}</span>
       </label>
       <p id="contact-cv-hint" className="contact-cv__hint">
         {cv.instant ? CV_INSTANT_HINT : CV_BY_HAND_HINT}
-        {cv.updated ? (
+        {updated ? (
           <>
             <br />
-            {cv.updated}
+            {updated}
           </>
         ) : null}
       </p>

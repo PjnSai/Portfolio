@@ -1,11 +1,12 @@
-// The contact form, built here when the form is near the viewport or the page
-// is opened at it (ContactLoader). It is not in the page's HTML: the page holds
-// an empty box of the form's height. The form also asks for the CV when the
-// API says requests are on: an empty message is then a CV request only, and a
-// message goes first with the CV request after it.
+// The contact form's behaviour. It is fetched only when the form is near the
+// viewport or takes focus (ContactLoader), together with Turnstile's script,
+// and takes over the markup already on the page. The form also asks for the
+// CV: the option is in the page if requests were on at build time and shows
+// once the API confirms they still are. An empty message is then a CV request
+// only, and a message goes first with the CV request after it.
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
 import { ContactFormView, type FormState, IDS, INITIAL_STATE, type Sent } from "@/components/public/ContactForm";
 import {
   CHECK_FAILED_TEXT,
@@ -24,14 +25,34 @@ import {
   validate,
   validateWithCv,
 } from "@/lib/public/contact";
-import { requestFailureText, type RequestOutcome, sendCvRequest, updatedText } from "@/lib/public/cv";
+import { requestFailureText, type RequestOutcome, sendCvRequest } from "@/lib/public/cv";
 import { onAskForCv } from "@/lib/public/cv-ask";
-import { type CvStatus, pageStatus } from "@/lib/public/cv-status";
+import { type CvStatus, loaded, pageStatus } from "@/lib/public/cv-status";
 
 type Config = { apiOrigin: string; siteKey: string };
 
-/** How long the form waits for the CV status before it is drawn without the option. */
+/** What the build wrote into the page about the CV option, or null for no option. */
+type Built = { instant: boolean; date: string | null } | null;
+
+/** How long the form waits for the CV status before its button comes on without the option. */
 const STATUS_WAIT_MS = 3000;
+
+const never = () => () => undefined;
+
+function builtOption(root: HTMLElement): Built {
+  const block = root.querySelector<HTMLElement>(`#${IDS.cvBlock}`);
+  if (!block) return null;
+  return { instant: block.dataset.instant === "true", date: block.dataset.date || null };
+}
+
+/** The status, or null if it has not come within the wait after the page has loaded. */
+async function statusInTime(origin: string): Promise<CvStatus | null> {
+  await loaded();
+  return Promise.race<CvStatus | null>([
+    pageStatus(origin),
+    new Promise<null>((done) => setTimeout(() => done(null), STATUS_WAIT_MS)),
+  ]);
+}
 const LINK_MS = 60_000;
 
 function read(form: HTMLFormElement) {
@@ -58,16 +79,49 @@ function focusFirst(errors: Errors) {
 type CvAnswer = RequestOutcome | { kind: "no-check" };
 type Sender = { name: string; email: string; website: string };
 
-function ContactApp({ config, root, status }: { config: Config; root: HTMLElement; status: CvStatus | null }) {
+function ContactApp({ config, root, built }: { config: Config; root: HTMLElement; built: Built }) {
+  // False while taking over the markup, which was written with the button off,
+  // then true: the way React says a value differs between the two.
+  const hydrated = useSyncExternalStore(never, () => true, () => false);
   const [state, setState] = useState<FormState>({ ...INITIAL_STATE, ready: true });
   const [cvChecked, setCvChecked] = useState(false);
+  // The option as written into the page until the API's answer (or the wait) settles it.
+  const [cv, setCv] = useState({
+    settled: built === null,
+    shown: false,
+    instant: built?.instant ?? false,
+    date: built?.date ?? null,
+  });
+  const ready = hydrated && cv.settled;
   const checker = useRef<Promise<Checker> | null>(null);
   const opened = useRef(0);
   const focusSent = useRef(false);
   const focusCv = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sender = useRef<Sender | null>(null);
-  const canAskCv = Boolean(status?.canRequest);
+  const canAskCv = built !== null && cv.shown;
+
+  // One read of the status, after the page has loaded (shared with the hero's
+  // button). Requests on: the option shows in the place it already holds. Off,
+  // or no answer: it stays invisible in that place, so nothing moves. Its words
+  // follow the answer, and its block never gets shorter for it.
+  useEffect(() => {
+    if (built === null) return;
+    let live = true;
+    void statusInTime(config.apiOrigin).then((status) => {
+      if (!live) return;
+      if (!status?.canRequest) {
+        setCv((now) => ({ ...now, settled: true }));
+        return;
+      }
+      const block = document.getElementById(IDS.cvBlock);
+      if (block) block.style.minHeight = getComputedStyle(block).height;
+      setCv({ settled: true, shown: true, instant: status.instantDownload, date: status.updated });
+    });
+    return () => {
+      live = false;
+    };
+  }, [built, config.apiOrigin]);
 
   useEffect(() => {
     opened.current = performance.now();
@@ -241,15 +295,10 @@ function ContactApp({ config, root, status }: { config: Config; root: HTMLElemen
   return (
     <>
       <ContactFormView
-        state={state}
+        state={{ ...state, ready: ready && state.ready }}
         cv={
-          canAskCv && status
-            ? {
-                checked: cvChecked,
-                instant: status.instantDownload,
-                updated: updatedText(status.updated),
-                onChange: setCvChecked,
-              }
+          built
+            ? { checked: canAskCv && cvChecked, instant: cv.instant, date: cv.date, shown: cv.shown, onChange: setCvChecked }
             : null
         }
         onSubmit={(event) => void onSubmit(event)}
@@ -266,18 +315,7 @@ function ContactApp({ config, root, status }: { config: Config; root: HTMLElemen
   );
 }
 
-function statusInTime(origin: string): Promise<CvStatus | null> {
-  return Promise.race([
-    pageStatus(origin),
-    new Promise<null>((done) => setTimeout(() => done(null), STATUS_WAIT_MS)),
-  ]);
-}
-
-/** Build the form in the page's empty box, once the CV status is known (or late). */
+/** Take over the form already in the page. */
 export function mountContact(root: HTMLElement, config: Config): Root {
-  const made = createRoot(root);
-  void statusInTime(config.apiOrigin).then((status) => {
-    made.render(<ContactApp config={config} root={root} status={status} />);
-  });
-  return made;
+  return hydrateRoot(root, <ContactApp config={config} root={root} built={builtOption(root)} />);
 }

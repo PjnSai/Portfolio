@@ -68,9 +68,10 @@ export async function openPreview(options: Options): Promise<void> {
   }
   note.textContent = "";
   const status = await pageStatus(origin);
-  // "request one" points at the contact form's CV option, so only when there is one.
+  // "request one" points at the contact form's CV option, so only when the page
+  // holds one and the API says requests are on.
   const form = document.querySelector<HTMLElement>("[data-contact-root]");
-  const canRequest = Boolean(status?.canRequest) && form !== null;
+  const canRequest = Boolean(status?.canRequest) && document.getElementById("contact-cv") !== null;
 
   const host = document.createElement("div");
   options.check.after(host);

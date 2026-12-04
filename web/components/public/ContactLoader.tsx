@@ -5,11 +5,11 @@ import { API_ORIGIN } from "@/lib/api-base";
 import { armLazyLoad } from "@/lib/public/lazy";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 
-// Renders nothing. It watches the form's empty box and fetches the form, with
-// Turnstile's script, only when the box is within a screen of the visible page.
-// Until then there is no form to send. If the code cannot be fetched, the box
-// says so. The inline boot script still stops any native submit of the form
-// (lib/public/boot-script.ts).
+// Renders nothing. It watches the contact form's markup, which is already in the
+// page, and fetches the form's code, with Turnstile's script, only when the form
+// is within a screen of the visible page or takes focus. Until then, and if
+// the code cannot be fetched, the form cannot send: its button is off, and the
+// inline boot script stops any native submit (lib/public/boot-script.ts).
 export function ContactLoader() {
   useEffect(() => {
     const root = document.querySelector<HTMLElement>("[data-contact-root]");
