@@ -41,8 +41,8 @@ function hashes(html: string, pattern: RegExp): string[] {
 }
 
 /**
- * Only the home page can hold the contact form or the CV block, and only if it
- * was built with one: both use Turnstile and the API.
+ * Only the home page can hold the contact form or the Preview CV button, and
+ * only if it was built with one: both use Turnstile and the API.
  */
 export function hasContactForm(page: Page): boolean {
   return (

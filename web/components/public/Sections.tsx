@@ -11,11 +11,15 @@ import {
   type PageSection,
   type SkillGroup,
 } from "@/lib/public/content";
+import { API_ORIGIN } from "@/lib/api-base";
 import { Markdown, safeHref } from "@/lib/markdown";
+import type { CvStatus } from "@/lib/public/cv-status";
+import { SITE_KEY } from "@/lib/public/turnstile-key";
 import { lookFrom } from "@/lib/public/look";
 import type { PublicSite, SiteSection } from "@/lib/site";
 import { Button, Picture, Placeholder, SectionHeader, StatTiles, Tags } from "./bits";
 import { ContactBlock } from "./ContactBlock";
+import { CvPreviewLoader } from "./CvPreviewLoader";
 import { Showcase } from "./Showcase";
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -26,6 +30,9 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
   const body = text(hero?.body);
   const availability = text(hero?.availability);
   const projects = model.sections.find((entry) => entry.type === "projects");
+  // The button needs the API to say the CV is on and Turnstile to check a
+  // visitor, so a build without either has none.
+  const preview = API_ORIGIN !== "" && SITE_KEY !== "";
   return (
     <section className="hero" aria-labelledby="hero-name">
       <div className="hero__inner wrap">
@@ -35,7 +42,7 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
           </h1>
           <p className="hero__role">{role || "TODO: role title"}</p>
           {body ? <Markdown source={body} headingLevel={2} /> : <Placeholder>TODO: short summary</Placeholder>}
-          {projects || model.contact ? (
+          {projects || model.contact || preview ? (
             <p className="hero__actions">
               {projects ? <Button href={`#${projects.anchor}`}>See projects</Button> : null}
               {model.contact ? (
@@ -43,7 +50,25 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
                   Get in touch
                 </Button>
               ) : null}
+              {preview ? (
+                <button
+                  type="button"
+                  className="hero__cv"
+                  data-cv-preview
+                  data-cv-block
+                  aria-describedby="cv-preview-note"
+                >
+                  Preview CV
+                </button>
+              ) : null}
             </p>
+          ) : null}
+          {preview ? (
+            <>
+              <p id="cv-preview-note" className="hero__cv-note" role="status" aria-live="polite" data-cv-note />
+              <div data-cv-check />
+              <CvPreviewLoader />
+            </>
           ) : null}
           {availability ? <p className="hero__availability">{availability}</p> : null}
         </div>
@@ -146,7 +171,15 @@ function Timeline({ entries }: { entries: { key: string; title: string; place: s
   );
 }
 
-function Content({ entry, site, model }: { entry: PageSection; site: PublicSite; model: PageModel }) {
+type BlockProps = {
+  entry: PageSection;
+  site: PublicSite;
+  model: PageModel;
+  /** The CV status as the build read it, for the contact form's CV option. */
+  cv?: CvStatus | null;
+};
+
+function Content({ entry, site, model, cv = null }: BlockProps) {
   const { section } = entry;
   switch (entry.type) {
     case "about":
@@ -249,7 +282,7 @@ function Content({ entry, site, model }: { entry: PageSection; site: PublicSite;
       return (
         <>
           <Body section={section} />
-          <ContactBlock site={site} />
+          <ContactBlock site={site} cv={cv} />
           <LinkList links={model.links} />
         </>
       );
@@ -282,7 +315,7 @@ function Content({ entry, site, model }: { entry: PageSection; site: PublicSite;
   }
 }
 
-export function SectionBlock({ entry, site, model }: { entry: PageSection; site: PublicSite; model: PageModel }) {
+export function SectionBlock({ entry, site, model, cv = null }: BlockProps) {
   return (
     <section
       id={entry.anchor}
@@ -298,7 +331,7 @@ export function SectionBlock({ entry, site, model }: { entry: PageSection; site:
           id={`${entry.anchor}-title`}
           labelStyle={lookFrom(site.settings).section_label}
         />
-        <Content entry={entry} site={site} model={model} />
+        <Content entry={entry} site={site} model={model} cv={cv} />
       </div>
     </section>
   );

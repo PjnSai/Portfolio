@@ -677,7 +677,7 @@ main:focus {
     border-radius: var(--radius-control) 0 0 var(--radius-control);
   }
   /* Room for the rail, so it never covers content or controls. */
-  .site:has(.pager) :is(main .wrap, .footer .wrap, .cv-block),
+  .site:has(.pager) :is(main .wrap, .footer .wrap),
   .site:has(.pager) .strip {
     padding-right: calc(var(--rail) + env(safe-area-inset-right) + var(--s-1));
   }
@@ -749,7 +749,7 @@ main:focus {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .site:has(.pager) :is(main .wrap, .cv-block) {
+  .site:has(.pager) main .wrap {
     padding-right: calc(var(--s-2) + var(--pager-room) + var(--s-1));
   }
 }
@@ -883,6 +883,37 @@ main > section:not(.strip),
   flex-wrap: wrap;
   gap: var(--s-2);
   margin-top: var(--s-4);
+}
+/* Preview CV: a real button that reads as a text link. It keeps its place but
+   stays invisible (and out of reach) until the API says the CV can be viewed,
+   so nothing moves when it appears and nothing about a CV shows when it is off. */
+.hero__cv {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  visibility: hidden;
+}
+.hero__cv[data-ready] {
+  visibility: visible;
+}
+.hero__cv:disabled {
+  cursor: progress;
+  text-decoration-style: dashed;
+}
+.hero__cv-note {
+  min-height: 1.5em;
+  margin-top: var(--s-1);
+  font-size: var(--t-small);
 }
 .hero__availability {
   margin-top: var(--s-3);
@@ -1276,6 +1307,7 @@ html[data-theme] .strip__list,
 
 .contact {
   margin-top: var(--s-4);
+  margin-inline: auto;
   max-width: 40rem;
 }
 .contact__wrap {
@@ -1393,65 +1425,48 @@ html[data-theme] .contact__wrap {
   text-decoration: underline;
 }
 
-/* The CV block closes the page after the last section. It is empty, with no
-   height, until the browser has asked the API what is switched on. It sits
-   outside .wrap, so it takes the same side room (and room for the pager). */
-.cv-block {
-  padding-inline: var(--gutter);
+/* The CV option: its own block in the reverse of the card's pair (page colour
+   on ink), so it stands out with no new colour and the same contrast. It is
+   written into the page only if requests were on at build time, and keeps its
+   place but stays invisible (and out of reach) until the API confirms they
+   still are, so nothing moves either way. */
+.contact-cv:not([data-ready]),
+.contact-cv__kept:not([data-ready]) {
+  visibility: hidden;
 }
-.cv {
-  --fg: var(--c-ink);
-  --ground: var(--c-bg);
+.contact-cv {
+  --fg: var(--c-bg);
+  --ground: var(--c-ink);
   display: grid;
-  gap: var(--s-3);
-  max-width: 44rem;
-  margin-block: var(--s-6);
-  margin-inline: auto;
-  padding: var(--s-3);
+  gap: var(--s-1);
+  padding: var(--s-2);
   background: var(--ground);
   color: var(--fg);
-  border: var(--line) solid var(--fg);
-  border-radius: var(--radius-card);
-  font-size: var(--t-body);
+  border-radius: var(--radius-control);
 }
-.cv__title {
+.contact-form .contact-cv__label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 44px;
+  font-size: calc(1.125rem * var(--t-scale));
+  font-weight: var(--w-heading);
+  cursor: pointer;
+}
+.contact-form .contact-cv input {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
   margin: 0;
-  font-size: var(--t-h3);
-  line-height: 1.2;
+  padding: 0;
+  appearance: auto;
+  accent-color: var(--fg);
+  cursor: pointer;
 }
-.cv__updated,
-.cv__status {
+.contact-cv__hint {
   margin: 0;
   font-size: var(--t-small);
-}
-.cv__status:empty {
-  display: none;
-}
-.cv__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.cv__actions .btn,
-.cv .contact-form__send {
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-}
-.cv__actions .btn:disabled {
-  cursor: not-allowed;
-  border-style: dashed;
-}
-.cv .contact-form,
-.cv .contact-sent {
-  padding: 0;
-  border: 0;
-}
-.cv .contact-form__status {
-  min-height: 3.5em;
-}
-.cv .contact-form__error {
-  min-height: 1.6em;
 }
 
 /* The CV viewer: pages drawn onto canvases inside the detail sheet's box. */
@@ -2040,6 +2055,7 @@ html[data-theme] .contact__wrap {
 /* Detail sheet: the front card, enlarged in its own colour. */
 .sheet {
   width: min(880px, calc(100vw - 2 * var(--gutter)));
+  margin: auto;
   max-height: calc(100dvh - 2 * var(--s-4));
   padding: 0;
   border: var(--line) solid var(--c-ink);

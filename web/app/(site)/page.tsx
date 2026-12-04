@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/public/bits";
-import { CvBlock } from "@/components/public/CvBlock";
 import { HomeEnhancer } from "@/components/public/HomeEnhancer";
 import { Hero, SectionBlock, SkillsStrip } from "@/components/public/Sections";
 import { SectionPager } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
+import { loadCvStatus } from "@/lib/public/cv-build";
 import { lookFrom } from "@/lib/public/look";
 import { hiddenMetadata, homeMetadata, personData } from "@/lib/public/meta";
 import { loadSite } from "@/lib/site";
@@ -29,15 +29,15 @@ export default async function Home() {
   }
   const model = pageModel(site);
   const look = lookFrom(site.settings);
+  const cv = await loadCvStatus();
   return (
     <>
       <JsonLd data={personData(site, model)} />
       <Hero site={site} model={model} />
       {look.show_skills_ticker ? <SkillsStrip site={site} /> : null}
       {model.sections.map((entry) => (
-        <SectionBlock key={entry.anchor} entry={entry} site={site} model={model} />
+        <SectionBlock key={entry.anchor} entry={entry} site={site} model={model} cv={cv} />
       ))}
-      <CvBlock />
       {look.show_side_tabs ? <SectionPager sections={model.sections} /> : null}
       <HomeEnhancer />
     </>

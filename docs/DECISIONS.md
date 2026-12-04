@@ -782,3 +782,132 @@ The only page markup that grows is one more switcher radio, which moves the home
 No script, font, stylesheet or preload was added, and the budget and `MAX_LINE` are unchanged.
 
 **Tests.** One existing test was changed, with the owner's approval, and only additively: `api/tests/test_devmode_seed.py` line 32 gains `"showcase_small"` in `NOT_TEXT_SETTINGS` (the set of settings whose values are choices, not words, which that test skips when it checks that public text starts with "SAMPLE"). No assertion changed. No other existing test was touched. New files: `api/tests/test_showcase_small.py` (21: the list, default, each choice, near-miss names and odd types refused, draft then Publish, the layout and visitor switch untouched, a site saved before the key existed, no migration), `web/tests/showcase-small.test.tsx` (12: the lists agree, `smallOf`, the admin schema, the /desk field, the `data-small` markup), `web/e2e/showcase-small.spec.ts` (27: scroll bar hidden before and after the script with bars enabled, still scrolls by buttons, dots, swipe and focus; Grid on a phone from the first paint with no flash, the same cards in the same places after the script, layout shift, 320 px, the sheet, axe; the controls placeholder kept on wide screens; resizing both ways; reduced motion; the default unchanged). With the old stylesheet put back, 8 of the 27 fail, including the scroll bar and no-flash tests. Unit 1049 passed; the six API files covering layouts and settings 346 passed; lint, typecheck and ruff clean; e2e `showcase`, `showcase-grid`, `showcase-small`, `look-options` and `design-1b` 107 passed with one worker.
+
+## One contact form with a CV option, and Preview CV in the hero (design pass 8)
+
+**One form.** The contact form and the separate CV block (View the CV, and the request form) are now one form: Name, Email, Reason (optional, unchanged), Message, and a "Send me your CV as well" option in its own block, in the reverse of the card's colours (page colour on ink: no new colour, the same contrast), with a 44 px label row and a 28 px box. The words, as the owner approved them:
+- Option: "Send me your CV as well".
+- Under it, with instant download on: "A link to download my CV appears as soon as you send. It works for one minute. I read every request and may email you a fuller version too." With it off: "I read every request, then email you my CV." Then the live CV's date, "Updated 20 November 2026." when there is one.
+- While the option is ticked, Message reads "(optional)" with the hint "Leave this empty if you only want my CV."
+- Privacy line: unchanged, then "A CV request is kept in the same way." (see below for why it is a sentence of its own).
+
+**How one send posts. No API change.** Unticked: `POST /api/v1/contact`, exactly as before. Ticked with an empty message: `POST /api/v1/cv/request` with an empty note, a CV request only. Ticked with a message: the message first, then, if it went, the CV request with an empty note. If the message fails, nothing else is sent and what was typed stays. If the message goes and the CV request does not, the sent panel says "Your message was received, but the CV request was not sent." with the reason in the site's own words and a "Try the CV request again" button, which sends only the CV request. Ticked with 1 to 9 characters: nothing is sent and the field says "Write at least 10 characters, or leave the message empty to ask only for my CV." (the API needs 10). The two posts share the contact limits as before (a visitor who ticks and writes uses two of the three sends a day for one email). Name is required for a CV request too, because the form is one form.
+
+**The second human check.** Each post needs its own Turnstile token, and the form's one invisible widget is run again for the second (it sits outside the form, so it also serves the retry from the sent panel). Normally neither run shows anything. If Cloudflare decides a visitor must interact, its box appears under the form card for that run, and that can happen on either run; only one API call per send could rule that out.
+
+**The form's markup is in the page, as before.** Building it in its lazy module was tried and measured: on `/#contact` the largest paint is the form's own email hint, so LCP moved from the first paint to after the form's code had arrived (946 to 3169 ms with default settings, 1997 to 4202 ms with real throttling), over the 2000 ms budget. Drawing the form without waiting for the CV status did not help (3122 ms). For 0.1 kB of home JavaScript and 54 characters of `_headers` it was not worth it, so the markup is written at build time again and taken over by its code (`hydrateRoot`), with the boot script's guard, the early-typing behaviour and their tests as they were.
+
+**The CV option follows the build, and the browser confirms it.** The build reads the public `GET /api/v1/cv` (`lib/public/cv-build.ts`; on a failure the option is left out and the build goes on). The option is written into the page only if requests were on then, and it is invisible (`visibility: hidden`: it keeps its place, and is out of the Tab order and the accessibility tree) until the browser's own read confirms requests are still on. A switch changes nothing until the next build (Publish builds the site; the switches do not), so:
+- Switched off after the build: the option stays invisible in its place, a gap the height of the block (about 150 px at 1280 px) until the next build. It never collapses, because that would move everything below it.
+- Switched on after the build: no option until the next build, because adding it would move the page.
+- Instant download or the CV's date changed after the build: the words follow the browser's read; the block keeps at least the height it had, so it never gets shorter. It could get longer (instant download turned on, or a first date), which is the only case that can move the button below it.
+- The privacy sentence about CV requests is its own sentence at the end of the privacy line, invisible in the same way, so the line above it never rewraps and "CV" is nowhere to be read when requests are off.
+The form's Send button comes on when its code has taken over and the status has been read (or 3 s after the page loaded, whichever is first), so the option never appears under a visitor's hands.
+
+**Preview CV in the hero.** A real `<button>` styled as a text link (underlined, 44 px high) after See projects and Get in touch, written into the page only when the build has the API and a Turnstile key. It is invisible in its place until the browser's read says the CV can be viewed. A click fetches a small module (`CvPreview`) that runs the human check, then fetches the existing viewer and pdf.js, and opens the existing dialog; on close, focus goes back to the button. The viewer's "request one" link closes the dialog, brings the form in, ticks the option and puts focus on it. With JavaScript off, the button never shows and the page says nothing about a CV. The button carries `data-cv-block`, the marker the home page's policy keys on, so Turnstile and the API stay allowed there even when the contact form is switched off. The Turnstile box for the button is a separate one in the hero.
+
+**One read of the CV status per visit, after load.** `lib/public/cv-status.ts` (no imports, so it is all the first load carries) asks `GET /api/v1/cv` once, after the page's `load` event, for both the button (which asks when the browser is idle) and the form. Before: no read at load, and up to two as a visitor scrolled (the form's warm-up and the CV block's status). The read also wakes a sleeping API before anyone sends, which the warm-up did.
+
+**A switched-off contact form also removes CV requests.** The owner accepted this. The /desk switch "Contact form is open" now says "Also turns off CV requests." The Preview CV button is unaffected.
+
+**Removed.** `CvBlock`, `CvLoader`, `CvApp`, `CvSection`, `CvRequest`, `CvRequestForm` and their CSS. `lib/public/cv.ts` keeps the request helpers (`sendCvRequest`, the request words) that the form and `tests/cv.test.ts` use.
+
+**Sizes** (same machine before and after; content build `API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`; the build CI makes, `API_BASE_URL=http://localhost:8100`, `SITE_ORIGIN=http://localhost:3100`; no-API build with `API_BASE_URL` empty).
+
+| | before | after |
+|---|---|---|
+| Home initial JS, content build | 148.8 kB | 149.5 kB |
+| Longest `_headers` line, content build | 1694 | 1748 |
+| Home HTML, content build, raw / gzipped | 76559 / 14861 B | 78532 / 15506 B |
+| Home initial JS, CI build | 147.1 kB | 147.8 kB |
+| Longest `_headers` line, CI build | 1370 | 1424 |
+| Home HTML, CI build, raw / gzipped | 69091 / 11843 B | 71179 / 12592 B |
+| Home initial JS, no API | 142.4 kB | 142.7 kB |
+| Longest `_headers` line, no API | 923 | 923 |
+
+The page now holds the option's markup and the hero button, and the page data holds them a second time; one more inline data script adds one hash (54 characters) to the policy line. The status code is fetched at idle rather than with the page, which took 0.3 kB off the content build (149.8 to 149.5). The content build is 0.5 kB under the budget. No font, stylesheet or preload was added to the first requests, and the budget and `MAX_LINE` are unchanged.
+
+**Lighthouse** (CI's settings, `STATIC_GZIP=1`, median of three; "real" is `--throttling-method=devtools`). LCP in ms; LCP is the first paint on both pages.
+
+| | / default | /#contact default | / real | /#contact real |
+|---|---|---|---|---|
+| before | 940 | 946 | 2055 | 1997 |
+| form built in its lazy module (tried, not kept) | 931 | 3169 | 1902 | 4202 |
+| after | 1089 | 1088 | 1999 | 1854 |
+
+Layout shift is 0.0035 on both pages before and after. The 150 ms in the default figures is one simulated round trip: the home page's transfer on the CI content (headers included) is now 14683 bytes, 83 over the 14600 that the simulation lets the first round trip carry (it was 13880). With real throttling, which does not model that window, both pages are faster. The content build's page was already over that size before this change (14861 B gzipped), so this only moves the CI seed past a line real content had already passed.
+
+**API calls per home visit.** Before: none while the page loaded; up to two `GET /api/v1/cv` as a visitor scrolled (the form's warm-up near the form, the CV block's status near the end), and one during load on `/#contact`. After: exactly one `GET /api/v1/cv`, after the load event (the button's read waits for idle as well), on `/` and on `/#contact`; it is not among the first requests. With real throttling it started at 4.1 s on `/`, after LCP at 2.0 s.
+
+**Tests.** The old CV tests were run first and passed on this branch before any code changed (`e2e/cv.spec.ts` 35; `tests/cv-request.test.tsx` and `tests/cv-section.test.tsx` 23; `matrix/cv.spec.ts` in Chromium 50 passed, 22 skipped). Every test was then ported one for one, with the same assertions apart from the way in (the Preview CV button, or the ticked option), each new test carrying a `// was:` comment with the old title, and each old file was removed only after its port passed. Old 62 tests, ported 62, plus 16 new.
+
+| Old file | Old test | New file | New test (same title unless shown) |
+|---|---|---|---|
+| e2e/cv.spec.ts | opens only after the human check, and not at all if the check fails | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | never opens when the check cannot run | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | draws the pages as images with no download control, frame or file address | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | says the pages are images, with a text alternative | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | moves focus in, traps it, closes on Escape and gives focus back | e2e/cv-preview.spec.ts | same (focus goes back to Preview CV) |
+| e2e/cv.spec.ts | closes with the Close button and can be opened again | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | an expired link says so and Try again gets a new one | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | a 403 from the link route is said in plain words | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | a 429 from the link route is said in plain words | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | a 503 from the link route is said in plain words | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | fits a 320 px screen and does not scroll sideways | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | does not animate for a visitor who asks for less motion | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | has no accessibility violations with the viewer open | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | show nothing about a CV when viewing and requests are both off | e2e/cv-preview.spec.ts | same (the option, written at build time, is checked hidden rather than absent) |
+| e2e/cv.spec.ts | show nothing when the status cannot be read | e2e/cv-preview.spec.ts | same (as above) |
+| e2e/cv.spec.ts | show only the view button when requests are off | e2e/cv-preview.spec.ts | same (as above) |
+| e2e/cv.spec.ts | show no view button when only requests are on | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | hold no check widget and no viewer code when nothing is on | e2e/cv-preview.spec.ts | same |
+| e2e/cv.spec.ts | the viewer text alternative leads to it | e2e/contact-cv.spec.ts | same (focus on the ticked option) |
+| e2e/cv.spec.ts | finds a missing email before anything is sent, and says where | e2e/contact-cv.spec.ts | same (Name is filled first: it is required now) |
+| e2e/cv.spec.ts | sends the request, says it was received and offers the download for a minute | e2e/contact-cv.spec.ts | same (also: the note is empty, no message is posted) |
+| e2e/cv.spec.ts | shows only the received message when the answer has no link | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | looks the same whatever the API says about the sender | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | only a link of the documented shape makes a download button | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | takes the download button away when its minute is up | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | a 403 is said in plain words, keeps what was typed and shows no raw text | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | a 429 is said in plain words, keeps what was typed and shows no raw text | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | a 503 is said in plain words, keeps what was typed and shows no raw text | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | a 500 is said in plain words, keeps what was typed and shows no raw text | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | shows the API field errors by the fields | e2e/contact-cv.spec.ts | same (the form has no note field, so the note error is checked not shown raw) |
+| e2e/cv.spec.ts | a failed check sends nothing and says so | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | can be filled and sent with the keyboard alone, skipping the trap field | e2e/contact-cv.spec.ts | same (Tab passes Reason, Message, then the option, ticked with Space) |
+| e2e/cv.spec.ts | a bot that fills the trap field is answered like anyone else | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | tells the visitor about the link only when the status says one follows | e2e/contact-cv.spec.ts | same |
+| e2e/cv.spec.ts | has no accessibility violations, idle or sent | e2e/contact-cv.spec.ts | same |
+| tests/cv-request.test.tsx | has labelled fields with their need said in words, and none called Name, Email or Message | tests/contact-cv.test.tsx | has a labelled option, says the message is optional when ticked, and no two labels read the same |
+| tests/cv-request.test.tsx | uses the right kinds of field with the API's limits | tests/contact-cv.test.tsx | uses a real checkbox and the right kinds of field with the API's limits (no note field, so no 500 limit) |
+| tests/cv-request.test.tsx | has the honeypot, hidden from readers and out of the tab order | tests/contact-cv.test.tsx | keeps the honeypot, hidden from readers and out of the tab order |
+| tests/cv-request.test.tsx | posts natively and names no field, so an early submit sends nothing | tests/contact-cv.test.tsx | posts natively and names no field, the option included |
+| tests/cv-request.test.tsx | has a live region for progress and problems | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | has the button off until the code has taken over, and while sending | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | tells the visitor about the download link only when the API says one follows | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | is the target the viewer's text alternative links to | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | says what is kept and links the privacy notice | tests/contact-cv.test.tsx | says the CV request is kept and links the privacy notice |
+| tests/cv-request.test.tsx | shows errors by their fields | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | says the contact form's received message | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | has no download button and no link without a link in the answer | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | has a clear Download the CV button, with the note about a minute, when a link came | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | looks the same, apart from the link, whatever the API did with the request | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | takes the link away once its minute is up, and says so | tests/contact-cv.test.tsx | same |
+| tests/cv-request.test.tsx | puts the result in a live region for readers | tests/contact-cv.test.tsx | same |
+| tests/cv-section.test.tsx | shows nothing when there is no status, or both switches are off | tests/contact-cv.test.tsx | same |
+| tests/cv-section.test.tsx | shows only the view button when only viewing is on | tests/contact-cv.test.tsx | has the Preview CV button beside See projects, and no option without requests |
+| tests/cv-section.test.tsx | shows no view button when only requests are on | tests/contact-cv.test.tsx | keeps the button hidden until the API says the CV can be viewed, while the option can show |
+| tests/cv-section.test.tsx | has a heading, the date and a live region | tests/contact-cv.test.tsx | has the date by the option and a live region by the button |
+| tests/cv-section.test.tsx | turns the button off until the code has taken over, and while busy | tests/contact-cv.test.tsx | turns the button off while the human check runs, and back on with a plain message if it fails |
+| tests/cv-section.test.tsx | is empty markup for a loader to fill, with no CV words in it | tests/contact-cv.test.tsx | writes the option only if requests were on at build time, never shown until the API confirms |
+| tests/cv-section.test.tsx | is not in the page at all when the build has no API or no Turnstile key | tests/contact-cv.test.tsx | same |
+| matrix/cv.spec.ts | with JavaScript off the page says nothing about a CV | matrix/cv-preview.spec.ts | same |
+| matrix/cv.spec.ts | the block, the request form and its answer fit the screen and have no violations | matrix/cv-preview.spec.ts | the option, its problems and its answer fit the screen and have no violations |
+| matrix/cv.spec.ts | the viewer opens, fits the screen, closes with Escape and has no violations | matrix/cv-preview.spec.ts | same |
+| matrix/cv.spec.ts | the switches, versions and views fit the screen and have no violations | matrix/cv-preview.spec.ts | same |
+
+New tests (16): `e2e/cv-preview.spec.ts` 3 (a switched-off option keeps its place unseen; the status is read once, after load, and the button keeps its place; a 44 px real button beside See projects); `e2e/contact-cv.spec.ts` 6 (message first then the CV request with an empty note and no new widget; the CV request failing after the message, and its retry; the message failing, so no CV request; 1 to 9 characters with the option ticked; the message hint; the option block, its tap target and colours); `tests/contact-cv.test.tsx` 7 (what one send posts; the short message rule; the hint; the build-time read, its failures, which statuses write the option, and that the page's option is the markup the code takes over).
+
+**Existing tests changed, with the owner's approval.** `web/e2e/contact.spec.ts` test 10 (keyboard): one more Tab, with an assertion that the CV option has focus. `web/e2e/design-1b.spec.ts` and `web/e2e/palette-file.spec.ts`: the button name "View the CV" becomes "Preview CV", one line each. Nothing else in an existing test changed; `contact.spec.ts` tests 2, 3 and 11 to 13 and `contact-form.test.tsx` are as on main (they were changed for the lazy form and put back with it).
+
+Checks: unit 1056 passed; lint and typecheck clean; API 4950 passed, 1 skipped (the symlink test, as before); e2e `contact`, `contact-cv`, `cv-preview`, `home`, `display`, `nav`, `csp`, `admin`, `design-1b` and `palette-file` 222 passed, 1 skipped (the live Turnstile test, which needs the network), with one worker; `matrix/cv-preview.spec.ts` in Chromium 50 passed, 22 skipped (the no-JavaScript projects), as the old file did. The browser tests post no contact message of their own: every message in `contact-cv.spec.ts` is answered by a stand-in, and CV requests use an email unique to the run. `e2e/cv-admin-tests.ts` and the other admin tests do not use the public CV form.

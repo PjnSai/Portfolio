@@ -102,7 +102,7 @@ test.describe("the CV popup", () => {
         await page.setViewportSize({ width, height });
         await page.goto("/");
         await reachCv(page);
-        await page.getByRole("button", { name: "View the CV" }).click();
+        await page.getByRole("button", { name: "Preview CV" }).click();
         const dialog = page.locator("dialog.cv-viewer");
         await expect(dialog.locator("canvas")).toHaveCount(2);
         // Text zoom: the root font size scales every rem.

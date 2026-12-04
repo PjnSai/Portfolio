@@ -93,19 +93,46 @@ export function validate(raw: Values): Errors {
   return errors;
 }
 
+export const SHORT_WITH_CV =
+  "Write at least 10 characters, or leave the message empty to ask only for my CV.";
+
+/**
+ * The same checks with the CV option ticked: an empty message is then a CV
+ * request only, and a message of 1 to 9 characters is still too short to send.
+ */
+export function validateWithCv(raw: Values): Errors {
+  const errors = validate(raw);
+  const length = tidy(raw).body.length;
+  if (length === 0) delete errors.body;
+  else if (length < LIMITS.bodyMin) errors.body = SHORT_WITH_CV;
+  return errors;
+}
+
+/** What one send of the merged form posts, from the CV option and the message. */
+export function sendsOf(cv: boolean, body: string): { message: boolean; cv: boolean } {
+  return { message: !cv || body.trim() !== "", cv };
+}
+
+export const CV_OPTION_LABEL = "Send me your CV as well";
+export const CV_INSTANT_HINT =
+  "A link to download my CV appears as soon as you send. It works for one minute. I read every request and may email you a fuller version too.";
+export const CV_BY_HAND_HINT = "I read every request, then email you my CV.";
+export const CV_ONLY_HINT = "Leave this empty if you only want my CV.";
+export const CV_KEPT = "A CV request is kept in the same way.";
+
 /** The names of the fields with a problem, in form order. */
 export function problems(errors: Errors): FieldName[] {
   return FIELD_ORDER.filter((name) => errors[name]);
 }
 
 /** One sentence for the live region: how many problems and which fields. */
-export function summary(errors: Errors): string {
+export function summary(errors: Errors, what: "message" | "request" = "message"): string {
   const names = problems(errors).map((name) => FIELD_LABEL[name]);
   if (names.length === 0) return "";
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   return names.length === 1
-    ? `The message was not sent. There is a problem with ${list}.`
-    : `The message was not sent. There are ${names.length} problems: ${list}.`;
+    ? `The ${what} was not sent. There is a problem with ${list}.`
+    : `The ${what} was not sent. There are ${names.length} problems: ${list}.`;
 }
 
 export type Payload = Values & { website: string; elapsed: number; turnstile: string };

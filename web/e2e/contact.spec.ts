@@ -389,6 +389,10 @@ test("a message can be written and sent with the keyboard alone, and the trap fi
   await page.keyboard.press("Tab");
   await page.keyboard.type(GOOD.body);
   await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("checkbox", { name: "Send me your CV as well" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
 
   await expect(
     page.getByRole("button", { name: "Send message" }),

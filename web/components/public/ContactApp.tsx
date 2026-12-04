@@ -1,10 +1,13 @@
 // The contact form's behaviour. It is fetched only when the form is near the
 // viewport or takes focus (ContactLoader), together with Turnstile's script,
-// and takes over the markup already on the page.
+// and takes over the markup already on the page. The form also asks for the
+// CV: the option is in the page if requests were on at build time and shows
+// once the API confirms they still are. An empty message is then a CV request
+// only, and a message goes first with the CV request after it.
 
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { hydrateRoot } from "react-dom/client";
-import { ContactFormView, type FormState, IDS, INITIAL_STATE } from "@/components/public/ContactForm";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { ContactFormView, type FormState, IDS, INITIAL_STATE, type Sent } from "@/components/public/ContactForm";
 import {
   CHECK_FAILED_TEXT,
   type Checker,
@@ -16,13 +19,41 @@ import {
   problems,
   SENT_TEXT,
   send,
+  sendsOf,
   summary,
   tidy,
   validate,
-  warmUp,
+  validateWithCv,
 } from "@/lib/public/contact";
+import { requestFailureText, type RequestOutcome, sendCvRequest } from "@/lib/public/cv";
+import { onAskForCv } from "@/lib/public/cv-ask";
+import { type CvStatus, loaded, pageStatus } from "@/lib/public/cv-status";
 
 type Config = { apiOrigin: string; siteKey: string };
+
+/** What the build wrote into the page about the CV option, or null for no option. */
+type Built = { instant: boolean; date: string | null } | null;
+
+/** How long the form waits for the CV status before its button comes on without the option. */
+const STATUS_WAIT_MS = 3000;
+
+const never = () => () => undefined;
+
+function builtOption(root: HTMLElement): Built {
+  const block = root.querySelector<HTMLElement>(`#${IDS.cvBlock}`);
+  if (!block) return null;
+  return { instant: block.dataset.instant === "true", date: block.dataset.date || null };
+}
+
+/** The status, or null if it has not come within the wait after the page has loaded. */
+async function statusInTime(origin: string): Promise<CvStatus | null> {
+  await loaded();
+  return Promise.race<CvStatus | null>([
+    pageStatus(origin),
+    new Promise<null>((done) => setTimeout(() => done(null), STATUS_WAIT_MS)),
+  ]);
+}
+const LINK_MS = 60_000;
 
 function read(form: HTMLFormElement) {
   // The fields have no names (see ContactForm), so they are read by id.
@@ -40,25 +71,62 @@ function holdHeight(root: HTMLElement, hold: boolean) {
   root.style.minHeight = hold ? getComputedStyle(root).height : "";
 }
 
-const never = () => () => undefined;
-
 function focusFirst(errors: Errors) {
   const first = problems(errors)[0];
   if (first) document.getElementById(`contact-${first}`)?.focus();
 }
 
-function ContactApp({ config, root }: { config: Config; root: HTMLElement }) {
+type CvAnswer = RequestOutcome | { kind: "no-check" };
+type Sender = { name: string; email: string; website: string };
+
+function ContactApp({ config, root, built }: { config: Config; root: HTMLElement; built: Built }) {
   // False while taking over the markup, which was written with the button off,
   // then true: the way React says a value differs between the two.
-  const ready = useSyncExternalStore(never, () => true, () => false);
-  const [state, setState] = useState<FormState>(INITIAL_STATE);
+  const hydrated = useSyncExternalStore(never, () => true, () => false);
+  const [state, setState] = useState<FormState>({ ...INITIAL_STATE, ready: true });
+  const [cvChecked, setCvChecked] = useState(false);
+  // The option as written into the page until the API's answer (or the wait) settles it.
+  const [cv, setCv] = useState({
+    settled: built === null,
+    shown: false,
+    instant: built?.instant ?? false,
+    date: built?.date ?? null,
+  });
+  const ready = hydrated && cv.settled;
   const checker = useRef<Promise<Checker> | null>(null);
   const opened = useRef(0);
   const focusSent = useRef(false);
+  const focusCv = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sender = useRef<Sender | null>(null);
+  const canAskCv = built !== null && cv.shown;
+
+  // One read of the status, after the page has loaded (shared with the hero's
+  // button). Requests on: the option shows in the place it already holds. Off,
+  // or no answer: it stays invisible in that place, so nothing moves. Its words
+  // follow the answer, and its block never gets shorter for it.
+  useEffect(() => {
+    if (built === null) return;
+    let live = true;
+    void statusInTime(config.apiOrigin).then((status) => {
+      if (!live) return;
+      if (!status?.canRequest) {
+        setCv((now) => ({ ...now, settled: true }));
+        return;
+      }
+      const block = document.getElementById(IDS.cvBlock);
+      if (block) block.style.minHeight = getComputedStyle(block).height;
+      setCv({ settled: true, shown: true, instant: status.instantDownload, date: status.updated });
+    });
+    return () => {
+      live = false;
+    };
+  }, [built, config.apiOrigin]);
 
   useEffect(() => {
     opened.current = performance.now();
-    // Turnstile's script is fetched now, not at page load.
+    // Turnstile's script is fetched now, not at page load. Its box sits outside
+    // the form, so the same widget serves a send, a second send and a retry.
     const container = root.querySelector<HTMLElement>("[data-turnstile]");
     if (container) {
       checker.current = loadTurnstile(document, window).then((api) =>
@@ -68,8 +136,20 @@ function ContactApp({ config, root }: { config: Config; root: HTMLElement }) {
     }
     return () => {
       void checker.current?.then((made) => made.dispose()).catch(() => undefined);
+      if (timer.current) clearTimeout(timer.current);
     };
   }, [root, config.siteKey]);
+
+  // The viewer's "request one" link ticks the option and moves focus to it.
+  useEffect(() => {
+    if (!canAskCv) return;
+    return onAskForCv(() => {
+      holdHeight(root, false);
+      setState((now) => (now.status === "sent" ? { ...INITIAL_STATE, ready: true } : now));
+      setCvChecked(true);
+      focusCv.current = true;
+    });
+  }, [canAskCv, root]);
 
   // After the sent panel is drawn, put focus on it so the result is read out.
   useEffect(() => {
@@ -77,63 +157,165 @@ function ContactApp({ config, root }: { config: Config; root: HTMLElement }) {
       focusSent.current = false;
       document.getElementById(IDS.sent)?.focus();
     }
+    if (focusCv.current) {
+      const box = document.getElementById(IDS.cv);
+      if (box) {
+        focusCv.current = false;
+        box.scrollIntoView({ block: "center" });
+        box.focus();
+      }
+    }
   });
 
   function stop(announcement: string, errors: Errors = {}) {
-    setState({ status: "idle", errors, announcement, ready });
+    setState({ status: "idle", errors, announcement, ready: true });
     focusFirst(errors);
   }
+
+  async function token(): Promise<string | null> {
+    try {
+      const made = await checker.current;
+      if (!made) return null;
+      return await made.token();
+    } catch {
+      return null;
+    }
+  }
+
+  async function requestCv(who: Sender): Promise<CvAnswer> {
+    const turnstile = await token();
+    if (turnstile === null) return { kind: "no-check" };
+    return sendCvRequest((url, init) => fetch(url, init), config.apiOrigin, {
+      name: who.name,
+      email: who.email,
+      note: "",
+      website: who.website,
+      elapsed: elapsedMs(opened.current, performance.now()),
+      turnstile,
+    });
+  }
+
+  const cvFailure = (answer: Exclude<CvAnswer, { kind: "sent" } | { kind: "fields" }>) =>
+    answer.kind === "no-check" ? CHECK_FAILED_TEXT : requestFailureText(answer);
+
+  function showSent(sent: Sent) {
+    holdHeight(root, true);
+    focusSent.current = true;
+    setState({ status: "sent", errors: {}, announcement: SENT_TEXT, ready: true, sent });
+    if (sent.download) {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(
+        () => setState((now) => (now.sent ? { ...now, sent: { ...now.sent, expired: true } } : now)),
+        LINK_MS,
+      );
+    }
+  }
+
+  const sentOf = (message: boolean, answer: CvAnswer | null): Sent => ({
+    message,
+    download: answer?.kind === "sent" ? answer.download : null,
+    expired: false,
+    cvProblem: answer && answer.kind !== "sent" && answer.kind !== "fields" ? cvFailure(answer) : "",
+    retrying: false,
+  });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state.status === "sending") return;
     const { values, website } = read(event.currentTarget);
-    const errors = validate(values);
+    const cv = canAskCv && cvChecked;
+    const plan = sendsOf(cv, tidy(values).body);
+    const errors = cv ? validateWithCv(values) : validate(values);
     if (problems(errors).length > 0) {
-      stop(summary(errors), errors);
+      stop(summary(errors, plan.message ? "message" : "request"), errors);
       return;
     }
-    setState({ status: "sending", errors: {}, announcement: "Sending your message…", ready });
-    let token: string;
-    try {
-      const made = await checker.current;
-      if (!made) throw new Error("no check");
-      token = await made.token();
-    } catch {
+    const tidied = tidy(values);
+    const who: Sender = { name: tidied.name, email: tidied.email, website };
+    sender.current = who;
+
+    if (!plan.message) {
+      setState({ status: "sending", errors: {}, announcement: "Sending your request…", ready: true });
+      const answer = await requestCv(who);
+      if (answer.kind === "sent") showSent(sentOf(false, answer));
+      else if (answer.kind === "fields") {
+        const found: Errors = { name: answer.errors.name, email: answer.errors.email };
+        if (problems(found).length > 0) stop(summary(found, "request"), found);
+        else stop(requestFailureText({ kind: "failed" }));
+      } else stop(cvFailure(answer));
+      return;
+    }
+
+    setState({ status: "sending", errors: {}, announcement: "Sending your message…", ready: true });
+    const turnstile = await token();
+    if (turnstile === null) {
       stop(CHECK_FAILED_TEXT);
       return;
     }
     const outcome = await send((url, init) => fetch(url, init), config.apiOrigin, {
-      ...tidy(values),
+      ...tidied,
       website,
       elapsed: elapsedMs(opened.current, performance.now()),
-      turnstile: token,
+      turnstile,
     });
-    if (outcome.kind === "sent") {
-      holdHeight(root, true);
-      focusSent.current = true;
-      setState({ status: "sent", errors: {}, announcement: SENT_TEXT, ready });
-    } else if (outcome.kind === "fields") {
+    if (outcome.kind === "fields") {
       stop(summary(outcome.errors), outcome.errors);
-    } else {
+      return;
+    }
+    if (outcome.kind !== "sent") {
       stop(outcomeText(outcome));
+      return;
+    }
+    if (!plan.cv) {
+      showSent(sentOf(true, null));
+      return;
+    }
+    setState({ status: "sending", errors: {}, announcement: "Sending your CV request…", ready: true });
+    const answer = await requestCv(who);
+    showSent(sentOf(true, answer.kind === "fields" ? { kind: "failed" } : answer));
+  }
+
+  async function retryCv() {
+    const who = sender.current;
+    if (!who || !state.sent || state.sent.retrying) return;
+    setState((now) => (now.sent ? { ...now, sent: { ...now.sent, retrying: true } } : now));
+    const raw = await requestCv(who);
+    const answer: CvAnswer = raw.kind === "fields" ? { kind: "failed" } : raw;
+    if (answer.kind === "sent") {
+      showSent(sentOf(true, answer));
+      setState((now) => ({ ...now, announcement: "The CV request has been received." }));
+    } else {
+      focusSent.current = true;
+      setState((now) =>
+        now.sent ? { ...now, sent: { ...now.sent, retrying: false, cvProblem: cvFailure(answer) } } : now,
+      );
     }
   }
 
   return (
-    <ContactFormView
-      state={{ ...state, ready }}
-      onSubmit={onSubmit}
-      onAnother={() => {
-        holdHeight(root, false);
-        setState({ ...INITIAL_STATE, ready });
-      }}
-    />
+    <>
+      <ContactFormView
+        state={{ ...state, ready: ready && state.ready }}
+        cv={
+          built
+            ? { checked: canAskCv && cvChecked, instant: cv.instant, date: cv.date, shown: cv.shown, onChange: setCvChecked }
+            : null
+        }
+        onSubmit={(event) => void onSubmit(event)}
+        onRetryCv={() => void retryCv()}
+        onAnother={() => {
+          holdHeight(root, false);
+          if (timer.current) clearTimeout(timer.current);
+          setCvChecked(false);
+          setState({ ...INITIAL_STATE, ready: true });
+        }}
+      />
+      <div data-turnstile className="contact-form__turnstile" />
+    </>
   );
 }
 
 /** Take over the form already in the page. */
-export function mountContact(root: HTMLElement, config: Config) {
-  warmUp((url, init) => fetch(url, init), config.apiOrigin);
-  return hydrateRoot(root, <ContactApp config={config} root={root} />);
+export function mountContact(root: HTMLElement, config: Config): Root {
+  return hydrateRoot(root, <ContactApp config={config} root={root} built={builtOption(root)} />);
 }

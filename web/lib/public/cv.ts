@@ -6,32 +6,7 @@
 
 import { emailProblem, HIDDEN, waitText } from "@/lib/public/contact";
 
-export type CvStatus = {
-  canView: boolean;
-  canRequest: boolean;
-  /** The API leaves the key out when it is off, so a missing key is off. */
-  instantDownload: boolean;
-  updated: string | null;
-};
-
-const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-
-export function parseStatus(body: unknown): CvStatus | null {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const data = body as Record<string, unknown>;
-  if (typeof data.can_view !== "boolean" || typeof data.can_request !== "boolean") return null;
-  return {
-    canView: data.can_view,
-    canRequest: data.can_request,
-    instantDownload: data.instant_download === true,
-    updated: typeof data.updated === "string" && DAY.test(data.updated) ? data.updated : null,
-  };
-}
-
-/** Whether the site says anything about a CV: only if a button or the form would show. */
-export function cvShown(status: CvStatus | null): boolean {
-  return Boolean(status && (status.canView || status.canRequest));
-}
+export { type CvStatus, cvShown, fetchStatus, parseStatus } from "@/lib/public/cv-status";
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -44,16 +19,6 @@ const PLAIN: RequestInit = {
 async function jsonOf(response: Response): Promise<unknown> {
   try {
     return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-/** The status, or null if it cannot be had: then the site shows nothing. */
-export async function fetchStatus(fetcher: Fetcher, origin: string): Promise<CvStatus | null> {
-  try {
-    const response = await fetcher(`${origin}/api/v1/cv`, { ...PLAIN, cache: "default" });
-    return response.ok ? parseStatus(await jsonOf(response)) : null;
   } catch {
     return null;
   }

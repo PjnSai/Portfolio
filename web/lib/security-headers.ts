@@ -34,8 +34,9 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export const CONTACT_FORM_MARKER = "data-contact-form";
 
 /**
- * Present in a built page's HTML if, and only if, it carries the CV block, which
- * uses Turnstile and the API in the same way as the contact form.
+ * Present in a built page's HTML if, and only if, it carries the hero's Preview
+ * CV button, which uses Turnstile and the API in the same way as the contact
+ * form (and needs them when the form is switched off).
  */
 export const CV_BLOCK_MARKER = "data-cv-block";
 
