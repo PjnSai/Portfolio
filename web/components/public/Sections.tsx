@@ -1,4 +1,5 @@
 import {
+  MORE_FROM,
   dateRange,
   itemsOf,
   mediaFor,
@@ -203,9 +204,9 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
           ) : (
             <Showcase projects={projects} site={site} />
           )}
-          {projects.length > 0 ? (
+          {model.projects.length >= MORE_FROM ? (
             <p className="section__more">
-              <a href="/projects">View all projects</a>
+              <Button href="/projects">{`See all ${model.projects.length} projects`}</Button>
             </p>
           ) : null}
         </>

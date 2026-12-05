@@ -81,7 +81,7 @@ test.describe("tap targets", () => {
       await check("dot", page.locator("[data-showcase-dot]"));
       await check("previous", page.locator("[data-showcase-prev]"));
       await check("next", page.locator("[data-showcase-next]"));
-      await check("view all", page.getByRole("link", { name: "View all projects" }));
+      await check("view all", page.getByRole("link", { name: /^See all \d+ projects$/ }));
       await reveal(page, "contact");
       await check("send", page.getByRole("button", { name: "Send message" }));
       expect(small).toEqual([]);

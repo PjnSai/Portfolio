@@ -100,6 +100,10 @@ export type PageModel = {
   photo?: ImageSlot;
 };
 
+/** The links to the full project list (button, menu item, heading link) show
+    from this many projects; the footer link shows from one. */
+export const MORE_FROM = 2;
+
 export function slugify(text: string): string {
   const slug = text
     .normalize("NFKD")
