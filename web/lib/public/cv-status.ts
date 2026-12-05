@@ -1,5 +1,6 @@
 // What the API's CV status says may be shown, and the one read of it a page
-// visit makes. No imports: the hero's loader carries this in the first load.
+// visit makes. No imports: the hero's loader fetches this as a small chunk of
+// its own at idle, after the first load.
 
 export type CvStatus = {
   canView: boolean;

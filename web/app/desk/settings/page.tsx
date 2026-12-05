@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminApp";
+import { BuildLimits } from "@/components/admin/BuildLimits";
 import { ContentForm, type SaveResult } from "@/components/admin/ContentForm";
 import { LimitsCard } from "@/components/admin/inbox/LimitsCard";
 import { LookForm } from "@/components/admin/LookForm";
@@ -34,7 +35,7 @@ const PAGE_NAMES: Record<string, string> = {
 export default function SettingsPage() {
   const fetcher = useCallback(() => api.get<Settings>("/settings"), []);
   const { data, error: loadError, reload } = useLoaded(fetcher);
-  const { refreshCache } = useAdmin();
+  const { refreshCache, deploy } = useAdmin();
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
 
@@ -147,6 +148,13 @@ export default function SettingsPage() {
           Contact form limits
         </h2>
         <LimitsCard />
+      </section>
+
+      <section aria-labelledby="build-limits-title" className="mb-12">
+        <h2 id="build-limits-title" className="mb-4 text-2xl font-extrabold">
+          Site limits
+        </h2>
+        <BuildLimits calledAt={deploy?.called_at ?? null} />
       </section>
 
     </>

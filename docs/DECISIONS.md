@@ -978,3 +978,54 @@ The pairs add about 60 bytes (the Fragment keys) and save two scripts; the loade
 
 TBT varies between runs by more than the differences (for example `/#contact` ran 47, 62 and 15 ms in its three runs, `/projects` 101, 45 and 56), so none of the differences is read as a change. The 4 + 4 card fixture of part 1 (JS 149.6 kB, line 1802) was not rebuilt; the figures above are the CI build's, which part 1 also reported.
 
+### Part 2: the showcase's controls and sheet stay in the page (design pass 10)
+
+**Question.** Part 1 left two levers: build the carousel controls (Previous, Next, counter, dots) and the sheet dialog and layout switcher in `setupShowcase` instead of writing them in the page, each expected to save one inline script.
+
+**What was measured.** A scratch copy of `web/`, same settings for every build: the owner's dev content (`API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`, 4 projects) and the 4 + 4 card fixture of part 1 at the short (28 characters) and long (69) API origins. JS is home initial JS in bytes gzipped; scripts are inline scripts on the home page; line is the longest `_headers` line.
+
+| Build | Scripts | JS | Line |
+|---|---|---|---|
+| Before, dev content | 24 | 147,915 | 1640 |
+| Before, 8 cards short | 27 | 149,665 | 1816 |
+| Before, 8 cards long | 27 | 149,814 | 1898 |
+| Before, no API | 10 | 141,204 | 923 |
+| A: controls and dialog in one keyed Fragment, dev / short / long | 24 / 27 / 27 | 147,918 / 149,672 / 149,818 | 1640 / 1816 / 1898 |
+| B: deck, controls and dialog in one keyed Fragment, dev / short / long | 24 / 27 / 27 | 147,920 / 149,670 / 149,815 | 1640 / 1816 / 1898 |
+| Dialog left out of the page, dev / short / long | 24 / 27 / 27 | 147,837 / 149,581 / 149,729 | 1640 / 1816 / 1898 |
+
+A and B wrote the same markup byte for byte (the page with its page-data scripts removed, compared with `cmp`). The Fragment does put the controls and dialog in one row of the page data, but no script goes: the deferred rows each get a script except the last one, which shares a script with the rows after the showcase (the "View all projects" link and the contact form's parts). The dialog was that last row, so merging it, or taking it out, leaves the count as it was. Taking it out saves 78 to 85 bytes of JS and no line characters.
+
+**Decision.** Nothing moved. The sheet dialog stays in the page: under 0.1 kB is not worth a dialog that exists only after a lazy chunk (a deep link or a click before the chunk would have no sheet to open, and its tests would need the chunk held back). The controls and the layout switcher were deliberately not moved. With JavaScript the page is laid out for the showcase before its code arrives, and `site.css` holds their places (visibility hidden, full size) so nothing jumps when the code shows them. Their height depends on the width, the number of cards, the font pair and the text size (the 8 dots wrap onto a second or third row on a phone), so a place held without the real elements would be a guess, and a wrong guess moves the cards or the contact section. The tests for the held places (`e2e/showcase-small.spec.ts`) and the no-jump test would have had to be rewritten, which this pass does not do.
+
+**What would save a script.** None of these. The room left is the part 1 figure: with eight cards the long origin's line is 1898, two under the 1900 target.
+
+**Changed.** Only the comment in `lib/public/cv-status.ts` (the status code is a chunk of its own, fetched at idle, since part 1). A build of the branch after it matches the build before byte for byte except the build ID Next.js writes into the first page-data script (and so that script's hash in `_headers`). No test changed or added: nothing a test could see changed.
+
+## Build limits checked on every build and shown in /desk (design pass 10, run D)
+
+**Why.** The home page JS target (150 kB gzipped, SPEC 4.6) was checked only by `check:export` in CI on fixture content, so a Publish could put a heavier home page live unnoticed. /desk knew only whether the deploy hook call was accepted.
+
+**What changed.**
+1. `scripts/write-headers.ts` (already part of `npm run build`, so `package.json` is unchanged) measures the home page's initial JS with the same `initialJsBytes` as `check:export` and fails the build if it is over the allowed figure, before `_headers` is written. The header line keeps its existing check in `writeRules` (2000 characters, `MAX_LINE` unchanged). Only a build that passes both writes `out/desk/build-report.json` (`lib/build-report.ts`): `version`, `built_at`, `home_js_bytes`, `home_js_target_bytes`, `home_js_allowed_bytes`, `header_longest_line`, `header_line_limit`, `header_rules`, `header_rule_limit`, `project_cards` (each `<li data-slot>` on the home page). It has no origins, environment values or secrets.
+2. The override, the owner's chosen change to "no budget change", in this form only: `HOME_JS_ALLOWED_KB`, an environment variable in the Cloudflare Pages project (Settings, Variables and Secrets), set for Production and for Preview separately. A figure from 150 to 200 kB, one decimal at most; unset means 150; any other value fails the build with a message naming it. A change takes effect at the next build (Publish again, or Retry deployment in Cloudflare). Locally it is read from the shell before `.\scripts\dev.ps1 refresh`. It is not a /desk setting: the build reads only the public `GET /api/v1/site`, so a setting there would be public. `INITIAL_JS_BUDGET_KB` and `check:export` stay at 150 kB. The header line has no override: Cloudflare refuses a longer line.
+3. /desk reads the report from `/desk/build-report.json` on its own origin: behind Cloudflare Access, `no-store` and `noindex` from the existing `/desk/*` rule, allowed by the existing `connect-src 'self'`. No CSP change, no API change. A missing, unreadable or wrongly shaped report is shown as "No build report found yet", never as fine.
+4. Whether the last request went live (`lib/admin/build-report.ts`), from the report's `built_at` and the API's `deploy.called_at`: built after the request, live; built before it and the request under 10 minutes ago, "A build is in progress"; built before it and the request over 10 minutes ago, "The latest publish has not gone live: the build failed or is still running. The live site was built at <time>." The 10 minutes are measured between the API's `called_at` and the browser's clock; small clock differences are accepted. A failed build cannot replace the report, so it cannot hide behind it. With the development deployer the line says the publish has not gone live until `dev.ps1 refresh`, which is true.
+5. A "Site limits" panel on /desk/settings (figures, a warning within 5% of either limit, "over target by X kB, allowed by you", help text), the state line under the build request on every /desk page (`role="status"`), and a notice in the project editor for a card past the planned size (short description over about 200 characters, more than 5 tags, more than 2 links). The API's field limits are unchanged; such a card still saves.
+
+**Sizes, same settings before and after (scratch copy).** Dev content (`API_BASE_URL=http://localhost:8000`, `SITE_ORIGIN=http://localhost:3000`): home JS 147,917 to 147,918 bytes, longest line 1640 to 1640, 34 rules; the home HTML is identical apart from the Next.js build ID, so the byte is the build ID. CI-style (e2e API on 8100, origin 3100): 146,219 to 146,207 bytes, line 1424 to 1424, 38 rules. The only new output file is the report.
+
+**Tests.** No existing test changed. New: `tests/build-report.test.ts` (30: override values, report contents, the build passes under the target, fails over it with no report or `_headers`, passes with the owner's figure, fails over that figure and on a bad value, header line not overridable), `tests/build-report-cards.test.tsx` (5: the count follows the showcase's `data-slot`; fails if it is renamed), `tests/admin-build-report.test.ts` (19: reading, the four states including a failed build 5 minutes after a good one, the words), `tests/admin-build-limits.test.tsx` (12: panel states, state line, card notice), `e2e/build-limits.spec.ts` (9: the real report under the admin policy, fine, near, allowed by the owner, in progress, failed, failed after a recent good build, missing, editor notice). The build tests failed (5) on the old `write-headers.ts`; the card test failed with the attribute renamed.
+
+
+## A late alert list hid a failed Mark seen (design pass 10)
+
+**What happened.** `e2e/alerts-tests.ts` "a failed Mark seen says so and leaves the alert unseen" failed on CI twice on this branch, and once each on PR #53 and PR #55 before. Ticking "Unseen only" starts a list reload while the old list stays on screen. If Mark seen was clicked on a row of the old list and failed, the reload's success path, arriving after, called `setError("")` and removed the message. When both answers landed within a few milliseconds, React applied both in one render and the message never appeared.
+
+**Evidence.** A scratch harness repeated the test's steps under CDP CPU throttling and logged fetch start and end and every change to the error in `<main>`. Natural timing (CPU x4, x6, and a 300 ms delay on the unseen list) gave 0 failures in 90 runs on each commit. Holding the real unseen list answer and releasing it right after the Mark seen 500 (30 runs per case), main `b2b088c`, `84f1772` (before run D) and the tip `5d02888` failed alike: 5, 5 and 6 at CPU x4 with no gap; 1, 0 and 1 with a 5 ms gap; 0 with a 16 ms gap; 24, 20 and 25 without throttling. So the race is older than run D and run D did not change its rate here. Why CI met it more often lately was not measured.
+
+**Fix.** `app/desk/alerts/page.tsx`: the list load no longer clears the error on success; changing the filter clears it, as it already cleared the done message. A failed load still shows its own error, and `older()` and Mark seen clear the error when they start, as before.
+
+**Why it matters.** It was a real bug for the owner, not only for the test: on a slow connection, ticking "Unseen only" and then clicking Mark seen before the new list arrived could show no message for a failed Mark seen (or one that flashed for about 40 ms), with the alert still unseen.
+
+**Tests.** No existing test changed. New: `e2e/alerts-mark-seen-race.spec.ts` stubs the lists, holds the unseen list until the failure is shown, lets it through and checks the message is still there. It failed 10 of 10 on the old page and passed 10 of 10 on the new. With the fix the harness's paired cases gave 0 failures in 120.

@@ -15,6 +15,7 @@ import { alertsApi } from "@/lib/admin/alerts";
 import { api, ApiError, Cancelled, describeError } from "@/lib/admin/api";
 import { shortDate } from "@/lib/admin/time";
 import { signWithPasskey } from "@/lib/admin/webauthn";
+import { BuildStateLine } from "./BuildLimits";
 import { UnseenBadge } from "./security/AlertViews";
 import { Button, Notice } from "./ui";
 
@@ -39,6 +40,8 @@ type Admin = {
   refreshPending: () => Promise<void>;
   /** Check again how the last cache purge and site build went (after a publish). */
   refreshCache: () => Promise<void>;
+  /** The last site build request, or null while not known. */
+  deploy: DeployStatus | null;
   /** The alerts nobody has marked seen: null while not known or when it could not be read. */
   unseenAlerts: number | null;
   /** Read the unseen count again (the Alerts page does this on load and after Mark seen). */
@@ -202,6 +205,7 @@ export function AdminApp({ children }: { children: ReactNode }) {
     refresh,
     refreshPending,
     refreshCache,
+    deploy,
     unseenAlerts,
     refreshAlerts,
     vital,
@@ -250,6 +254,7 @@ export function AdminApp({ children }: { children: ReactNode }) {
             onDeploy={async () => setDeploy(await api.post<DeployStatus>("/deploy"))}
           />
         )}
+        {status === "signed-in" && deploy && <BuildStateLine calledAt={deploy.called_at} />}
         <main className="pt-8">
           {open ? (
             children
