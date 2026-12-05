@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = 3100;
 const apiPort = 8100;
+const admin = /[\\/]admin\.spec\.ts$/;
 
 // The admin tests need the API too. It is started by api/tests/e2e_server.py
 // with a fresh database (see that file); E2E_PYTHON picks the interpreter.
@@ -12,10 +13,17 @@ export default defineConfig({
   testDir: "e2e",
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: process.env.CI ? "github" : "list",
+  // The JSON report lets CI list every test that passed only on its retry.
+  reporter: process.env.CI ? [["github"], ["json", { outputFile: "test-results/e2e.json" }]] : "list",
   // WebAuthn needs a secure context and a domain name, so not 127.0.0.1.
   use: { baseURL: `http://localhost:${port}` },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // A retry of the admin suite starts again at its first test, which enrols
+    // the first passkey of the database; the passkey is already there, so the
+    // retry cannot pass. It is listed first so it still runs first.
+    { name: "chromium-admin", testMatch: admin, retries: 0, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: admin, retries: process.env.CI ? 1 : 0, use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: [
     {
       command: `${process.env.E2E_PYTHON ?? "python"} tests/e2e_server.py`,

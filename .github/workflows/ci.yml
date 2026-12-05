@@ -95,6 +95,10 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+      # A test may pass on its one retry; it is then listed here, never hidden.
+      - name: Tests that passed only on retry
+        if: always()
+        run: node ../.github/scripts/flaky-summary.mjs test-results/e2e.json
 
   # New or changed browser specs, each run many times in a row, so a test that
   # passes only in one order of events fails before merge (web/scripts/e2e-repeat.ts).
