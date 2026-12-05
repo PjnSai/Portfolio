@@ -111,6 +111,48 @@ test.describe("All projects in the Menu", () => {
   });
 });
 
+test.describe("the View all link on the Projects heading", () => {
+  const heading = (page: Page) => page.locator("#projects .section-header");
+
+  for (const width of [320, 390, 1280]) {
+    test(`at ${width} px it is named View all projects, sits on the label line and is at least 44 by 44`, async ({ page }) => {
+      await home(page, width, 740);
+      await reveal(page, "projects");
+      const link = heading(page).getByRole("link", { name: "View all projects", exact: true });
+      await expect(link).toHaveCount(1);
+      await expect(link).toHaveAttribute("href", "/projects");
+      await expect(heading(page).locator(".label")).toHaveText("02 / Projects");
+      const box = (await link.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(43.95);
+      expect(box.height).toBeGreaterThanOrEqual(43.95);
+      const label = (await heading(page).locator(".label").boundingBox())!;
+      const title = (await heading(page).getByRole("heading", { level: 2 }).boundingBox())!;
+      // Beside the label, above the heading, not wrapped under it.
+      expect(box.x).toBeGreaterThanOrEqual(label.x + label.width);
+      expect(box.y).toBeLessThan(title.y);
+      expect(Math.abs(box.y + box.height / 2 - (label.y + label.height / 2))).toBeLessThan(2);
+    });
+  }
+
+  test("a screen reader meets the heading before the link, and the link opens the full list", async ({ page }) => {
+    await home(page, 1280);
+    await reveal(page, "projects");
+    const order = await heading(page).evaluate((el) => [...el.children].map((child) => child.tagName.toLowerCase()));
+    expect(order).toEqual(["p", "h2", "a"]);
+    await heading(page).getByRole("link", { name: "View all projects" }).click();
+    await expect(page).toHaveURL(/\/projects$/);
+  });
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("it is a plain link", async ({ page }) => {
+      await page.goto("/");
+      await expect(heading(page).getByRole("link", { name: "View all projects" })).toHaveAttribute("href", "/projects");
+    });
+  });
+});
+
 test.describe("the See all projects button", () => {
   for (const width of [320, 390, 1280]) {
     test(`at ${width} px it names the real count, links to /projects and is at least 44 by 44`, async ({ page }) => {

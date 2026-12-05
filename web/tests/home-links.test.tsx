@@ -16,9 +16,13 @@ const project = (n: number) => ({
   },
 });
 
-function siteWith(projects: number, links: { label: string; url: string }[] = []): PublicSite {
+function siteWith(
+  projects: number,
+  links: { label: string; url: string }[] = [],
+  settings: Record<string, unknown> = {},
+): PublicSite {
   return {
-    settings: {},
+    settings,
     palettes: [],
     media: {},
     sections: [
@@ -78,5 +82,34 @@ describe("All projects in the Menu", () => {
     expect(chrome(siteWith(1))).not.toContain("nav__more");
     // The footer link stays from one project.
     expect(chrome(siteWith(1))).toContain('<li><a href="/projects">All projects</a></li>');
+  });
+});
+
+describe("the View all link on the Projects heading", () => {
+  const TAIL = '<span>View all</span><span class="visually-hidden"> projects</span></a>';
+  const LINK = `<a class="section-header__more" href="/projects"><span aria-hidden="true">·</span>${TAIL}`;
+  const BARE = `<a class="section-header__more" href="/projects">${TAIL}`;
+
+  it("follows the heading in the page, so the heading is met first, and is named View all projects", () => {
+    const block = projectsBlock(siteWith(3));
+    expect(block).toContain('<header class="section-header section-header--more">');
+    expect(block).toContain(`</h2>${LINK}</header>`);
+    expect(block.indexOf("01 / Projects")).toBeLessThan(block.indexOf("</h2>"));
+  });
+
+  it("is not there for one project, or on another section", () => {
+    expect(projectsBlock(siteWith(1))).not.toContain("section-header__more");
+    expect(projectsBlock(siteWith(1))).toContain('<header class="section-header">');
+    const site = siteWith(3);
+    const model = pageModel(site);
+    const contact = model.sections.find((section) => section.type === "contact")!;
+    expect(html(<SectionBlock entry={contact} site={site} model={model} />)).not.toContain("section-header__more");
+  });
+
+  it("stays when the label is switched off, without the dot and without a label", () => {
+    const block = projectsBlock(siteWith(3, [], { section_label: "none" }));
+    expect(block).toContain(BARE);
+    expect(block).not.toContain("·");
+    expect(block).not.toContain('class="label"');
   });
 });

@@ -23,21 +23,31 @@ export function SectionHeader({
   title,
   id,
   labelStyle = "numbered",
+  more,
 }: {
   number: string;
   label: string;
   title: string;
   id: string;
   labelStyle?: SectionLabel;
+  /** A link on the label line, after the heading in reading order. */
+  more?: { href: string; text: string; hiddenText: string };
 }) {
   return (
-    <header className="section-header">
+    <header className={more ? "section-header section-header--more" : "section-header"}>
       {labelStyle === "none" ? null : (
         <p className="label">{labelStyle === "plain" ? label : `${number} / ${label}`}</p>
       )}
       <h2 id={id} tabIndex={-1}>
         {title}
       </h2>
+      {more ? (
+        <a className="section-header__more" href={more.href}>
+          {labelStyle === "none" ? null : <span aria-hidden="true">·</span>}
+          <span>{more.text}</span>
+          <span className="visually-hidden">{more.hiddenText}</span>
+        </a>
+      ) : null}
     </header>
   );
 }

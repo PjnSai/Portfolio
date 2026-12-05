@@ -796,6 +796,45 @@ main > section:not(.strip),
 .section-header {
   margin-bottom: var(--s-4);
 }
+/* The label and, when there is one, the View all link share the first row; the
+   link comes after the heading in the page so a screen reader meets the heading first. */
+.section-header--more {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--s-1);
+  align-items: center;
+}
+.section-header--more h2 {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.section-header--more .label {
+  grid-row: 1;
+  grid-column: 1;
+}
+.section-header__more {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  font-weight: 600;
+  letter-spacing: var(--ls-mono);
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.section-header__more > span:not([aria-hidden], .visually-hidden) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.section-header--more:not(:has(.label)) .section-header__more {
+  grid-column: 1 / -1;
+}
 .section-header h2,
 .page__header h1 {
   font-family: var(--font-display);

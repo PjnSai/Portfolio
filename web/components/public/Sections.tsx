@@ -329,6 +329,11 @@ export function SectionBlock({ entry, site, model, cv = null }: BlockProps) {
           title={entry.section.title}
           id={`${entry.anchor}-title`}
           labelStyle={lookFrom(site.settings).section_label}
+          more={
+            entry.type === "projects" && model.projects.length >= MORE_FROM
+              ? { href: "/projects", text: "View all", hiddenText: " projects" }
+              : undefined
+          }
         />
         <Content entry={entry} site={site} model={model} cv={cv} />
       </div>
