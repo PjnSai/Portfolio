@@ -29,8 +29,48 @@ jobs:
     defaults:
       run:
         working-directory: web
-    # The admin browser tests run the API too (api/tests/e2e_server.py), with
-    # the same throwaway services as the api job.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Test files named in the security docs exist
+        run: node ../.github/scripts/check-doc-refs.mjs
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # The static export for Cloudflare Pages, without content (no API here).
+      # The e2e job builds it again against the real API.
+      - run: npm run build
+      - name: Static export only, no server output
+        run: npm run check:export
+      # Kept before the later steps build out/ again.
+      - name: Archive the static export
+        run: tar -czf "$RUNNER_TEMP/web-export.tar.gz" -C out .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-export
+          path: ${{ runner.temp }}/web-export.tar.gz
+          retention-days: 30
+          if-no-files-found: error
+      - name: Builds fail without a usable site, never ship an empty one
+        run: npm run check:build-refuses
+      - run: npm audit --omit=dev --audit-level=high
+
+  # The browser tests, apart from web so the quick checks report first. The
+  # admin tests run the API too (api/tests/e2e_server.py), with the same
+  # throwaway services as the api job.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
     services:
       postgres:
         image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
@@ -70,35 +110,21 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Test files named in the security docs exist
-        run: node ../.github/scripts/check-doc-refs.mjs
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      # The static export for Cloudflare Pages, without content (no API here).
-      # The browser tests build it again against the real API.
-      - run: npm run build
-      - name: Static export only, no server output
-        run: npm run check:export
-      # Kept before the later steps build out/ again.
-      - name: Archive the static export
-        run: tar -czf "$RUNNER_TEMP/web-export.tar.gz" -C out .
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-export
-          path: ${{ runner.temp }}/web-export.tar.gz
-          retention-days: 30
-          if-no-files-found: error
-      - name: Builds fail without a usable site, never ship an empty one
-        run: npm run check:build-refuses
-      - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       # A test may pass on its one retry; it is then listed here, never hidden.
       - name: Tests that passed only on retry
         if: always()
         run: node ../.github/scripts/flaky-summary.mjs test-results/e2e.json
+      # Safe only because the API, database and keys are made for this run and gone after it; remove before pointing e2e at anything real.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   # New or changed browser specs, each run many times in a row, so a test that
   # passes only in one order of events fails before merge (web/scripts/e2e-repeat.ts).
@@ -393,7 +419,7 @@ jobs:
   # request an OIDC token or write attestations.
   attest:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [web, images]
+    needs: [web, e2e, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

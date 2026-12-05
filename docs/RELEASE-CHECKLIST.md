@@ -12,6 +12,7 @@ Workflow CI (`.github/workflows/ci.yml`):
 
 - `pins`
 - `web`
+- `e2e`
 - `lighthouse`
 - `api`
 - `secrets`
