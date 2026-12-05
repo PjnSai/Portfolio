@@ -1029,3 +1029,48 @@ A and B wrote the same markup byte for byte (the page with its page-data scripts
 **Why it matters.** It was a real bug for the owner, not only for the test: on a slow connection, ticking "Unseen only" and then clicking Mark seen before the new list arrived could show no message for a failed Mark seen (or one that flashed for about 40 ms), with the alert still unseen.
 
 **Tests.** No existing test changed. New: `e2e/alerts-mark-seen-race.spec.ts` stubs the lists, holds the unseen list until the failure is shown, lets it through and checks the message is still there. It failed 10 of 10 on the old page and passed 10 of 10 on the new. With the fix the harness's paired cases gave 0 failures in 120.
+
+## CI reliability: search tags, repeated specs, one retry and a separate e2e job (design pass 11 and 12)
+
+This entry supersedes what earlier entries say about the browser tests running in the web job (the entries on the browser tests running the real API, the browser matrix, build provenance and the audit steps). The browser tests now run in their own `e2e` job.
+
+**a) One search tag for two modules.** The admin suite's modules each made a module-level search tag from `Date.now()`. `cv-admin-tests.ts` and the inbox tests were loaded in the same millisecond, got the same tag, and a search for one module's rows found the other's too: 6 rows where the test expected 4. Fixed with `runTag()` in `web/e2e/fixtures/run-tag.ts`, which gives each module its own random tag, and `web/tests/e2e-run-tag.test.ts`, which fails if any `*-tests.ts` takes a module-level tag from `Date.now()`.
+
+**b) Repeating new and changed specs (`e2e-repeat`).** On pull requests only, and not a required check, the `e2e-repeat` job runs each new or changed standalone `web/e2e/*.spec.ts` 10 times with `--retries=0 --workers=1` (`web/scripts/e2e-repeat.ts`). Locally `npm run e2e:repeat` does the same, 20 times by default. Three specs are not repeated, for reasons that are not bugs, and still run once in the full suite:
+
+- `admin.spec.ts` enrols the first passkey of the database, which can happen only once per database.
+- `contact.spec.ts` sends real messages from one address, so from its third run the per-address limit answers.
+- `cv-preview.spec.ts` asks for CV views from one address, so from its 19th run the per-address view limit answers.
+
+Both limits are counters in Redis (`core/ratelimit.py`). `api/tests/e2e_server.py` empties its Redis database when it starts, so the counters reset only when the API restarts, which is once per `playwright test` call, not once per repeat.
+
+Slowing the CPU with taskset was tried for the repeat gate and dropped: `contact.spec.ts:210` failed 2 of 25 runs under it because of a per-address limit, not because of a bug in the site.
+
+**c) One retry, and every retry listed.** `playwright.config.ts` has two projects. `chromium-admin` runs `admin.spec.ts` only, with no retry: a retry would start again at its first test, which enrols the first passkey, and that passkey already exists. `chromium` runs everything else, with one retry in CI. `.github/scripts/flaky-summary.mjs` lists every test that passed only on its retry, in the job summary and as a `::warning` on the test's line. Caveat: a test that fails once and then passes now lets the job pass, with a warning only. It must be read, not ignored.
+
+**d) The `e2e` job.** The browser tests moved out of `web` into their own `e2e` job, with the same Postgres and Redis services (same digests), the same `E2E_*` env, Python for the test API, Playwright, the retry summary, and an upload of `web/test-results/` on failure (7 days). `web` keeps doc-refs, lint, typecheck, unit tests, build, the export check and archive, `check:build-refuses` and `npm audit`, and needs no services. Why: the quick checks report after a few minutes instead of after the browser tests, and a red browser run is named `e2e`, not `web`. `attest` now needs `web`, `e2e` and `images`. It saves only about 1 to 2 minutes of wall time, because `e2e` is still about 11 minutes of serial tests. Real speed needs tests that do not depend on each other's data, so they can run in parallel; that is work for after launch.
+
+**The failure upload is safe only for a throwaway API.** Tracing, screenshots and video are off, but on a failure `web/test-results/` can still hold tokens in error text and in the page snapshots (`error-context.md`): the access token, the session token and the recovery key shown on screen. The upload is safe only because the e2e API, its database and its signing key are made fresh for each run and are gone when the job ends, so any token in those files is useless afterwards. If the e2e job is ever pointed at a real database, real keys or a deployed API, remove the upload first.
+
+**Causes of each class of flaky test**
+
+- Shared search tag: two modules loaded in the same millisecond got one `Date.now()` tag (part a).
+- Admin retry: a retry restarts the serial admin suite at passkey enrolment, which cannot run twice on one database (part c).
+- Late alert list: a list load cleared a Mark seen error (the entry before this one).
+- Repeats of the contact and CV preview specs: the per-address limits in Redis answer once a run goes past them (part b).
+
+**Not changed on purpose (known race-prone patterns, left until one of them fails)**
+
+- `admin.spec.ts:21` runs the whole file in serial mode, so one failure skips the rest.
+- Row counts over shared data: `abuse-tests.ts:50` and `access-tests.ts:64`.
+- Exact counts inside `?q` searches, which hold only while no other module's rows match.
+- Fixed waits: `contact.spec.ts:414` (1.5 s) and `contacts-tests.ts:237` (1 s on every GET).
+- `networkidle` waits.
+- Reads that do not retry: `cv-admin-tests.ts` lines 303 and 319.
+- `cv-preview.spec.ts` lines 96 to 98: the check that an element is absent can pass before the page has finished.
+- Date patterns that assume UTC.
+- `fixtures/contact.ts:19` picks addresses from `Date.now() % 250`, so two runs can share an address.
+
+**Rule.** A test that is flaky on two pull requests is a bug to investigate, not a test to retry. Any new test of a failure path must hold its responses so the order of events is fixed, and must pass `--repeat-each=20` before it is committed.
+
+**Required checks** (names as GitHub shows them; `docs/RELEASE-CHECKLIST.md`): `api`, `images`, `lighthouse`, `pins`, `secrets`, `web`, and `e2e` once it has run on the repository; CodeQL `analyse (actions)`, `analyse (javascript-typescript)` and `analyse (python)`.
