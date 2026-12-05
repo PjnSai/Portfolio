@@ -17,6 +17,7 @@ import { Markdown, safeHref } from "@/lib/markdown";
 import type { CvStatus } from "@/lib/public/cv-status";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 import { lookFrom } from "@/lib/public/look";
+import { profileLinks } from "@/lib/public/profile-links";
 import type { PublicSite, SiteSection } from "@/lib/site";
 import { Button, Picture, Placeholder, SectionHeader, StatTiles, Tags } from "./bits";
 import { ContactBlock } from "./ContactBlock";
@@ -30,6 +31,7 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
   const body = text(hero?.body);
   const availability = text(hero?.availability);
   const projects = model.sections.find((entry) => entry.type === "projects");
+  const profiles = profileLinks(model.links);
   // The button needs the API to say the CV is on and Turnstile to check a
   // visitor, so a build without either has none.
   const preview = API_ORIGIN !== "" && SITE_KEY !== "";
@@ -70,6 +72,17 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
             </>
           ) : null}
           {availability ? <p className="hero__availability">{availability}</p> : null}
+          {profiles.length > 0 ? (
+            <ul className="hero__links" aria-label="Profiles">
+              {profiles.map((link) => (
+                <li key={link.url}>
+                  <a href={link.url} rel="noopener noreferrer me">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
         <div className="portrait">
           <div className="portrait__frame">

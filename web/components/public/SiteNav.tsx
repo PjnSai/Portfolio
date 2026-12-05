@@ -1,5 +1,5 @@
 import { DisplayMenu, type PaletteOption } from "@/components/public/DisplayMenu";
-import type { PageSection } from "@/lib/public/content";
+import type { Link, PageSection } from "@/lib/public/content";
 import { FOOTER_PAGES } from "@/lib/public/footer-pages";
 
 type Props = {
@@ -110,13 +110,35 @@ export function SectionPager({ sections }: { sections: readonly PageSection[] })
   );
 }
 
-export function Footer({ name, hasProjects }: { name: string; hasProjects: boolean }) {
+export function Footer({
+  name,
+  hasProjects,
+  profiles = [],
+}: {
+  name: string;
+  hasProjects: boolean;
+  /** The owner's links (already limited by profileLinks), in a nav of their own. */
+  profiles?: readonly Link[];
+}) {
   return (
     <footer className="footer">
       <div className="wrap footer__inner">
         <p>
           © {new Date().getFullYear()} {name}
         </p>
+        {profiles.length > 0 ? (
+          <nav aria-label="Profiles">
+            <ul className="footer__links">
+              {profiles.map((link) => (
+                <li key={link.url}>
+                  <a href={link.url} rel="noopener noreferrer me">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <nav aria-label="Footer">
           <ul className="footer__links">
             {hasProjects ? (

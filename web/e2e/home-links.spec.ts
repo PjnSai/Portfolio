@@ -111,6 +111,66 @@ test.describe("All projects in the Menu", () => {
   });
 });
 
+test.describe("the owner's links in the hero and the footer", () => {
+  const HREF = "https://github.test/seeded";
+  const hero = (page: Page) => page.locator(".hero").getByRole("list", { name: "Profiles" });
+  const footer = (page: Page) => page.getByRole("contentinfo").getByRole("navigation", { name: "Profiles" });
+
+  for (const width of [390, 1280]) {
+    test(`at ${width} px the hero, the contact area and the footer all link to the same address`, async ({ page }) => {
+      await home(page, width, 740);
+      const inHero = hero(page).getByRole("link", { name: "GitHub" });
+      const inContact = page.locator("#contact").getByRole("link", { name: "GitHub" });
+      const inFooter = footer(page).getByRole("link", { name: "GitHub" });
+      for (const link of [inHero, inContact, inFooter]) {
+        await expect(link).toHaveCount(1);
+        await expect(link).toHaveAttribute("href", HREF);
+        await expect(link).toHaveAttribute("rel", /\bme\b/);
+      }
+      for (const link of [inHero, inFooter]) {
+        const box = (await link.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(43.95);
+        expect(box.width).toBeGreaterThanOrEqual(43.95);
+      }
+    });
+  }
+
+  test("the hero list sits after the hero text and does not move the buttons", async ({ page }) => {
+    await home(page, 1280);
+    const list = (await hero(page).boundingBox())!;
+    const actions = (await page.locator(".hero__actions").boundingBox())!;
+    expect(list.y).toBeGreaterThan(actions.y + actions.height);
+    const before = await page.locator(".hero__actions").boundingBox();
+    await settled(page);
+    expect(await page.locator(".hero__actions").boundingBox()).toEqual(before);
+  });
+
+  test("the footer's own Footer nav still lists only the site pages", async ({ page }) => {
+    for (const path of ["/", "/projects", "/no-such-page"]) {
+      await page.goto(path);
+      await expect(footer(page).getByRole("link")).toHaveText(["GitHub"]);
+      await expect(page.getByRole("contentinfo").getByRole("navigation", { name: "Footer", exact: true }).getByRole("link")).toHaveText([
+        "All projects",
+        "Privacy",
+        "Accessibility",
+        "Security",
+        "How this site is built",
+        "Back to top",
+      ]);
+    }
+  });
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("they are plain links", async ({ page }) => {
+      await page.goto("/");
+      await expect(hero(page).getByRole("link", { name: "GitHub" })).toHaveAttribute("href", HREF);
+      await expect(footer(page).getByRole("link", { name: "GitHub" })).toHaveAttribute("href", HREF);
+    });
+  });
+});
+
 test.describe("the Home item in the pager", () => {
   const pager = (page: Page) => page.getByRole("navigation", { name: "Sections" });
   const homeLink = (page: Page) => pager(page).getByRole("link", { name: "Go to Home", exact: true });

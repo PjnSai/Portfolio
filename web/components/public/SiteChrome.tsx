@@ -4,6 +4,7 @@ import { DisplayEnhancer } from "@/components/public/DisplayEnhancer";
 import { NavEnhancer } from "@/components/public/NavEnhancer";
 import { Footer, SiteNav } from "@/components/public/SiteNav";
 import { MORE_FROM, pageModel } from "@/lib/public/content";
+import { profileLinks } from "@/lib/public/profile-links";
 import { pickablePalettes } from "@/lib/public/tokens";
 import type { PublicSite } from "@/lib/site";
 
@@ -23,7 +24,7 @@ export function SiteChrome({ site, children }: { site: PublicSite; children: Rea
       <main id="main" tabIndex={-1}>
         {children}
       </main>
-      <Footer name={model.name} hasProjects={model.projects.length > 0} />
+      <Footer name={model.name} hasProjects={model.projects.length > 0} profiles={profileLinks(model.links)} />
       <NavEnhancer />
       <DisplayEnhancer />
     </div>

@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SectionBlock } from "@/components/public/Sections";
+import { Hero, SectionBlock } from "@/components/public/Sections";
 import { SiteChrome } from "@/components/public/SiteChrome";
-import { SectionPager, SiteNav } from "@/components/public/SiteNav";
+import { Footer, SectionPager, SiteNav } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
+import { profileLinks } from "@/lib/public/profile-links";
 import type { PublicSite } from "@/lib/site";
 
 // Links to the full project list and to the owner's profiles (design pass 13).
@@ -133,5 +134,69 @@ describe("the Home item in the pager", () => {
 
   it("is not shown when there are no sections", () => {
     expect(html(<SectionPager sections={[]} />)).toBe("");
+  });
+});
+
+describe("the owner's links in the hero and the footer", () => {
+  const six = [
+    { label: "GitHub", url: "https://github.com/PjnSai" },
+    { label: "LinkedIn", url: "https://www.linkedin.com/in/pujanshahi/" },
+    { label: "Plain http", url: "http://example.com/a" },
+    { label: "Script", url: "javascript:alert(1)" },
+    { label: "Third", url: "https://example.com/3" },
+    { label: "Fourth", url: "https://example.com/4" },
+    { label: "Fifth", url: "https://example.com/5" },
+    { label: "Sixth", url: "https://example.com/6" },
+  ];
+
+  it("profileLinks keeps https only, in the owner's order, at most four", () => {
+    expect(profileLinks(six).map((link) => link.label)).toEqual(["GitHub", "LinkedIn", "Third", "Fourth"]);
+    expect(profileLinks(six, 2)).toHaveLength(2);
+    expect(profileLinks([])).toEqual([]);
+    expect(profileLinks([{ label: "x", url: "https://user:pw@example.com/" }])).toEqual([]);
+  });
+
+  const heroOf = (site: PublicSite) => {
+    const model = pageModel(site);
+    return html(<Hero site={site} model={model} />);
+  };
+
+  it("the hero lists them in a labelled list after the other hero content", () => {
+    const hero = heroOf(siteWith(3, six));
+    const list = hero.match(/<ul class="hero__links" aria-label="Profiles">(.*?)<\/ul>/)![1];
+    const labels = [...list.matchAll(/<a href="([^"]+)" rel="noopener noreferrer me">([^<]+)<\/a>/g)];
+    expect(labels.map((m) => m[2])).toEqual(["GitHub", "LinkedIn", "Third", "Fourth"]);
+    expect(labels[0][1]).toBe("https://github.com/PjnSai");
+    expect(hero.indexOf("hero__links")).toBeGreaterThan(hero.indexOf("hero__name"));
+    expect(hero.indexOf("hero__links")).toBeGreaterThan(hero.indexOf("hero__actions"));
+  });
+
+  it("the hero has no list when there are no links", () => {
+    expect(heroOf(siteWith(3))).not.toContain("hero__links");
+  });
+
+  it("the footer lists them in a nav of their own, and the Footer nav is unchanged", () => {
+    const links = profileLinks(six);
+    const footer = html(<Footer name="N" hasProjects profiles={links} />);
+    expect(footer).toContain('<nav aria-label="Profiles">');
+    expect(footer.match(/<nav aria-label="Profiles">.*?<\/nav>/)![0].match(/<a /g)).toHaveLength(4);
+    const own = footer.match(/<nav aria-label="Footer">.*?<\/nav>/)![0];
+    expect(own).not.toContain("GitHub");
+    expect(html(<Footer name="N" hasProjects />)).not.toContain("Profiles");
+  });
+
+  it("every page's chrome shows them in the footer", () => {
+    const chrome = html(<SiteChrome site={siteWith(3, six)}>x</SiteChrome>);
+    const footer = chrome.slice(chrome.indexOf("<footer"));
+    expect(footer.match(/<nav aria-label="Profiles">.*?<\/nav>/)![0].match(/<a /g)).toHaveLength(4);
+    expect(html(<SiteChrome site={siteWith(3)}>x</SiteChrome>)).not.toContain('aria-label="Profiles"');
+  });
+
+  it("the contact area still shows every https link", () => {
+    const site = siteWith(3, six);
+    const model = pageModel(site);
+    const contact = model.sections.find((section) => section.type === "contact")!;
+    const block = html(<SectionBlock entry={contact} site={site} model={model} />);
+    expect(block.match(/btn btn--outline/g)).toHaveLength(6);
   });
 });

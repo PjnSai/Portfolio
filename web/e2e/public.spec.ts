@@ -53,7 +53,7 @@ test("one h1, headings in order, and every section from the API in order", async
     "Contact me",
   ]);
   await expect(page.getByText("01 / About")).toBeVisible();
-  await expect(page.getByRole("link", { name: "GitHub" })).toBeVisible();
+  await expect(page.locator("#contact").getByRole("link", { name: "GitHub" })).toBeVisible();
 });
 
 test("empty sections and missing images show placeholders", async ({ page }) => {

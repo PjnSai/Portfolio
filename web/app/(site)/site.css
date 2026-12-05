@@ -962,6 +962,23 @@ main > section:not(.strip),
   margin-top: var(--s-1);
   font-size: var(--t-small);
 }
+.hero__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-3);
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+}
+.hero__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
 .hero__availability {
   margin-top: var(--s-3);
   font-family: var(--font-mono);
