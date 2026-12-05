@@ -1017,3 +1017,15 @@ A and B wrote the same markup byte for byte (the page with its page-data scripts
 
 **Tests.** No existing test changed. New: `tests/build-report.test.ts` (30: override values, report contents, the build passes under the target, fails over it with no report or `_headers`, passes with the owner's figure, fails over that figure and on a bad value, header line not overridable), `tests/build-report-cards.test.tsx` (5: the count follows the showcase's `data-slot`; fails if it is renamed), `tests/admin-build-report.test.ts` (19: reading, the four states including a failed build 5 minutes after a good one, the words), `tests/admin-build-limits.test.tsx` (12: panel states, state line, card notice), `e2e/build-limits.spec.ts` (9: the real report under the admin policy, fine, near, allowed by the owner, in progress, failed, failed after a recent good build, missing, editor notice). The build tests failed (5) on the old `write-headers.ts`; the card test failed with the attribute renamed.
 
+
+## A late alert list hid a failed Mark seen (design pass 10)
+
+**What happened.** `e2e/alerts-tests.ts` "a failed Mark seen says so and leaves the alert unseen" failed on CI twice on this branch, and once each on PR #53 and PR #55 before. Ticking "Unseen only" starts a list reload while the old list stays on screen. If Mark seen was clicked on a row of the old list and failed, the reload's success path, arriving after, called `setError("")` and removed the message. When both answers landed within a few milliseconds, React applied both in one render and the message never appeared.
+
+**Evidence.** A scratch harness repeated the test's steps under CDP CPU throttling and logged fetch start and end and every change to the error in `<main>`. Natural timing (CPU x4, x6, and a 300 ms delay on the unseen list) gave 0 failures in 90 runs on each commit. Holding the real unseen list answer and releasing it right after the Mark seen 500 (30 runs per case), main `b2b088c`, `84f1772` (before run D) and the tip `5d02888` failed alike: 5, 5 and 6 at CPU x4 with no gap; 1, 0 and 1 with a 5 ms gap; 0 with a 16 ms gap; 24, 20 and 25 without throttling. So the race is older than run D and run D did not change its rate here. Why CI met it more often lately was not measured.
+
+**Fix.** `app/desk/alerts/page.tsx`: the list load no longer clears the error on success; changing the filter clears it, as it already cleared the done message. A failed load still shows its own error, and `older()` and Mark seen clear the error when they start, as before.
+
+**Why it matters.** It was a real bug for the owner, not only for the test: on a slow connection, ticking "Unseen only" and then clicking Mark seen before the new list arrived could show no message for a failed Mark seen (or one that flashed for about 40 ms), with the alert still unseen.
+
+**Tests.** No existing test changed. New: `e2e/alerts-mark-seen-race.spec.ts` stubs the lists, holds the unseen list until the failure is shown, lets it through and checks the message is still there. It failed 10 of 10 on the old page and passed 10 of 10 on the new. With the fix the harness's paired cases gave 0 failures in 120.
