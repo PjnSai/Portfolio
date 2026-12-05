@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SectionBlock } from "@/components/public/Sections";
 import { SiteChrome } from "@/components/public/SiteChrome";
-import { SiteNav } from "@/components/public/SiteNav";
+import { SectionPager, SiteNav } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
 import type { PublicSite } from "@/lib/site";
 
@@ -111,5 +111,27 @@ describe("the View all link on the Projects heading", () => {
     expect(block).toContain(BARE);
     expect(block).not.toContain("·");
     expect(block).not.toContain('class="label"');
+  });
+});
+
+describe("the Home item in the pager", () => {
+  const sections = pageModel(siteWith(3)).sections;
+  const pager = html(<SectionPager sections={sections} />);
+
+  it("is the first item: the top of the page, numbered 00, named Go to Home", () => {
+    const first = pager.match(/<ol><li>(.*?)<\/li>/)![1];
+    expect(first).toBe(
+      '<a href="#top" data-nav-link="true"><span class="pager__num" aria-hidden="true">00</span>' +
+        '<span class="pager__label"><span class="visually-hidden">Go to </span>Home</span></a>',
+    );
+  });
+
+  it("is one more link than there are sections, and none is called Back to top", () => {
+    expect(pager.match(/<a /g)).toHaveLength(sections.length + 1);
+    expect(pager).not.toMatch(/>Back to top</);
+  });
+
+  it("is not shown when there are no sections", () => {
+    expect(html(<SectionPager sections={[]} />)).toBe("");
   });
 });

@@ -107,7 +107,7 @@ test.describe("desktop", () => {
   test("the section pager shows over 1000 px with labelled links", async ({ page }) => {
     await page.goto("/");
     await expect(pager(page)).toBeVisible();
-    await expect(pager(page).getByRole("link")).toHaveCount(6);
+    await expect(pager(page).getByRole("link")).toHaveCount(7);
     await expect(burger(page)).toBeHidden();
   });
 

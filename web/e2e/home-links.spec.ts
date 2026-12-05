@@ -111,6 +111,63 @@ test.describe("All projects in the Menu", () => {
   });
 });
 
+test.describe("the Home item in the pager", () => {
+  const pager = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+  const homeLink = (page: Page) => pager(page).getByRole("link", { name: "Go to Home", exact: true });
+
+  for (const width of [390, 1280]) {
+    test(`at ${width} px it is first of seven, 00, and current only above the first section`, async ({ page }) => {
+      await home(page, width, 740);
+      await expect(pager(page).getByRole("link")).toHaveCount(7);
+      await expect(pager(page).getByRole("link").first()).toHaveAccessibleName("Go to Home");
+      await expect(homeLink(page)).toHaveAttribute("href", "#top");
+      await expect(homeLink(page).locator(".pager__num")).toHaveText("00");
+      expect((await homeLink(page).boundingBox())!.height).toBeGreaterThanOrEqual(width < 1000 ? 43.95 : 31.95);
+      // At the top Home is the one current item.
+      await expect(homeLink(page)).toHaveAttribute("aria-current", "location");
+      await expect(pager(page).locator("[aria-current]")).toHaveCount(1);
+      // Further down a section is current and Home is not.
+      await page.locator("#projects").evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "start" }));
+      await expect(pager(page).getByRole("link", { name: "Go to Projects" })).toHaveAttribute("aria-current", "location");
+      await expect(homeLink(page)).not.toHaveAttribute("aria-current", /.*/);
+      await expect(pager(page).locator("[aria-current]")).toHaveCount(1);
+      // Back at the top it is current again.
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await expect(homeLink(page)).toHaveAttribute("aria-current", "location");
+      await expect(pager(page).locator("[aria-current]")).toHaveCount(1);
+    });
+  }
+
+  test("it takes the visitor to the top and puts focus on the page's heading", async ({ page }) => {
+    await home(page, 1280);
+    await reveal(page, "contact");
+    await homeLink(page).click();
+    await expect(page).toHaveURL(/#top$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("the Back to top control is still the only one with that name at the bottom", async ({ page }) => {
+    await home(page, 1280);
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await settled(page);
+    await expect(pager(page).getByRole("button", { name: "Back to top", exact: true })).toBeVisible();
+    await expect(pager(page).getByRole("link", { name: "Back to top" })).toHaveCount(0);
+    await expect(homeLink(page)).not.toHaveAttribute("aria-current", /.*/);
+  });
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("it is a link to the top of the page", async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto("/#contact");
+      await homeLink(page).click();
+      await expect(page).toHaveURL(/#top$/);
+    });
+  });
+});
+
 test.describe("the View all link on the Projects heading", () => {
   const heading = (page: Page) => page.locator("#projects .section-header");
 

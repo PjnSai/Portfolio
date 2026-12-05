@@ -72,6 +72,18 @@ export function SectionPager({ sections }: { sections: readonly PageSection[] })
   return (
     <nav className="pager" aria-label="Sections">
       <ol>
+        {/* Home is the top of this page. It is current above the first section. */}
+        <li>
+          <a href="#top" data-nav-link>
+            <span className="pager__num" aria-hidden="true">
+              00
+            </span>
+            <span className="pager__label">
+              <span className="visually-hidden">Go to </span>
+              Home
+            </span>
+          </a>
+        </li>
         {sections.map((entry) => (
           <li key={entry.anchor}>
             <a href={`/#${entry.anchor}`} data-nav-link>
