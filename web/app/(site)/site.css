@@ -357,6 +357,14 @@ main:focus {
   font-family: var(--font-mono);
   font-size: var(--t-small);
 }
+/* All projects is for the folded Menu panel. In the bar from 1280 px it would
+   wrap the bar at the Large text size, so the bar keeps the section links only
+   (the footer and the Projects section carry the same link). */
+@media (min-width: 1280px) {
+  .nav__more {
+    display: none;
+  }
+}
 .nav__burger {
   display: none;
   min-height: 44px;

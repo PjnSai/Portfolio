@@ -7,6 +7,8 @@ type Props = {
   sections: readonly PageSection[];
   contact?: string;
   palettes?: readonly PaletteOption[];
+  /** Adds All projects after the sections (the page that lists every project). */
+  allProjects?: boolean;
   /** Not used: the Theme menu reads the palette in use from <html> when it is built. */
   defaultId?: string;
 };
@@ -16,7 +18,7 @@ type Props = {
 // menu and the current-section marker when JavaScript runs. The Get in touch
 // link and the Theme control sit inside the nav so that, under 1280 px, they
 // move into the open menu panel (the CSS places them) instead of being repeated.
-export function SiteNav({ name, sections, contact, palettes = [] }: Props) {
+export function SiteNav({ name, sections, contact, palettes = [], allProjects = false }: Props) {
   return (
     <header className="nav" data-nav>
       <div className="nav__inner wrap">
@@ -44,6 +46,11 @@ export function SiteNav({ name, sections, contact, palettes = [] }: Props) {
                 </a>
               </li>
             ))}
+            {allProjects ? (
+              <li className="nav__more">
+                <a href="/projects">All projects</a>
+              </li>
+            ) : null}
           </ul>
           {contact ? (
             <a className="btn btn--fill nav__cta" href={`/#${contact}`}>

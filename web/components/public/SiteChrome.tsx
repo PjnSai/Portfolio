@@ -3,7 +3,7 @@ import { SkipLink } from "@/components/public/bits";
 import { DisplayEnhancer } from "@/components/public/DisplayEnhancer";
 import { NavEnhancer } from "@/components/public/NavEnhancer";
 import { Footer, SiteNav } from "@/components/public/SiteNav";
-import { pageModel } from "@/lib/public/content";
+import { MORE_FROM, pageModel } from "@/lib/public/content";
 import { pickablePalettes } from "@/lib/public/tokens";
 import type { PublicSite } from "@/lib/site";
 
@@ -18,6 +18,7 @@ export function SiteChrome({ site, children }: { site: PublicSite; children: Rea
         sections={model.sections}
         contact={model.contact?.anchor}
         palettes={pickablePalettes(site)}
+        allProjects={model.projects.length >= MORE_FROM}
       />
       <main id="main" tabIndex={-1}>
         {children}

@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SectionBlock } from "@/components/public/Sections";
+import { SiteChrome } from "@/components/public/SiteChrome";
+import { SiteNav } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
 import type { PublicSite } from "@/lib/site";
 
@@ -52,5 +54,29 @@ describe("the See all projects button", () => {
     expect(projectsBlock(siteWith(1))).not.toContain("See all");
     expect(projectsBlock(siteWith(1))).not.toContain("section__more");
     expect(projectsBlock(siteWith(0))).not.toContain("section__more");
+  });
+});
+
+describe("All projects in the Menu", () => {
+  const nav = (allProjects?: boolean) =>
+    html(<SiteNav name="N" sections={pageModel(siteWith(3)).sections} contact="contact" allProjects={allProjects} />);
+
+  it("is the last item of the menu list, a plain link that is not a section marker", () => {
+    const list = nav(true).match(/<ul class="nav__links" id="site-menu">(.*?)<\/ul>/)![1];
+    expect(list.endsWith('<li class="nav__more"><a href="/projects">All projects</a></li>')).toBe(true);
+    expect(list.match(/data-nav-link/g)).toHaveLength(pageModel(siteWith(3)).sections.length);
+  });
+
+  it("is left out unless asked for", () => {
+    expect(nav()).not.toContain("All projects");
+    expect(nav(false)).not.toContain("nav__more");
+  });
+
+  it("is on every page from two projects, and on none below that", () => {
+    const chrome = (site: PublicSite) => html(<SiteChrome site={site}>x</SiteChrome>);
+    expect(chrome(siteWith(2))).toContain("nav__more");
+    expect(chrome(siteWith(1))).not.toContain("nav__more");
+    // The footer link stays from one project.
+    expect(chrome(siteWith(1))).toContain('<li><a href="/projects">All projects</a></li>');
   });
 });
