@@ -28,7 +28,6 @@ export default function AlertsPage() {
         if (!live) return;
         setList(answer.alerts);
         setMore(answer.next_before);
-        setError("");
         void refreshAlerts();
       },
       (failure: unknown) => {
@@ -100,6 +99,7 @@ export default function AlertsPage() {
         unseenOnly={unseenOnly}
         onChange={(value) => {
           setDone("");
+          setError("");
           setUnseenOnly(value);
         }}
       />
