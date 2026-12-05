@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { API, formHeaders, nextAddress, sendMessage, turnstileToken } from "./fixtures/contact";
 import { scriptedPdf, seededPdf } from "./fixtures/cv";
+import { runTag } from "./fixtures/run-tag";
 
 // The CV page of the admin suite. It runs inside admin.spec.ts, after the owner
 // has signed in. The live CV the site shows is the one the API's browser-test
@@ -57,7 +58,7 @@ async function visit(request: import("@playwright/test").APIRequestContext, kind
   expect(file.status()).toBe(200);
 }
 
-const run = Date.now().toString(36);
+const run = runTag("cvadmin");
 const REQUESTER = `cvreq.${run}@example.com`;
 const NOTE = "Please send the accessible copy.";
 

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { sendMessage } from "./fixtures/contact";
+import { runTag } from "./fixtures/run-tag";
 
 // The inbox steps of the admin suite. They run inside admin.spec.ts, after the
 // owner has signed in, because that spec holds the one passkey and its session.
@@ -35,7 +36,7 @@ const SPAMMERS = [
   },
 ];
 
-const run = Date.now().toString(36);
+const run = runTag("inbox");
 
 function email(name: string) {
   return `${name.split(" ")[0].toLowerCase()}.${run}@example.com`;
