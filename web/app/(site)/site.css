@@ -357,6 +357,14 @@ main:focus {
   font-family: var(--font-mono);
   font-size: var(--t-small);
 }
+/* All projects is for the folded Menu panel. In the bar from 1280 px it would
+   wrap the bar at the Large text size, so the bar keeps the section links only
+   (the footer and the Projects section carry the same link). */
+@media (min-width: 1280px) {
+  .nav__more {
+    display: none;
+  }
+}
 .nav__burger {
   display: none;
   min-height: 44px;
@@ -788,6 +796,45 @@ main > section:not(.strip),
 .section-header {
   margin-bottom: var(--s-4);
 }
+/* The label and, when there is one, the View all link share the first row; the
+   link comes after the heading in the page so a screen reader meets the heading first. */
+.section-header--more {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--s-1);
+  align-items: center;
+}
+.section-header--more h2 {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.section-header--more .label {
+  grid-row: 1;
+  grid-column: 1;
+}
+.section-header__more {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  font-weight: 600;
+  letter-spacing: var(--ls-mono);
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.section-header__more > span:not([aria-hidden], .visually-hidden) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.section-header--more:not(:has(.label)) .section-header__more {
+  grid-column: 1 / -1;
+}
 .section-header h2,
 .page__header h1 {
   font-family: var(--font-display);
@@ -914,6 +961,23 @@ main > section:not(.strip),
   min-height: 1.5em;
   margin-top: var(--s-1);
   font-size: var(--t-small);
+}
+.hero__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-3);
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+}
+.hero__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 .hero__availability {
   margin-top: var(--s-3);

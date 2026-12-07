@@ -1074,3 +1074,21 @@ Slowing the CPU with taskset was tried for the repeat gate and dropped: `contact
 **Rule.** A test that is flaky on two pull requests is a bug to investigate, not a test to retry. Any new test of a failure path must hold its responses so the order of events is fixed, and must pass `--repeat-each=20` before it is committed.
 
 **Required checks** (names as GitHub shows them; `docs/RELEASE-CHECKLIST.md`): `api`, `images`, `lighthouse`, `pins`, `secrets`, `web`, and `e2e` once it has run on the repository; CodeQL `analyse (actions)`, `analyse (javascript-typescript)` and `analyse (python)`.
+
+## Better links to the project list and to the owner's profiles (design pass 13)
+
+**What changed.** A "See all N projects" button under the showcase, "All projects" in the folded Menu, a "View all" link on the Projects heading line, a Home item in the section pager, and the owner's links in the hero and the footer.
+
+**One threshold.** The button, the Menu item and the heading link show from two projects (`MORE_FROM` in `lib/public/content.ts`). With one project the showcase has nothing to browse, so "See all 1 projects" would only be noise. The footer link stays from one project. N is `model.projects.length`, the number `/projects` lists, not the number in one projects section.
+
+**Menu item in the bar: not done.** The owner asked for "All projects" in the bar from 1280 px as well, with a fallback if the bar wrapped. Measured in Chromium at 1280, 1366 and 1440 px: at the default text size it fits one row of 62 px, but with the Large text size (`data-text-size="large"`) the bar becomes 114 px tall at all three widths, and without the item it stays 62 px. So the item shows in the folded Menu panel only (`.nav__more` is hidden from 1280 px, which also keeps it out of the tab order). The Projects section and the footer carry the same link on wide screens. Browser zoom of 125% and 150% wraps the bar with or without the item, as before.
+
+**The heading link follows the heading in the page.** It sits on the label line through a grid, but comes after the `<h2>` in the markup so a screen reader meets the heading first. Its name is "View all projects" (the " projects" is visually hidden). The dot before it is its own `aria-hidden` span: a dot added in CSS became part of the link's name. It has a 44 px target, so the label line is taller on the Projects section only. It stays when the section label is switched off, without the dot.
+
+**Home in the pager.** A seventh item, `#top`, numbered 00 and named "Go to Home". It is the current item above the first section (the lazy `site-nav.ts` paints it when no section is current) and not afterwards. It is not called "Back to top", so the rule that only one control has that name at the bottom still holds, and the chunk marker string in `site-nav.ts` is unchanged. The Next section button still counts sections only.
+
+**Profile links.** The hero and the footer show the links the owner entered in /desk, in the owner's order, https only, at most four (`lib/public/profile-links.ts`); the contact area still shows all of them. No API change: a link is a label and an address, so nothing picks "GitHub" or "LinkedIn" by name. The owner adds both in /desk (https://github.com/PjnSai and https://www.linkedin.com/in/pujanshahi/). The footer list is its own `nav` named Profiles, so the Footer nav keeps listing only the site pages.
+
+**Size.** Same build settings (API_BASE_URL=http://localhost:8000, SITE_ORIGIN=http://localhost:3000, the dev content), `main` against this branch: home initial JS 147.9 kB to 148.1 kB gzipped of 150 kB; longest `_headers` line 1640 to 1640 of 2000 (no new inline script). All the new markup is rendered on the server; the only code change in a lazy chunk is the Home marking in `site-nav.ts`.
+
+**Existing tests changed, with the owner's approval, same meaning.** `design-1b.spec.ts` (the all-projects tap target now names the new button), `pager.spec.ts`, `public.spec.ts` and `matrix/matrix.spec.ts` (six pager links became seven), and `public.spec.ts` (the GitHub link is looked for in the contact area, because the hero and the footer now carry one too). New tests are in `tests/home-links.test.tsx` and `e2e/home-links.spec.ts`.

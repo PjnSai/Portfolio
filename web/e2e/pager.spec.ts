@@ -76,7 +76,7 @@ for (const width of WIDTHS) {
       await expect(pager(page)).toBeVisible();
       await expect(pager(page)).toHaveCount(1);
       const links = pager(page).getByRole("link");
-      await expect(links).toHaveCount(6);
+      await expect(links).toHaveCount(7);
       const first = (await links.first().boundingBox())!;
       if (width < 1000) {
         // Dots: each target is at least 44 by 44 px, the labels are for screen readers.

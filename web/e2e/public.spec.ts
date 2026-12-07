@@ -53,7 +53,7 @@ test("one h1, headings in order, and every section from the API in order", async
     "Contact me",
   ]);
   await expect(page.getByText("01 / About")).toBeVisible();
-  await expect(page.getByRole("link", { name: "GitHub" })).toBeVisible();
+  await expect(page.locator("#contact").getByRole("link", { name: "GitHub" })).toBeVisible();
 });
 
 test("empty sections and missing images show placeholders", async ({ page }) => {
@@ -107,7 +107,7 @@ test.describe("desktop", () => {
   test("the section pager shows over 1000 px with labelled links", async ({ page }) => {
     await page.goto("/");
     await expect(pager(page)).toBeVisible();
-    await expect(pager(page).getByRole("link")).toHaveCount(6);
+    await expect(pager(page).getByRole("link")).toHaveCount(7);
     await expect(burger(page)).toBeHidden();
   });
 

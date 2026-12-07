@@ -1,5 +1,5 @@
 import { DisplayMenu, type PaletteOption } from "@/components/public/DisplayMenu";
-import type { PageSection } from "@/lib/public/content";
+import type { Link, PageSection } from "@/lib/public/content";
 import { FOOTER_PAGES } from "@/lib/public/footer-pages";
 
 type Props = {
@@ -7,6 +7,8 @@ type Props = {
   sections: readonly PageSection[];
   contact?: string;
   palettes?: readonly PaletteOption[];
+  /** Adds All projects after the sections (the page that lists every project). */
+  allProjects?: boolean;
   /** Not used: the Theme menu reads the palette in use from <html> when it is built. */
   defaultId?: string;
 };
@@ -16,7 +18,7 @@ type Props = {
 // menu and the current-section marker when JavaScript runs. The Get in touch
 // link and the Theme control sit inside the nav so that, under 1280 px, they
 // move into the open menu panel (the CSS places them) instead of being repeated.
-export function SiteNav({ name, sections, contact, palettes = [] }: Props) {
+export function SiteNav({ name, sections, contact, palettes = [], allProjects = false }: Props) {
   return (
     <header className="nav" data-nav>
       <div className="nav__inner wrap">
@@ -44,6 +46,11 @@ export function SiteNav({ name, sections, contact, palettes = [] }: Props) {
                 </a>
               </li>
             ))}
+            {allProjects ? (
+              <li className="nav__more">
+                <a href="/projects">All projects</a>
+              </li>
+            ) : null}
           </ul>
           {contact ? (
             <a className="btn btn--fill nav__cta" href={`/#${contact}`}>
@@ -65,6 +72,18 @@ export function SectionPager({ sections }: { sections: readonly PageSection[] })
   return (
     <nav className="pager" aria-label="Sections">
       <ol>
+        {/* Home is the top of this page. It is current above the first section. */}
+        <li>
+          <a href="#top" data-nav-link>
+            <span className="pager__num" aria-hidden="true">
+              00
+            </span>
+            <span className="pager__label">
+              <span className="visually-hidden">Go to </span>
+              Home
+            </span>
+          </a>
+        </li>
         {sections.map((entry) => (
           <li key={entry.anchor}>
             <a href={`/#${entry.anchor}`} data-nav-link>
@@ -91,13 +110,35 @@ export function SectionPager({ sections }: { sections: readonly PageSection[] })
   );
 }
 
-export function Footer({ name, hasProjects }: { name: string; hasProjects: boolean }) {
+export function Footer({
+  name,
+  hasProjects,
+  profiles = [],
+}: {
+  name: string;
+  hasProjects: boolean;
+  /** The owner's links (already limited by profileLinks), in a nav of their own. */
+  profiles?: readonly Link[];
+}) {
   return (
     <footer className="footer">
       <div className="wrap footer__inner">
         <p>
           © {new Date().getFullYear()} {name}
         </p>
+        {profiles.length > 0 ? (
+          <nav aria-label="Profiles">
+            <ul className="footer__links">
+              {profiles.map((link) => (
+                <li key={link.url}>
+                  <a href={link.url} rel="noopener noreferrer me">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <nav aria-label="Footer">
           <ul className="footer__links">
             {hasProjects ? (

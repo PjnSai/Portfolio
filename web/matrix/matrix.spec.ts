@@ -225,7 +225,7 @@ test("the section pager works in its mode for this width", async ({ page }) => {
   const links = pager.getByRole("link");
   const next = pager.getByRole("button", { name: /Next section|Back to top/ });
   await expect(pager).toBeVisible();
-  await expect(links).toHaveCount(6);
+  await expect(links).toHaveCount(7);
   if (width < 1000) {
     for (const link of await links.all()) {
       const box = (await link.boundingBox())!;

@@ -105,7 +105,8 @@ export function setupNav(): (() => void) | undefined {
   // aria-current on the nav and pager links: the section in view, or the
   // last one at the bottom of the page, where it may never reach the band.
   const paint = () => {
-    const current = sections[currentSection(sections.length, marked, atBottom(), null)]?.id;
+    // Above the first section the pager's Home item is the current one.
+    const current = sections[currentSection(sections.length, marked, atBottom(), null)]?.id ?? "top";
     for (const link of links) {
       if (current && link.hash === `#${current}`) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
