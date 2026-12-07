@@ -11,7 +11,10 @@ export const BUILD_REPORT_PATH = "/desk/build-report.json";
 export const BUILD_GRACE_MS = 10 * 60_000;
 
 /** A figure at or over this share of its limit is "close to the limit". */
-export const NEAR_SHARE = 0.95;
+export const NEAR_SHARE = 0.9;
+
+/** Characters one more inline script adds to its page's header line: `'sha256-<44>' `. */
+export const SCRIPT_HASH_CHARS = 54;
 
 const count = z.number().int().min(0);
 
@@ -75,13 +78,24 @@ const kb = (bytes: number) => (bytes / 1000).toFixed(1);
 
 export type Limits = {
   js: string;
+  /** Room to the target and to the allowed figure. */
+  jsRoom: string;
   /** Over the 150 kB target, within the figure the owner allowed. */
   allowedByOwner: string | null;
   jsNear: string | null;
+  /** Close to the target while the owner allows more. */
+  jsTargetNear: string | null;
   line: string;
+  /** Characters left, and about how many more inline scripts fit. */
+  lineRoom: string;
   lineNear: string | null;
   cards: string;
 };
+
+const roomTo = (js: number, limit: number, name: string) =>
+  js <= limit
+    ? `${kb(limit - js)} kB under the ${kb(limit)} kB ${name}`
+    : `${kb(js - limit)} kB over the ${kb(limit)} kB ${name}`;
 
 /** The figures of a report in plain words. */
 export function describeLimits(report: BuildReport): Limits {
@@ -91,8 +105,11 @@ export function describeLimits(report: BuildReport): Limits {
   const line = report.header_longest_line;
   const lineLimit = report.header_line_limit;
   const limit = Math.max(target, allowed);
+  const lineLeft = Math.max(0, lineLimit - line);
+  const scripts = Math.floor(lineLeft / SCRIPT_HASH_CHARS);
   return {
     js: `Home page JS: ${kb(js)} of ${kb(target)} kB`,
+    jsRoom: `Room left: ${roomTo(js, target, "target")}, ${roomTo(js, allowed, "allowed")}.`,
     allowedByOwner:
       js > target
         ? `Over target by ${kb(js - target)} kB, allowed by you (up to ${kb(allowed)} kB).`
@@ -101,7 +118,12 @@ export function describeLimits(report: BuildReport): Limits {
       js >= NEAR_SHARE * limit
         ? `Close to the limit: ${kb(limit - js)} kB left before a build fails.`
         : null,
+    jsTargetNear:
+      allowed > target && js <= target && js >= NEAR_SHARE * target
+        ? `Close to the ${kb(target)} kB target: ${kb(target - js)} kB left. Past it, a build passes only up to the ${kb(allowed)} kB you allowed.`
+        : null,
     line: `Header line: ${line} of ${lineLimit} characters`,
+    lineRoom: `Room left: ${lineLeft} characters, about ${scripts} more inline ${scripts === 1 ? "script" : "scripts"} at ${SCRIPT_HASH_CHARS} characters each.`,
     lineNear:
       line >= NEAR_SHARE * lineLimit
         ? `Close to the limit: ${lineLimit - line} characters left before a build fails.`

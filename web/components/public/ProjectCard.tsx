@@ -44,8 +44,8 @@ export function ProjectCard({ project, site, level = 3, detail = false }: Props)
           <div className="card__more">
             {fields.length > 0 ? (
               <dl className="facts">
-                {fields.map((field) => (
-                  <div key={field.label}>
+                {fields.map((field, index) => (
+                  <div key={index}>
                     <dt>{field.label}</dt>
                     <dd>{field.value}</dd>
                   </div>
@@ -54,8 +54,8 @@ export function ProjectCard({ project, site, level = 3, detail = false }: Props)
             ) : null}
             {links.length > 0 ? (
               <ul className="link-list">
-                {links.map((link) => (
-                  <li key={link.url}>
+                {links.map((link, index) => (
+                  <li key={index}>
                     <Button href={link.url} variant="outline" external>
                       {link.label}
                     </Button>

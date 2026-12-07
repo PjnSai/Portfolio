@@ -79,9 +79,9 @@ test("the real report of this build is read from the site's own origin under the
 });
 
 test("fine: the figures, no warning, and when the live site was built", async ({ page }) => {
-  await stub(page, REPORT, minutesAgo(61));
+  await stub(page, { ...REPORT, home_js_bytes: 130_000 }, minutesAgo(61));
   const panel = await openSettings(page);
-  await expect(panel.getByTestId("limit-js")).toContainText("Home page JS: 140.0 of 150.0 kB");
+  await expect(panel.getByTestId("limit-js")).toContainText("Home page JS: 130.0 of 150.0 kB");
   await expect(panel.getByTestId("limit-line")).toContainText("Header line: 1640 of 2000 characters");
   await expect(panel.getByTestId("limit-cards")).toContainText("Project cards on the home page: 4");
   await expect(panel.getByTestId("build-state")).toHaveAttribute("data-state", "live");
@@ -90,7 +90,7 @@ test("fine: the figures, no warning, and when the live site was built", async ({
   await expect(panel.getByTestId("limit-js-allowed")).toHaveCount(0);
 });
 
-test("near a limit: a warning beside each figure within 5%", async ({ page }) => {
+test("near a limit: a warning beside each figure within 10%", async ({ page }) => {
   await stub(page, { ...REPORT, home_js_bytes: 147_917, header_longest_line: 1960 }, minutesAgo(61));
   const panel = await openSettings(page);
   await expect(panel.getByTestId("limit-js-near")).toHaveText("Close to the limit: 2.1 kB left before a build fails.");

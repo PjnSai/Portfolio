@@ -80,8 +80,8 @@ export function Tags({ tags, label }: { tags: readonly string[]; label: string }
   if (tags.length === 0) return null;
   return (
     <ul className="tags" aria-label={label}>
-      {tags.map((tag) => (
-        <Tag key={tag}>{tag}</Tag>
+      {tags.map((tag, index) => (
+        <Tag key={index}>{tag}</Tag>
       ))}
     </ul>
   );
@@ -103,7 +103,7 @@ export function StatTiles({ stats }: { stats: readonly Stat[] }) {
   return (
     <div className="tiles">
       {stats.map((stat, index) => (
-        <StatTile key={stat.label} stat={stat} accent={TILE_ACCENTS[index % 4]} />
+        <StatTile key={index} stat={stat} accent={TILE_ACCENTS[index % 4]} />
       ))}
     </div>
   );

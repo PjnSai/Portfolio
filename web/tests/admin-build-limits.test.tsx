@@ -27,8 +27,8 @@ const panel = (report: BuildReport | null, calledAt: string | null = null, now =
 
 describe("the Site limits panel", () => {
   it("fine: the figures, no warning, and the time the live site was built", () => {
-    const html = panel(REPORT, "2026-12-04T11:59:00.000Z");
-    expect(text(html)).toContain("Home page JS: 140.0 of 150.0 kB");
+    const html = panel({ ...REPORT, home_js_bytes: 130_000 }, "2026-12-04T11:59:00.000Z");
+    expect(text(html)).toContain("Home page JS: 130.0 of 150.0 kB");
     expect(text(html)).toContain("Header line: 1640 of 2000 characters");
     expect(text(html)).toContain("Project cards on the home page: 4");
     expect(html).toContain('data-state="live"');
@@ -37,7 +37,7 @@ describe("the Site limits panel", () => {
     expect(html).not.toContain("limit-js-allowed");
   });
 
-  it("near a limit: a warning beside each figure within 5%", () => {
+  it("near a limit: a warning beside each figure within 10%", () => {
     const html = panel({ ...REPORT, home_js_bytes: 147_917, header_longest_line: 1950 });
     expect(html).toContain('data-testid="limit-js-near"');
     expect(html).toContain('data-testid="limit-line-near"');

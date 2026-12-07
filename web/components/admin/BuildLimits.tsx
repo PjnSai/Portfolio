@@ -100,9 +100,17 @@ export function BuildLimitsView({ report, state }: { report: BuildReport | null;
         <ul className="space-y-3">
           <li data-testid="limit-js">
             <p className="font-semibold">{limits.js}</p>
+            <p className="text-sm" data-testid="limit-js-room">
+              {limits.jsRoom}
+            </p>
             {limits.allowedByOwner && (
-              <p className="text-sm" data-testid="limit-js-allowed">
+              <p className={`mt-1 ${WARNING}`} data-testid="limit-js-allowed">
                 {limits.allowedByOwner}
+              </p>
+            )}
+            {limits.jsTargetNear && (
+              <p className={`mt-1 ${WARNING}`} data-testid="limit-js-target">
+                {limits.jsTargetNear}
               </p>
             )}
             {limits.jsNear && (
@@ -113,6 +121,9 @@ export function BuildLimitsView({ report, state }: { report: BuildReport | null;
           </li>
           <li data-testid="limit-line">
             <p className="font-semibold">{limits.line}</p>
+            <p className="text-sm" data-testid="limit-line-room">
+              {limits.lineRoom}
+            </p>
             {limits.lineNear && (
               <p className={`mt-1 ${WARNING}`} data-testid="limit-line-near">
                 {limits.lineNear}
@@ -140,7 +151,8 @@ export function BuildLimitsView({ report, state }: { report: BuildReport | null;
         <p>
           The header line is the longest line of the site&apos;s security headers file. Cloudflare
           refuses a line over 2000 characters, so this limit cannot be raised. Each project card adds
-          a little to it.
+          a little to it, and each inline script on a page adds 54 characters to that page&apos;s
+          line.
         </p>
         <p>
           The limits are planned for up to eight project cards, each with a short description of
