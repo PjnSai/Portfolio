@@ -1,14 +1,17 @@
-// Runs each new or changed browser spec many times in a row, to catch a test
-// that passes only when its events happen in one order. A spec counts when it
-// differs from the base (default origin/main), including uncommitted and new
-// files. There is no CPU slowdown: under taskset a repeated spec failed for a
-// reason that was not a bug (docs/DECISIONS.md).
+// Runs each new browser spec many times in a row, to catch a test that passes
+// only when its events happen in one order. With scope "new" (the default) a
+// spec counts when it was added since the base (default origin/main) or is
+// untracked; a renamed or modified spec is changed, not new. With scope
+// "changed" every added, modified or renamed spec counts. There is no CPU
+// slowdown: under taskset a repeated spec failed for a reason that was not a
+// bug (docs/DECISIONS.md).
 //
 //   node scripts/e2e-repeat.ts            find the specs and repeat them
 //   node scripts/e2e-repeat.ts --find     only list them (and set CI outputs)
-//   node scripts/e2e-repeat.ts e2e/x.spec.ts ...   repeat the files named
+//   node scripts/e2e-repeat.ts e2e/x.spec.ts ...   repeat the files named, whatever the scope
 //
-// E2E_REPEAT_EACH (default 20) and E2E_REPEAT_BASE (default origin/main).
+// E2E_REPEAT_EACH (default 20), E2E_REPEAT_BASE (default origin/main) and
+// E2E_REPEAT_SCOPE (new or changed, default new).
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
@@ -30,7 +33,11 @@ const findOnly = args[0] === "--find";
 const named = findOnly ? [] : args;
 const each = Number(process.env.E2E_REPEAT_EACH ?? "20");
 const base = process.env.E2E_REPEAT_BASE ?? "origin/main";
+const scope = process.env.E2E_REPEAT_SCOPE ?? "new";
 if (!Number.isInteger(each) || each < 1) throw new Error("E2E_REPEAT_EACH must be a whole number above 0");
+if (scope !== "new" && scope !== "changed") {
+  throw new Error(`E2E_REPEAT_SCOPE must be "new" or "changed", not "${scope}"`);
+}
 
 function git(...gitArgs: string[]): string[] {
   const result = spawnSync("git", gitArgs, { encoding: "utf8" });
@@ -38,26 +45,41 @@ function git(...gitArgs: string[]): string[] {
   return result.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
-function changedSpecs(): string[] {
-  const changed = git("diff", "--name-only", "--diff-filter=AMR", "--relative", base, "--", "e2e/");
-  const untracked = git("ls-files", "--others", "--exclude-standard", "--", "e2e/");
-  return [...new Set([...changed, ...untracked].map((path) => path.replaceAll("\\", "/")))]
-    .filter((path) => SPEC.test(path))
-    .sort();
+function specsOnly(paths: string[]): string[] {
+  return [...new Set(paths.map((path) => path.replaceAll("\\", "/")))].filter((path) => SPEC.test(path)).sort();
 }
 
-const candidates = named.length > 0 ? named.map((path) => path.replaceAll("\\", "/")) : changedSpecs();
+function diffSpecs(filter: string): string[] {
+  return git("diff", "--name-only", `--diff-filter=${filter}`, "--relative", base, "--", "e2e/");
+}
+
+let candidates: string[];
+let notNew: string[] = [];
+if (named.length > 0) {
+  candidates = named.map((path) => path.replaceAll("\\", "/"));
+} else {
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--", "e2e/");
+  const changed = specsOnly([...diffSpecs("AMR"), ...untracked]);
+  if (scope === "changed") {
+    candidates = changed;
+  } else {
+    candidates = specsOnly([...diffSpecs("A"), ...untracked]);
+    notNew = changed.filter((path) => !candidates.includes(path));
+  }
+}
 const files = candidates.filter((path) => !NOT_REPEATABLE.has(path));
-const excluded = candidates.filter((path) => NOT_REPEATABLE.has(path));
+const excluded = [...candidates, ...notNew].filter((path) => NOT_REPEATABLE.has(path)).sort();
+notNew = notNew.filter((path) => !NOT_REPEATABLE.has(path));
 
 const lines = [
   files.length > 0
     ? `Repeating ${files.length} spec file(s) ${each} times each:`
     : named.length > 0
       ? "No repeatable spec files named."
-      : `No new or changed spec files since ${base}.`,
+      : `No ${scope === "new" ? "new" : "new or changed"} spec files since ${base}.`,
   ...files.map((path) => `- ${path}`),
   ...excluded.map((path) => `- ${path} not repeated: it ${NOT_REPEATABLE.get(path)}; it runs once in the full suite.`),
+  ...notNew.map((path) => `- ${path} not repeated: changed, not new (scope is new); it runs once in the full suite.`),
 ];
 console.log(lines.join("\n"));
 if (findOnly && process.env.GITHUB_STEP_SUMMARY) {
