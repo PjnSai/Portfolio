@@ -41,7 +41,7 @@ describe("joining a page's data scripts", () => {
     for (const kept of [BOOT, LD, BOOTSTRAP, EXTERNAL, tag(DATA_INIT), "<main>", "<p>Hi</p>"]) {
       expect(merged).toContain(kept);
     }
-    const strip = (text: string) => text.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+    const strip = (text: string) => text.split(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/i).join("");
     expect(strip(merged)).toBe(strip(html));
     expect(merged.indexOf(tag(DATA_INIT))).toBe(html.indexOf(tag(DATA_INIT)));
   });

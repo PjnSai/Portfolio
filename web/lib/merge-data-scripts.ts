@@ -9,7 +9,8 @@
 
 import vm from "node:vm";
 
-const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+// The end tag may carry whitespace or stray attributes (</script >), as the HTML spec allows.
+const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
 const PUSH = "self.__next_f.push(";
 /** The script that starts the page data; it stays on its own. */
 export const DATA_INIT = "(self.__next_f=self.__next_f||[]).push([0])";
@@ -50,7 +51,16 @@ function callsOf(code: string): string[] | null {
 }
 
 const isPush = (tag: Tag) => tag.body.startsWith(PUSH);
-const withoutScripts = (html: string) => html.replace(SCRIPT, "");
+/** Everything outside the given script tags, joined; sliced around the tags, not stripped by pattern. */
+function outsideScripts(html: string, list: Tag[]): string {
+  let out = "";
+  let from = 0;
+  for (const tag of list) {
+    out += html.slice(from, tag.start);
+    from = tag.end;
+  }
+  return out + html.slice(from);
+}
 
 export type Merged = { html: string; pushes: number; runs: number };
 
@@ -125,7 +135,7 @@ export function mergeDataScripts(
     afterPushes.every((tag) => tag.attrs === "") &&
     JSON.stringify(afterCalls) === JSON.stringify(calls) &&
     others(after) === others(tags) &&
-    withoutScripts(out) === withoutScripts(html);
+    outsideScripts(out, after) === outsideScripts(html, tags);
   if (!same) throw new PageDataError(page, "the joined page data does not match the original");
   return { html: out, pushes: pushes.length, runs: runs.length };
 }
