@@ -131,7 +131,7 @@ jobs:
   e2e-repeat:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -159,9 +159,14 @@ jobs:
     env:
       E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/portfolio_e2e
       E2E_PYTHON: python
+      # This job is optional, not a required check. To adjust it:
+      # E2E_REPEAT_SCOPE "new" repeats added spec files only, "changed" also
+      # modified and renamed ones; E2E_REPEAT_EACH is the repeats per file;
+      # timeout-minutes above is the time limit.
       # The pull request's merge commit has the base branch as its first parent.
       E2E_REPEAT_BASE: HEAD^1
       E2E_REPEAT_EACH: "10"
+      E2E_REPEAT_SCOPE: "new"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
