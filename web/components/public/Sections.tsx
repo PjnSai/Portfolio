@@ -74,8 +74,8 @@ export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
           {availability ? <p className="hero__availability">{availability}</p> : null}
           {profiles.length > 0 ? (
             <ul className="hero__links" aria-label="Profiles">
-              {profiles.map((link) => (
-                <li key={link.url}>
+              {profiles.map((link, index) => (
+                <li key={index}>
                   <a href={link.url} rel="noopener noreferrer me">
                     {link.label}
                   </a>
@@ -151,8 +151,8 @@ function LinkList({ links: all }: { links: readonly Link[] }) {
   if (links.length === 0) return <Empty type="links" />;
   return (
     <ul className="link-list">
-      {links.map((link) => (
-        <li key={link.url}>
+      {links.map((link, index) => (
+        <li key={index}>
           <a className="btn btn--outline" href={link.url} rel="noopener noreferrer me">
             {link.label}
           </a>
@@ -162,11 +162,11 @@ function LinkList({ links: all }: { links: readonly Link[] }) {
   );
 }
 
-function Timeline({ entries }: { entries: { key: string; title: string; place: string; when: string; extra?: string; summary: string; tags?: string[] }[] }) {
+function Timeline({ entries }: { entries: { title: string; place: string; when: string; extra?: string; summary: string; tags?: string[] }[] }) {
   return (
     <ol className="timeline">
-      {entries.map((entry) => (
-        <li key={entry.key} className="timeline__entry">
+      {entries.map((entry, index) => (
+        <li key={index} className="timeline__entry">
           <p className="timeline__when">{entry.when}</p>
           <div className="timeline__body">
             <h3>{entry.title}</h3>
@@ -234,8 +234,7 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
             <Empty type="experience" />
           ) : (
             <Timeline
-              entries={items.map(({ id, data }) => ({
-                key: id,
+              entries={items.map(({ data }) => ({
                 title: data.role,
                 place: data.organisation,
                 extra: data.location,
@@ -257,8 +256,7 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
             <Empty type="education" />
           ) : (
             <Timeline
-              entries={items.map(({ id, data }) => ({
-                key: id,
+              entries={items.map(({ data }) => ({
                 title: data.qualification,
                 place: data.institution,
                 extra: data.grade,
@@ -279,8 +277,8 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
             <Empty type="skills" />
           ) : (
             <div className="skill-groups">
-              {groups.map(({ id, data }) => (
-                <div key={id} className="skill-group">
+              {groups.map(({ data }, index) => (
+                <div key={index} className="skill-group">
                   <h3>{data.name}</h3>
                   <Tags tags={data.skills} label={data.name} />
                 </div>
@@ -306,8 +304,8 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
         <Empty type="gallery" />
       ) : (
         <ul className="gallery">
-          {images.map(({ id, data }) => (
-            <li key={id}>
+          {images.map(({ data }, index) => (
+            <li key={index}>
               <figure>
                 <Picture
                   slot={data}

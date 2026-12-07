@@ -63,7 +63,7 @@ export default async function CaseStudy({ params }: PageProps<"/projects/[slug]"
           {data.images.length > 0 ? (
             <ul className="gallery">
               {data.images.map((image, index) => (
-                <li key={`${image.media ?? "empty"}-${index}`}>
+                <li key={index}>
                   <figure>
                     <Picture
                       slot={image}
@@ -88,8 +88,8 @@ export default async function CaseStudy({ params }: PageProps<"/projects/[slug]"
         <aside className="case__aside" aria-label="Project facts">
           {data.fields.length > 0 ? (
             <dl className="facts">
-              {data.fields.map((field) => (
-                <div key={field.label}>
+              {data.fields.map((field, index) => (
+                <div key={index}>
                   <dt>{field.label}</dt>
                   <dd>{field.value}</dd>
                 </div>
@@ -98,8 +98,8 @@ export default async function CaseStudy({ params }: PageProps<"/projects/[slug]"
           ) : null}
           {links.length > 0 ? (
             <ul className="link-list">
-              {links.map((link) => (
-                <li key={link.url}>
+              {links.map((link, index) => (
+                <li key={index}>
                   <Button href={link.url} variant="outline" external>
                     {link.label}
                   </Button>
