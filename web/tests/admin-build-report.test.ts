@@ -89,21 +89,24 @@ describe("whether the last request went live", () => {
 
 describe("the limits in words", () => {
   it("well inside both limits: no warning", () => {
-    expect(describeLimits(REPORT)).toEqual({
-      js: "Home page JS: 140.0 of 150.0 kB",
+    expect(describeLimits({ ...REPORT, home_js_bytes: 130_000 })).toEqual({
+      js: "Home page JS: 130.0 of 150.0 kB",
+      jsRoom: "Room left: 20.0 kB under the 150.0 kB target, 20.0 kB under the 150.0 kB allowed.",
       allowedByOwner: null,
       jsNear: null,
+      jsTargetNear: null,
       line: "Header line: 1640 of 2000 characters",
+      lineRoom: "Room left: 360 characters, about 6 more inline scripts at 54 characters each.",
       lineNear: null,
       cards: "Project cards on the home page: 4",
     });
   });
 
-  it("within 5% of either limit: a warning for each", () => {
-    const limits = describeLimits({ ...REPORT, home_js_bytes: 147_917, header_longest_line: 1900 });
+  it("within 10% of either limit: a warning for each", () => {
+    const limits = describeLimits({ ...REPORT, home_js_bytes: 147_917, header_longest_line: 1800 });
     expect(limits.jsNear).toBe("Close to the limit: 2.1 kB left before a build fails.");
-    expect(limits.lineNear).toBe("Close to the limit: 100 characters left before a build fails.");
-    expect(describeLimits({ ...REPORT, home_js_bytes: 142_499, header_longest_line: 1899 })).toMatchObject({
+    expect(limits.lineNear).toBe("Close to the limit: 200 characters left before a build fails.");
+    expect(describeLimits({ ...REPORT, home_js_bytes: 134_999, header_longest_line: 1799 })).toMatchObject({
       jsNear: null,
       lineNear: null,
     });
