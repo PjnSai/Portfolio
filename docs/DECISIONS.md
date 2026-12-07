@@ -1092,3 +1092,19 @@ Slowing the CPU with taskset was tried for the repeat gate and dropped: `contact
 **Size.** Same build settings (API_BASE_URL=http://localhost:8000, SITE_ORIGIN=http://localhost:3000, the dev content), `main` against this branch: home initial JS 147.9 kB to 148.1 kB gzipped of 150 kB; longest `_headers` line 1640 to 1640 of 2000 (no new inline script). All the new markup is rendered on the server; the only code change in a lazy chunk is the Home marking in `site-nav.ts`.
 
 **Existing tests changed, with the owner's approval, same meaning.** `design-1b.spec.ts` (the all-projects tap target now names the new button), `pager.spec.ts`, `public.spec.ts` and `matrix/matrix.spec.ts` (six pager links became seven), and `public.spec.ts` (the GitHub link is looked for in the contact area, because the hero and the footer now carry one too). New tests are in `tests/home-links.test.tsx` and `e2e/home-links.spec.ts`.
+
+## e2e-repeat repeats new spec files only (CI follow-up to design pass 13)
+
+This entry supersedes part b of "CI reliability: search tags, repeated specs, one retry and a separate e2e job (design pass 11 and 12)" on which files are repeated and the time limit. The rest of part b stands: 10 repeats in CI with `--retries=0 --workers=1`, the three specs that are not repeatable and why.
+
+**Measured cause.** On PR #59 the job picked 4 files (`design-1b`, `home-links`, `pager`, `public`): 174 tests, 10 repeats each, 1,740 runs. It was cancelled at its 45-minute limit. The full `e2e` job runs 519 tests in about 12 minutes, so repeating every changed file costs more than running the whole suite several times over.
+
+**What changed.**
+
+- `web/scripts/e2e-repeat.ts` has a scope, `E2E_REPEAT_SCOPE`: `new` (the default) repeats only spec files added since the base (`git diff --diff-filter=A`) and untracked spec files; `changed` is the earlier behaviour (added, modified and renamed). A renamed or modified file is changed, not new. Any other value stops the script with an error. Files named on the command line are always repeated, whatever the scope.
+- The output and the job summary list the files repeated, and each changed-but-not-new spec as "not repeated: changed, not new (scope is new); it runs once in the full suite". The three specs that are not repeatable keep their own lines.
+- The `e2e-repeat` job's limit is 20 minutes (was 45).
+
+**The three settings, all in the `e2e-repeat` job of `.github/workflows/ci.yml`:** `E2E_REPEAT_SCOPE` (`new` or `changed`), `E2E_REPEAT_EACH` (repeats per file, kept at 10), and `timeout-minutes` (20). A comment above the env values says how to change each. The job stays optional, not a required check. Locally the script keeps its defaults: 20 repeats, base `origin/main`, scope `new`.
+
+**Accepted cost.** A new flaky test added to an existing spec file is no longer repeated. It still runs once in `e2e`, with its one retry listed in the retry summary, and the rule in the earlier entry still applies: a new failure-path test must pass `--repeat-each=20` before it is committed (`npm run e2e:repeat -- e2e/x.spec.ts` repeats a named file whatever the scope).
