@@ -10,6 +10,7 @@ import {
   fetchBuildReport,
 } from "@/lib/admin/build-report";
 import { type Read, REREAD_MS, watchBuild } from "@/lib/admin/build-watch";
+import { HOME_PROJECTS } from "@/lib/public/content";
 import { cardSizeNotes } from "@/lib/admin/card-size";
 import type { ItemData } from "@/lib/admin/content-types";
 import { shortDate } from "@/lib/admin/time";
@@ -144,7 +145,8 @@ export function BuildLimitsView({ report, state }: { report: BuildReport | null;
           line.
         </p>
         <p>
-          The limits are planned for up to eight project cards, each with a short description of
+          The home page shows the first {HOME_PROJECTS} projects; all projects are on /projects. The
+          limits are planned for {HOME_PROJECTS} project cards, each with a short description of
           about 200 characters, 5 tags or fewer and 2 links or fewer. A bigger card can still be
           saved; the project editor says when a card is past these.
         </p>
@@ -173,7 +175,7 @@ export function CardSizeNotice({ data }: { data: ItemData }) {
         ))}
       </ul>
       <p className="mt-1">
-        It can still be saved. With eight cards like it, a site build could fail; see Site limits in
+        It can still be saved. With {HOME_PROJECTS} cards like it, a site build could fail; see Site limits in
         Settings.
       </p>
     </div>

@@ -78,12 +78,12 @@ test.describe("desktop", () => {
   for (const name of LAYOUTS) {
     test(`${name}: renders, and keyboard order follows reading order`, async ({ page }) => {
       await useLayout(page, name);
-      await expect(slots(page)).toHaveCount(8);
+      await expect(slots(page)).toHaveCount(6);
       await expect(front(page)).toHaveCount(1);
       await expect(front(page).getByRole("link", { name: "Task board" })).toBeVisible();
       // Side cards are decorative to screen readers and out of the Tab order.
-      await expect(page.locator('[data-slot][aria-hidden="true"]')).toHaveCount(7);
-      await expect(counter(page)).toHaveText("01 / 08");
+      await expect(page.locator('[data-slot][aria-hidden="true"]')).toHaveCount(5);
+      await expect(counter(page)).toHaveText("01 / 06");
 
       await page.getByRole("radio", { name }).focus();
       await page.keyboard.press("Tab");
@@ -96,22 +96,22 @@ test.describe("desktop", () => {
       await expect(page.getByRole("button", { name: "Next project" })).toBeFocused();
 
       await page.keyboard.press("Enter");
-      await expect(counter(page)).toHaveText("02 / 08");
-      await expect(status(page)).toHaveText("Project 2 of 8: Log parser");
+      await expect(counter(page)).toHaveText("02 / 06");
+      await expect(status(page)).toHaveText("Project 2 of 6: Log parser");
       await expect(front(page).getByRole("link", { name: "Log parser" })).toBeVisible();
 
       // Arrow keys move too; from the front card, focus follows the new front card.
       await front(page).getByRole("link").focus();
       await page.keyboard.press(name === "Vertical" ? "ArrowDown" : "ArrowRight");
-      await expect(counter(page)).toHaveText("03 / 08");
+      await expect(counter(page)).toHaveText("03 / 06");
       await expect(front(page).getByRole("link", { name: "Seeded project 3" })).toBeFocused();
       await page.keyboard.press("ArrowLeft");
-      await expect(counter(page)).toHaveText("02 / 08");
+      await expect(counter(page)).toHaveText("02 / 06");
 
-      await page.getByRole("button", { name: "Project 8 of 8: Seeded project 8" }).click();
-      await expect(counter(page)).toHaveText("08 / 08");
+      await page.getByRole("button", { name: "Project 6 of 6: Seeded project 6" }).click();
+      await expect(counter(page)).toHaveText("06 / 06");
       await page.getByRole("button", { name: "Next project" }).click();
-      await expect(counter(page)).toHaveText("01 / 08");
+      await expect(counter(page)).toHaveText("01 / 06");
     });
 
     for (const scheme of ["light", "dark"] as const) {
@@ -150,7 +150,7 @@ test.describe("desktop", () => {
   }) => {
     await useLayout(page, "Train");
     await page.locator('[data-slot][data-offset="1"]').click();
-    await expect(counter(page)).toHaveText("02 / 08");
+    await expect(counter(page)).toHaveText("02 / 06");
     await settle(page);
     await front(page).click();
     await expect(sheet(page)).toBeVisible();
@@ -188,7 +188,7 @@ test.describe("desktop", () => {
   test("a project can be linked to", async ({ page }) => {
     await home(page, "/#project-log-parser");
     await expect(sheet(page).getByRole("heading", { name: "Log parser" })).toBeVisible();
-    await expect(counter(page)).toHaveText("02 / 08");
+    await expect(counter(page)).toHaveText("02 / 06");
   });
 
   test("a swipe on the deck moves between projects", async ({ page }) => {
@@ -199,7 +199,7 @@ test.describe("desktop", () => {
     await page.mouse.down();
     await page.mouse.move(box.x + 20, y, { steps: 5 });
     await page.mouse.up();
-    await expect(counter(page)).toHaveText("02 / 08");
+    await expect(counter(page)).toHaveText("02 / 06");
     await expect(sheet(page)).toBeHidden();
   });
 });
@@ -220,7 +220,7 @@ test.describe("phone", () => {
     await expect(showcase(page)).toHaveAttribute("data-mode", "flat");
     await expect(page.locator("[data-slot][aria-hidden]")).toHaveCount(0);
     await page.getByRole("button", { name: "Next project" }).tap();
-    await expect(counter(page)).toHaveText("02 / 08");
+    await expect(counter(page)).toHaveText("02 / 06");
     const deck = page.locator("[data-showcase-deck]");
     await expect.poll(() => deck.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
   });
@@ -238,13 +238,13 @@ test.describe("phone", () => {
     });
     await page.getByRole("button", { name: "Next project" }).tap();
     await page.getByRole("button", { name: "Previous project" }).tap();
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
     // The defined end: the deck's scroll has finished back on the first card,
     // and the in-view checks have had frames to run since.
     await expect(deck).not.toHaveAttribute("data-scroll-ends", "0");
     await expect.poll(() => deck.evaluate((el) => el.scrollLeft)).toBe(0);
     await frames(page);
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
   });
 });
 
@@ -381,8 +381,8 @@ test.describe("without JavaScript", () => {
     }
     await expect(page.locator("[data-showcase-controls]")).toBeHidden();
     await expect(page.locator("[data-showcase-switch]")).toBeHidden();
-    await expect(page.locator("[data-slot] article")).toHaveCount(8);
-    for (const title of ["Task board", "Seeded project 8"]) {
+    await expect(page.locator("[data-slot] article")).toHaveCount(6);
+    for (const title of ["Task board", "Seeded project 6"]) {
       await expect(page.locator("[data-slot]").getByRole("link", { name: title })).toBeVisible();
     }
     await expect(stripButton(page)).toBeHidden();

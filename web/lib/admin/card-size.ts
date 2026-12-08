@@ -1,5 +1,5 @@
-// The size of project card the home page limits are planned for, with eight
-// cards (DECISIONS, build limits). The API's field limits are larger and stay
+// The size of project card the home page limits are planned for, with the
+// home page's cards (HOME_PROJECTS; DECISIONS, build limits). The API's field limits are larger and stay
 // as they are; a bigger card can still be saved, the editor only says so.
 
 import type { ItemData } from "@/lib/admin/content-types";

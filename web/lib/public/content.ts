@@ -104,6 +104,10 @@ export type PageModel = {
     from this many projects; the footer link shows from one. */
 export const MORE_FROM = 2;
 
+/** How many projects the home page's Projects section shows, in the order of the
+    admin list. The rest are on /projects, which lists every project. */
+export const HOME_PROJECTS = 6;
+
 export function slugify(text: string): string {
   const slug = text
     .normalize("NFKD")

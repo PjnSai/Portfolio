@@ -276,10 +276,10 @@ test.describe("the See all projects button", () => {
       await home(page, width, 740);
       await reveal(page, "projects");
       const count = await cards(page).count();
-      expect(count).toBeGreaterThanOrEqual(2);
+      expect(count).toBe(6);
       const button = page.locator("#projects").getByRole("link", { name: /^See all \d+ projects$/ });
       await expect(button).toHaveCount(1);
-      await expect(button).toHaveText(`See all ${count} projects`);
+      await expect(button).toHaveText("See all 8 projects");
       await expect(button).toHaveAttribute("href", "/projects");
       await expect(button).toHaveClass(/\bbtn\b/);
       const box = (await button.boundingBox())!;
@@ -301,10 +301,26 @@ test.describe("the See all projects button", () => {
   test.describe("without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 
+    test("the home page shows six cards and the link counts all eight", async ({ page }) => {
+      await page.goto("/");
+      await expect(cards(page)).toHaveCount(6);
+      await expect(page.locator("#projects").getByRole("link", { name: "See all 8 projects", exact: true })).toBeVisible();
+    });
+
     test("it is still a link to /projects", async ({ page }) => {
       await page.goto("/");
       const link = page.locator("#projects").getByRole("link", { name: /^See all \d+ projects$/ });
       await expect(link).toHaveAttribute("href", "/projects");
     });
+  });
+});
+
+test.describe("the home page cap", () => {
+  test("projects past the sixth are not in the home page or its data, but are on /projects", async ({ request }) => {
+    const home = await (await request.get("/")).text();
+    for (const title of ["Task board", "Log parser", "Seeded project 5", "Seeded project 6"]) expect(home).toContain(title);
+    for (const title of ["Seeded project 7", "Seeded project 8"]) expect(home).not.toContain(title);
+    const second = await (await request.get("/projects/page/2")).text();
+    for (const title of ["Seeded project 7", "Seeded project 8"]) expect(second).toContain(title);
   });
 });
