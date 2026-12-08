@@ -159,3 +159,180 @@ test("the project editor says when a card is bigger than planned, and keeps Add 
   await expect(notice).toContainText("It can still be saved.");
   await expect(form.getByRole("button", { name: "Add item" })).toBeEnabled();
 });
+
+// The Publish step's note about the last build, and the guide page.
+
+const ALLOWED_155 = { ...REPORT, home_js_allowed_bytes: 155_000, header_longest_line: 560 };
+
+test("Publish step: how much room the last build had left, said as the last build's", async ({ page }) => {
+  await stub(page, { ...ALLOWED_155, home_js_bytes: 140_000 }, minutesAgo(61));
+  await page.goto("/desk/settings");
+  const note = page.getByTestId("last-build");
+  await expect(note.getByTestId("last-build-figures")).toHaveText(
+    "Last build: 140.0 of 155 kB allowed (target 150). About 15 kB left. Header line 560 of 2000.",
+  );
+  await expect(note).toContainText("This describes the last build, not the content you are publishing now.");
+  await expect(note.getByTestId("last-build-warning")).toHaveCount(0);
+  await expect(note.getByTestId("last-build-progress")).toHaveCount(0);
+  await expect(page.locator("#publish").getByRole("button", { name: "Publish" })).toBeEnabled();
+});
+
+test("Publish step: under 1 kB left of the allowed figure warns; 4 kB left against 155 kB does not", async ({ page }) => {
+  await stub(page, { ...ALLOWED_155, home_js_bytes: 154_500 }, minutesAgo(61));
+  await page.goto("/desk/settings");
+  const warnings = page.getByTestId("last-build").getByTestId("last-build-warning");
+  await expect(warnings.first()).toContainText("Under 1 kB left of the 155 kB allowed.");
+  await expect(warnings.nth(1)).toContainText("Over the 150 kB target by 4.5 kB.");
+});
+
+test("Publish step: over the target but with room left shows only the over-target warning", async ({ page }) => {
+  await stub(page, { ...ALLOWED_155, home_js_bytes: 150_600 }, minutesAgo(61));
+  await page.goto("/desk/settings");
+  const note = page.getByTestId("last-build");
+  await expect(note.getByTestId("last-build-figures")).toHaveText(
+    "Last build: 150.6 of 155 kB allowed (target 150). About 4 kB left. Header line 560 of 2000.",
+  );
+  await expect(note.getByTestId("last-build-warning")).toHaveCount(1);
+  await expect(note.getByTestId("last-build-warning")).toContainText("Over the 150 kB target by 0.6 kB.");
+});
+
+test("Publish step: no build report is a warning, never a quiet pass", async ({ page }) => {
+  await stub(page, null, minutesAgo(61));
+  await page.goto("/desk/settings");
+  const note = page.getByTestId("last-build");
+  await expect(note).toHaveAttribute("data-state", "missing");
+  await expect(note.getByTestId("last-build-warning")).toContainText("No build report found yet");
+  await expect(note.getByTestId("last-build-figures")).toHaveCount(0);
+});
+
+test("Publish step: the section editor shows the same note", async ({ page }) => {
+  await stub(page, { ...ALLOWED_155, home_js_bytes: 140_000 }, minutesAgo(61));
+  await page.goto("/desk/sections");
+  await page.getByTestId("section-row").filter({ hasText: /Projects ·/ }).first().getByRole("link").click();
+  await expect(page.locator("#publish").getByTestId("last-build-figures")).toContainText("Last build: 140.0 of 155 kB allowed");
+});
+
+// A publish with the clock paused at PUBLISHED_AT, so every 20 seconds is exact.
+// The publish call is answered here (nothing is published) and the deploy
+// state then says a build was requested at that moment.
+const PUBLISHED_AT = "2026-12-04T12:10:00.000Z";
+
+async function publishWatch(page: Page, report: () => object) {
+  const seen = { reads: 0, calledAt: null as string | null };
+  await page.clock.install({ time: new Date("2026-12-04T12:00:00.000Z") });
+  await page.route("**/desk/build-report.json", (route) => {
+    seen.reads += 1;
+    return route.fulfill({ json: report(), headers: { "Cache-Control": "no-store" } });
+  });
+  await page.route(`${API}/api/v1/admin/deploy`, async (route) => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), "cf-access-jwt-assertion": access } });
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...body, called_at: seen.calledAt, pending: false, result: seen.calledAt ? "ok" : null },
+    });
+  });
+  await page.route(`${API}/api/v1/admin/settings/publish`, (route) => {
+    const request = route.request();
+    const headers = {
+      "access-control-allow-origin": request.headers().origin ?? "",
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": request.headers()["access-control-request-headers"] ?? "*",
+      "access-control-allow-methods": "POST, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    seen.calledAt = PUBLISHED_AT;
+    return route.fulfill({ json: { cache_purged: true }, headers });
+  });
+  await page.goto("/desk/settings");
+  await expect(page.getByTestId("last-build")).toHaveAttribute("data-state", "live");
+  await page.clock.pauseAt(new Date(PUBLISHED_AT));
+  return seen;
+}
+
+const OLD_REPORT = { ...ALLOWED_155, home_js_bytes: 140_000, built_at: "2026-12-04T11:00:00.000Z" };
+const NEW_REPORT = { ...ALLOWED_155, home_js_bytes: 150_600, built_at: "2026-12-04T12:10:40.000Z" };
+
+test("after Publish: Build in progress, re-read every 20 seconds, then the final figures and no more reads", async ({ page }) => {
+  let report: object = OLD_REPORT;
+  const seen = await publishWatch(page, () => report);
+  const note = page.getByTestId("last-build");
+
+  await page.locator("#publish").getByRole("button", { name: "Publish" }).click();
+  await expect(note).toHaveAttribute("data-state", "building");
+  await expect(note.getByTestId("last-build-progress")).toContainText("Build in progress");
+  await expect(note.getByTestId("last-build-figures")).toContainText("Last build: 140.0 of 155 kB allowed");
+  await expect(note.getByTestId("last-build-warning")).toHaveCount(0);
+  const first = seen.reads;
+  await expect.poll(() => seen.reads).toBe(first);
+
+  // Under 60 seconds only this notice re-reads, once every 20 seconds.
+  await page.clock.runFor(19_000);
+  expect(seen.reads).toBe(first);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => seen.reads).toBe(first + 1);
+  await page.clock.runFor(20_000);
+  await expect.poll(() => seen.reads).toBe(first + 2);
+  await expect(note).toHaveAttribute("data-state", "building");
+
+  report = NEW_REPORT;
+  await page.clock.runFor(20_000);
+  await expect(note).toHaveAttribute("data-state", "live");
+  await expect(note.getByTestId("last-build-progress")).toHaveCount(0);
+  await expect(note.getByTestId("last-build-figures")).toHaveText(
+    "Last build: 150.6 of 155 kB allowed (target 150). About 4 kB left. Header line 560 of 2000.",
+  );
+
+  await page.clock.runFor(60_000);
+  await page.clock.runFor(60_000);
+  const settled = seen.reads;
+  for (let i = 0; i < 10; i += 1) await page.clock.runFor(60_000);
+  await expect.poll(() => seen.reads).toBe(settled);
+  await expect(note).toHaveAttribute("data-state", "live");
+});
+
+test("after Publish: still not live after 10 minutes stops re-reading and warns that it has not gone live", async ({ page }) => {
+  const seen = await publishWatch(page, () => OLD_REPORT);
+  const note = page.getByTestId("last-build");
+
+  await page.locator("#publish").getByRole("button", { name: "Publish" }).click();
+  await expect(note).toHaveAttribute("data-state", "building");
+
+  // One step is 20 seconds; the 30th is exactly 10 minutes after the publish.
+  for (let step = 1; step <= 30; step += 1) {
+    const before = seen.reads;
+    await page.clock.runFor(20_000);
+    await expect.poll(() => seen.reads).toBeGreaterThan(before);
+    await expect(note).toHaveAttribute("data-state", step < 30 ? "building" : "failed");
+  }
+  await expect(note.getByTestId("last-build-warning")).toContainText("The latest publish has not gone live");
+  await expect(note.getByTestId("last-build-figures")).toContainText("Last build: 140.0 of 155 kB allowed");
+  await expect(note.getByTestId("last-build-progress")).toHaveCount(0);
+  await expect(note).toContainText("This describes the last build, not the content you are publishing now.");
+
+  const settled = seen.reads;
+  for (let i = 0; i < 10; i += 1) await page.clock.runFor(60_000);
+  await expect.poll(() => seen.reads).toBe(settled);
+  await expect(note).toHaveAttribute("data-state", "failed");
+});
+
+test("the guide: in the menu, covers every tab, and fits a phone under the admin policy", async ({ page }) => {
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy|Refused to/i.test(message.text())) blocked.push(message.text());
+  });
+  await page.goto("/desk/sections");
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Guide", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Guide" })).toBeVisible();
+  const tabs = page.getByTestId("guide-tabs");
+  for (const label of ["Sections", "Messages", "Settings", "Trash", "Pending actions", "Audit log", "Security", "Guide"]) {
+    await expect(tabs.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+  }
+  await expect(page.getByTestId("guide-card")).toContainText("about 200 characters or fewer");
+  await expect(page.getByTestId("guide-card")).toContainText("Tags: 5 or fewer");
+  await expect(page.getByTestId("guide-card")).toContainText("Links: 2 or fewer");
+  await expect(page.getByTestId("guide-order").getByRole("listitem")).toHaveCount(5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(blocked).toEqual([]);
+});

@@ -13,6 +13,7 @@ import {
 } from "react";
 import { alertsApi } from "@/lib/admin/alerts";
 import { api, ApiError, Cancelled, describeError } from "@/lib/admin/api";
+import { NAV } from "@/lib/admin/nav";
 import { shortDate } from "@/lib/admin/time";
 import { signWithPasskey } from "@/lib/admin/webauthn";
 import { BuildStateLine } from "./BuildLimits";
@@ -124,23 +125,6 @@ async function checkSession(): Promise<SessionState> {
     };
   }
 }
-
-const NAV = [
-  ["sections", "Sections"],
-  ["messages", "Messages"],
-  ["contacts", "Contacts"],
-  ["blocklist", "Blocklist"],
-  ["cv", "CV"],
-  ["abuse", "Abuse"],
-  ["alerts", "Alerts"],
-  ["access", "Access"],
-  ["media", "Media"],
-  ["settings", "Settings"],
-  ["trash", "Trash"],
-  ["pending", "Pending actions"],
-  ["audit", "Audit log"],
-  ["security", "Security"],
-] as const;
 
 export function AdminApp({ children }: { children: ReactNode }) {
   const pathname = usePathname();

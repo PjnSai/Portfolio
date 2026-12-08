@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAdmin } from "@/components/admin/AdminApp";
+import { LastBuildNotice } from "@/components/admin/BuildLimits";
 import { Button } from "@/components/admin/ui";
 import { ApiError } from "@/lib/admin/api";
 import { shortDate } from "@/lib/admin/time";
@@ -33,6 +35,7 @@ export function PublishBar({
   /** Publish; resolves to warnings if the API asks for confirmation first. */
   publish: (confirm: boolean) => Promise<Warning[] | null>;
 }) {
+  const { deploy } = useAdmin();
   const [asking, setAsking] = useState<Warning[] | null>(null);
 
   async function start() {
@@ -54,6 +57,7 @@ export function PublishBar({
           Publish
         </Button>
       </div>
+      <LastBuildNotice calledAt={deploy?.called_at ?? null} />
       {asking && (
         <div role="alertdialog" aria-labelledby="privacy-title" className="mt-4 border-t-2 border-ink pt-4">
           <h2 id="privacy-title" className="mb-2 text-lg font-bold">
