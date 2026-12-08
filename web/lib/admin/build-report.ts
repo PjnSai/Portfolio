@@ -4,6 +4,7 @@
 // that fails cannot replace it, so it always describes the live site.
 
 import { z } from "zod";
+import { shortDate } from "./time";
 
 export const BUILD_REPORT_PATH = "/desk/build-report.json";
 
@@ -130,4 +131,78 @@ export function describeLimits(report: BuildReport): Limits {
         : null,
     cards: `Project cards on the home page: ${report.project_cards}`,
   };
+}
+
+/** Under this much room left against the allowed figure, the last build warns. */
+export const LOW_ROOM_BYTES = 1000;
+
+/** `155` or `152.5`: a whole figure has no ".0". */
+const plain = (bytes: number) => String(Number(kb(bytes)));
+
+export type LastBuild = {
+  kind: BuildState["kind"];
+  /** The figures of the last build in one sentence; null if there is no report. */
+  figures: string | null;
+  /** A plain line that is not a warning: a build is in progress. */
+  progress: string | null;
+  warnings: string[];
+  scope: string;
+};
+
+export const LAST_BUILD_SCOPE =
+  "This describes the last build, not the content you are publishing now.";
+
+/**
+ * What the Publish step says about the last build. "Room left" is measured
+ * against the allowed figure (HOME_JS_ALLOWED_KB; the 150 kB target when it
+ * is unset), not against the target: a build fails only over the allowed
+ * figure, so that is the room that matters. Over the target is a separate
+ * warning.
+ */
+export function describeLastBuild(report: BuildReport | null, state: BuildState): LastBuild {
+  const scope = LAST_BUILD_SCOPE;
+  if (!report || state.kind === "missing") {
+    return {
+      kind: "missing",
+      figures: null,
+      progress: null,
+      warnings: ["No build report found yet, so the room left is not known. The figures appear after the next site build."],
+      scope,
+    };
+  }
+  const js = report.home_js_bytes;
+  const target = report.home_js_target_bytes;
+  const allowed = report.home_js_allowed_bytes;
+  const left = allowed - js;
+  const lineLimit = report.header_line_limit;
+  const room = left < LOW_ROOM_BYTES ? "Under 1 kB left" : `About ${Math.round(left / 1000)} kB left`;
+  const figures =
+    `Last build: ${kb(js)} of ${plain(allowed)} kB allowed (target ${plain(target)}). ${room}. ` +
+    `Header line ${report.header_longest_line} of ${lineLimit}.`;
+
+  const warnings: string[] = [];
+  if (left < LOW_ROOM_BYTES) {
+    warnings.push(
+      left < 0
+        ? `The last build was ${kb(-left)} kB over the ${plain(allowed)} kB allowed.`
+        : `Under 1 kB left of the ${plain(allowed)} kB allowed. The next publish with more content could fail the build.`,
+    );
+  }
+  if (js > target) {
+    warnings.push(
+      `Over the ${plain(target)} kB target by ${kb(js - target)} kB. It passes only because you allowed up to ${plain(allowed)} kB.`,
+    );
+  }
+  let progress: string | null = null;
+  if (state.kind === "building") {
+    progress =
+      `Build in progress (requested ${shortDate(state.calledAt)}). Checking every 20 seconds, for up to 10 minutes. ` +
+      "The figures below are from the build before it.";
+  } else if (state.kind === "failed") {
+    warnings.unshift(
+      `The latest publish has not gone live: the build failed or is still running. The live site was built at ${shortDate(state.builtAt)}. ` +
+        "Cloudflare Pages shows the build log under Deployments.",
+    );
+  }
+  return { kind: state.kind, figures, progress, warnings, scope };
 }

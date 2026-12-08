@@ -5,9 +5,11 @@ import {
   type BuildReport,
   type BuildState,
   buildState,
+  describeLastBuild,
   describeLimits,
   fetchBuildReport,
 } from "@/lib/admin/build-report";
+import { type Read, REREAD_MS, watchBuild } from "@/lib/admin/build-watch";
 import { cardSizeNotes } from "@/lib/admin/card-size";
 import type { ItemData } from "@/lib/admin/content-types";
 import { shortDate } from "@/lib/admin/time";
@@ -16,32 +18,19 @@ const RECHECK_MS = 60_000;
 const WARNING = "rounded-md bg-notice px-3 py-2 text-sm font-semibold text-on-notice";
 
 /**
- * The live build's report (undefined until read), read again when a new build
- * is requested and each minute while one is in progress.
+ * The live build's report (undefined until read). It is read again whenever a
+ * new build is requested, and every `intervalMs` while one is in progress
+ * (see lib/admin/build-watch.ts).
  */
-function useBuildState(calledAt: string | null) {
-  const [read, setRead] = useState<{ report: BuildReport | null; at: Date } | undefined>(undefined);
-  const [round, setRound] = useState(0);
+function useBuildState(calledAt: string | null, intervalMs: number = RECHECK_MS) {
+  const [read, setRead] = useState<Read | undefined>(undefined);
 
-  useEffect(() => {
-    let live = true;
-    void fetchBuildReport().then((report) => {
-      if (live) setRead({ report, at: new Date() });
-    });
-    return () => {
-      live = false;
-    };
-  }, [calledAt, round]);
+  useEffect(
+    () => watchBuild({ calledAt, fetchReport: fetchBuildReport, onRead: setRead, intervalMs }),
+    [calledAt, intervalMs],
+  );
 
-  const state = read ? buildState(read.report, calledAt, read.at) : undefined;
-  const building = state?.kind === "building";
-  useEffect(() => {
-    if (!building) return;
-    const timer = setTimeout(() => setRound((n) => n + 1), RECHECK_MS);
-    return () => clearTimeout(timer);
-  }, [building, round]);
-
-  return read && state ? { report: read.report, state } : undefined;
+  return read ? { report: read.report, state: buildState(read.report, calledAt, read.at) } : undefined;
 }
 
 export function BuildStateText({ state }: { state: BuildState }) {
@@ -187,6 +176,41 @@ export function CardSizeNotice({ data }: { data: ItemData }) {
         It can still be saved. With eight cards like it, a site build could fail; see Site limits in
         Settings.
       </p>
+    </div>
+  );
+}
+
+/** In the Publish step: the room the last build had left, and whether a new build is in progress. */
+export function LastBuildView({ report, state }: { report: BuildReport | null; state: BuildState }) {
+  const note = describeLastBuild(report, state);
+  return (
+    <div className="mt-4 space-y-2 border-t-2 border-ink pt-4 text-sm" data-testid="last-build" data-state={note.kind}>
+      {note.progress && (
+        <p className="font-semibold" data-testid="last-build-progress">
+          {note.progress}
+        </p>
+      )}
+      {note.figures && <p data-testid="last-build-figures">{note.figures}</p>}
+      {note.warnings.map((warning) => (
+        <p key={warning} className={WARNING} data-testid="last-build-warning">
+          {warning}
+        </p>
+      ))}
+      <p className="text-muted">{note.scope}</p>
+    </div>
+  );
+}
+
+/**
+ * Reads the report again every 20 seconds after a publish (`calledAt` changes),
+ * until the build is live or 10 minutes have passed.
+ */
+export function LastBuildNotice({ calledAt }: { calledAt: string | null }) {
+  const read = useBuildState(calledAt, REREAD_MS);
+  if (!read) return null;
+  return (
+    <div role="status">
+      <LastBuildView report={read.report} state={read.state} />
     </div>
   );
 }
