@@ -108,11 +108,11 @@ test("the showcase works in the mode for this width", async ({ page }) => {
   await open(page, "/");
   const showcase = page.locator("[data-showcase]");
   const slots = page.locator("[data-slot]");
-  await expect(slots).toHaveCount(8);
+  await expect(slots).toHaveCount(6);
   if (!js) {
     await expect(showcase).not.toHaveAttribute("data-mode", /./);
     await expect(page.getByRole("button", { name: "Next project" })).toBeHidden();
-    for (const title of ["Task board", "Seeded project 8"]) {
+    for (const title of ["Task board", "Seeded project 6"]) {
       await expect(showcase.getByRole("link", { name: title })).toBeVisible();
     }
     return;
@@ -121,11 +121,11 @@ test("the showcase works in the mode for this width", async ({ page }) => {
   await expect(showcase).toHaveAttribute("data-mode", mode);
   await settle(page);
   const counter = page.locator("[data-showcase-count]");
-  await expect(counter).toHaveText("01 / 08");
+  await expect(counter).toHaveText("01 / 06");
   await page.getByRole("button", { name: "Next project" }).click();
-  await expect(counter).toHaveText("02 / 08");
+  await expect(counter).toHaveText("02 / 06");
   await page.getByRole("button", { name: "Previous project" }).click();
-  await expect(counter).toHaveText("01 / 08");
+  await expect(counter).toHaveText("01 / 06");
 });
 
 test("project pagination works", async ({ page }) => {

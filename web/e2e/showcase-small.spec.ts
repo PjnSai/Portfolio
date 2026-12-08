@@ -170,13 +170,13 @@ test.describe("the carousel has no scroll bar", () => {
     await open(page);
     const left = () => deck(page).evaluate((el) => el.scrollLeft);
     await page.getByRole("button", { name: "Next project" }).click();
-    await expect(counter(page)).toHaveText("02 / 08");
+    await expect(counter(page)).toHaveText("02 / 06");
     await expect.poll(left).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Previous project" }).click();
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
     await expect.poll(left).toBe(0);
     await page.locator("[data-showcase-dot]").nth(4).click();
-    await expect(counter(page)).toHaveText("05 / 08");
+    await expect(counter(page)).toHaveText("05 / 06");
     await expect(page.locator("[data-showcase-dot]").nth(4)).toHaveAttribute("aria-current", "true");
     await expect.poll(left).toBeGreaterThan(0);
   });
@@ -184,11 +184,11 @@ test.describe("the carousel has no scroll bar", () => {
   test("a swipe and a keyboard focus still scroll it, and the counter follows", async ({ page }) => {
     await open(page);
     await deck(page).evaluate((el) => el.scrollTo({ left: (el.children[2] as HTMLElement).offsetLeft }));
-    await expect(counter(page)).toHaveText("03 / 08");
+    await expect(counter(page)).toHaveText("03 / 06");
     await deck(page).evaluate((el) => el.scrollTo({ left: 0 }));
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
     await page.locator("[data-slot] .card__title a").nth(5).focus();
-    await expect(counter(page)).toHaveText("06 / 08");
+    await expect(counter(page)).toHaveText("06 / 06");
     expect(await deck(page).evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   });
 });
@@ -231,7 +231,7 @@ test.describe("small screens set to Grid", () => {
 
   test("every project is there, with no carousel controls and nothing hidden", async ({ page }) => {
     await open(page, { small: "grid" });
-    await expect(page.locator("[data-slot]")).toHaveCount(8);
+    await expect(page.locator("[data-slot]")).toHaveCount(6);
     for (const slot of await page.locator("[data-slot]").all()) await expect(slot).toBeVisible();
     await expect(page.locator("[data-slot][aria-hidden]")).toHaveCount(0);
     await expect(page.locator("[data-slot] [tabindex]")).toHaveCount(0);
@@ -286,7 +286,7 @@ test.describe("small screens set to Grid, on a wide screen", () => {
     await expect(showcase(page)).toHaveAttribute("data-mode", "3d");
     await expect(page.locator('[data-slot][data-offset="0"]')).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Next project" })).toBeVisible();
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
   });
 
   test("before the script a place is still held for the controls", async ({ page }) => {

@@ -58,7 +58,7 @@ test.describe("Grid on a desktop", () => {
 
   test("shows every project at once, in rows, with no carousel controls", async ({ page }) => {
     await useLayout(page, "Grid", "grid");
-    await expect(slots(page)).toHaveCount(8);
+    await expect(slots(page)).toHaveCount(6);
     await expect(page.locator("[data-slot][aria-hidden]")).toHaveCount(0);
     await expect(page.locator("[data-slot] [tabindex]")).toHaveCount(0);
     await expect(page.locator("[data-slot][data-offset]")).toHaveCount(0);
@@ -87,7 +87,7 @@ test.describe("Grid on a desktop", () => {
   test("Tab visits the projects in reading order and the arrow keys leave them alone", async ({ page }) => {
     await useLayout(page, "Grid", "grid");
     const names = (await titles(page).allTextContents()).map((text) => text.trim());
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(6);
 
     await page.getByRole("radio", { name: "Grid", exact: true }).focus();
     for (const name of names) {
@@ -105,17 +105,17 @@ test.describe("Grid on a desktop", () => {
 
   test("every project can be found by its link name", async ({ page }) => {
     await useLayout(page, "Grid", "grid");
-    for (const name of ["Task board", "Log parser", "Seeded project 5", "Seeded project 8"]) {
+    for (const name of ["Task board", "Log parser", "Seeded project 5", "Seeded project 6"]) {
       await expect(page.getByRole("link", { name })).toBeVisible();
     }
   });
 
   test("a project opens its sheet from any row, and Escape returns to its link", async ({ page }) => {
     await useLayout(page, "Grid", "grid");
-    const link = page.getByRole("link", { name: "Seeded project 7" });
+    const link = page.getByRole("link", { name: "Seeded project 6" });
     await link.click();
     await expect(sheet(page)).toBeVisible();
-    await expect(sheet(page).getByRole("heading", { name: "Seeded project 7" })).toBeVisible();
+    await expect(sheet(page).getByRole("heading", { name: "Seeded project 6" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet(page)).toBeHidden();
     await expect(link).toBeFocused();
@@ -134,9 +134,9 @@ test.describe("Grid on a desktop", () => {
     await page.getByRole("radio", { name: "Stack", exact: true }).check();
     await expect(showcase(page)).toHaveAttribute("data-mode", "3d");
     await settle(page);
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
     await expect(page.getByRole("button", { name: "Next project" })).toBeVisible();
-    await expect(page.locator('[data-slot][aria-hidden="true"]')).toHaveCount(7);
+    await expect(page.locator('[data-slot][aria-hidden="true"]')).toHaveCount(5);
     await expect(status(page)).toHaveText("Layout: Stack");
   });
 });
@@ -206,55 +206,55 @@ test.describe("Stack wraps round", () => {
 
   test("Next on the last project shows the first, with the counter and the announcement", async ({ page }) => {
     await useLayout(page, "Stack", "3d");
-    await page.getByRole("button", { name: "Project 8 of 8: Seeded project 8" }).click();
-    await expect(counter(page)).toHaveText("08 / 08");
+    await page.getByRole("button", { name: "Project 6 of 6: Seeded project 6" }).click();
+    await expect(counter(page)).toHaveText("06 / 06");
     await expect(page.getByRole("button", { name: "Next project" })).toBeEnabled();
 
     await page.getByRole("button", { name: "Next project" }).click();
-    await expect(counter(page)).toHaveText("01 / 08");
-    await expect(status(page)).toHaveText("Project 1 of 8: Task board");
+    await expect(counter(page)).toHaveText("01 / 06");
+    await expect(status(page)).toHaveText("Project 1 of 6: Task board");
     await expect(front(page).getByRole("link", { name: "Task board" })).toBeVisible();
   });
 
   test("Previous on the first project shows the last", async ({ page }) => {
     await useLayout(page, "Stack", "3d");
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
     await expect(page.getByRole("button", { name: "Previous project" })).toBeEnabled();
 
     await page.getByRole("button", { name: "Previous project" }).click();
-    await expect(counter(page)).toHaveText("08 / 08");
-    await expect(status(page)).toHaveText("Project 8 of 8: Seeded project 8");
-    await expect(front(page).getByRole("link", { name: "Seeded project 8" })).toBeVisible();
+    await expect(counter(page)).toHaveText("06 / 06");
+    await expect(status(page)).toHaveText("Project 6 of 6: Seeded project 6");
+    await expect(front(page).getByRole("link", { name: "Seeded project 6" })).toBeVisible();
   });
 
   test("the arrow keys wrap too", async ({ page }) => {
     await useLayout(page, "Stack", "3d");
     await front(page).getByRole("link").focus();
     await page.keyboard.press("ArrowLeft");
-    await expect(counter(page)).toHaveText("08 / 08");
-    await expect(front(page).getByRole("link", { name: "Seeded project 8" })).toBeFocused();
+    await expect(counter(page)).toHaveText("06 / 06");
+    await expect(front(page).getByRole("link", { name: "Seeded project 6" })).toBeFocused();
     await page.keyboard.press("ArrowRight");
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
     await expect(front(page).getByRole("link", { name: "Task board" })).toBeFocused();
   });
 
   test("behind the last project sit the first two, as behind any other", async ({ page }) => {
     await useLayout(page, "Stack", "3d");
-    await page.getByRole("button", { name: "Project 8 of 8: Seeded project 8" }).click();
+    await page.getByRole("button", { name: "Project 6 of 6: Seeded project 6" }).click();
     await settle(page);
-    await expect(front(page).getByRole("link", { name: "Seeded project 8" })).toBeVisible();
+    await expect(front(page).getByRole("link", { name: "Seeded project 6" })).toBeVisible();
     await expect(page.locator('[data-slot][data-offset="1"]')).toHaveCount(1);
     await expect(page.locator('[data-slot][data-offset="1"]')).toBeVisible();
     await expect(page.locator('[data-slot][data-offset="1"] .card__title')).toHaveText("Task board");
     await expect(page.locator('[data-slot][data-offset="2"] .card__title')).toHaveText("Log parser");
-    await expect(page.locator('[data-slot][data-offset="-1"] .card__title')).toHaveText("Seeded project 7");
+    await expect(page.locator('[data-slot][data-offset="-1"] .card__title')).toHaveText("Seeded project 5");
     await expect(page.locator('[data-slot][data-offset="-1"]')).toBeHidden();
   });
 
   test("the side cards are still out of the Tab order and hidden from screen readers", async ({ page }) => {
     await useLayout(page, "Stack", "3d");
-    await page.getByRole("button", { name: "Project 8 of 8: Seeded project 8" }).click();
-    await expect(page.locator('[data-slot][aria-hidden="true"]')).toHaveCount(7);
+    await page.getByRole("button", { name: "Project 6 of 6: Seeded project 6" }).click();
+    await expect(page.locator('[data-slot][aria-hidden="true"]')).toHaveCount(5);
     const loose = await page
       .locator('[data-slot][aria-hidden="true"]')
       .evaluateAll((all) =>
@@ -275,7 +275,7 @@ test.describe("Stack wraps round", () => {
 
   test("Train keeps its picture: nothing to the right of the last project", async ({ page }) => {
     await useLayout(page, "Train", "3d");
-    await page.getByRole("button", { name: "Project 8 of 8: Seeded project 8" }).click();
+    await page.getByRole("button", { name: "Project 6 of 6: Seeded project 6" }).click();
     await settle(page);
     await expect(page.locator('[data-slot][data-offset="1"]')).toHaveCount(0);
     await expect(page.locator('[data-slot][data-offset="-1"]')).toHaveCount(1);
@@ -289,9 +289,9 @@ test.describe("Stack wraps round on a phone", () => {
     await home(page);
     await expect(showcase(page)).toHaveAttribute("data-mode", "flat");
     await page.getByRole("button", { name: "Previous project" }).tap();
-    await expect(counter(page)).toHaveText("08 / 08");
-    await expect(status(page)).toHaveText("Project 8 of 8: Seeded project 8");
+    await expect(counter(page)).toHaveText("06 / 06");
+    await expect(status(page)).toHaveText("Project 6 of 6: Seeded project 6");
     await page.getByRole("button", { name: "Next project" }).tap();
-    await expect(counter(page)).toHaveText("01 / 08");
+    await expect(counter(page)).toHaveText("01 / 06");
   });
 });

@@ -87,17 +87,17 @@ test("the home page hydrates: pager, showcase controls and layout switcher answe
   const counter = page.locator("[data-showcase-count]");
   await expect(showcase).toHaveAttribute("data-enhanced", "true");
   await settle(page);
-  await expect(counter).toHaveText("01 / 08");
+  await expect(counter).toHaveText("01 / 06");
   await page.getByRole("button", { name: "Next project" }).click();
-  await expect(counter).toHaveText("02 / 08");
+  await expect(counter).toHaveText("02 / 06");
   await page.getByRole("button", { name: "Previous project" }).click();
-  await expect(counter).toHaveText("01 / 08");
+  await expect(counter).toHaveText("01 / 06");
 
   await page.getByRole("radio", { name: "Vertical" }).check();
   await expect(showcase).toHaveAttribute("data-layout", "vertical");
   await settle(page);
   await page.getByRole("button", { name: "Next project" }).click();
-  await expect(counter).toHaveText("02 / 08");
+  await expect(counter).toHaveText("02 / 06");
 
   expect(await problems()).toEqual([]);
 });

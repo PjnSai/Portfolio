@@ -1,4 +1,5 @@
 import {
+  HOME_PROJECTS,
   MORE_FROM,
   dateRange,
   itemsOf,
@@ -208,7 +209,9 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
       );
     case "projects": {
       const items = itemsOf(section).map((item) => item.id);
-      const projects = model.projects.filter((project) => items.includes(project.id));
+      const projects = model.projects
+        .filter((project) => items.includes(project.id))
+        .slice(0, HOME_PROJECTS);
       return (
         <>
           <Body section={section} />
