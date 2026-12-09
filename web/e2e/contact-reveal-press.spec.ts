@@ -207,3 +207,47 @@ test.describe("scrolling, with less motion", () => {
     expect(await requestFromViewer(page)).toBeLessThanOrEqual(2);
   });
 });
+
+// A press on the section while it is still hidden, then a scroll during the
+// press: the observer would start the reveal under the pointer. It waits for
+// the release instead, so the box stays where it was pressed.
+test.describe("a press on the contact section before its reveal", () => {
+  test("holds back a reveal the scroll starts until the release", async ({ page }) => {
+    await stubTurnstile(page);
+    await withCvAddress(page);
+    await page.goto("/");
+    await expect(contact(page)).toHaveAttribute("data-reveal", "pending");
+    // Its top 20 px above the bottom of the window: on screen, but inside the
+    // observer's bottom margin, so still hidden.
+    await page.evaluate(() => {
+      const el = document.getElementById("contact") as HTMLElement;
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight + 20);
+    });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(contact(page)).toHaveAttribute("data-reveal", "pending");
+
+    const pageTop = () => contact(page).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error("no viewport");
+    const x = viewport.width / 2;
+    const y = viewport.height - 10;
+    const onSection = await page.evaluate(
+      ([px, py]) => Boolean(document.elementFromPoint(px, py)?.closest("#contact")),
+      [x, y],
+    );
+    expect(onSection).toBe(true);
+
+    const before = await pageTop();
+    const scrolledFrom = await scrollY();
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.wheel(0, 200);
+    await expect.poll(scrollY).toBeGreaterThan(scrolledFrom);
+    // Long enough for a reveal started now to carry the box well away.
+    await page.waitForTimeout(250);
+    expect(Math.abs((await pageTop()) - before), "the box moved under the press").toBeLessThan(1);
+    await page.mouse.up();
+    await revealFinished(page);
+  });
+});

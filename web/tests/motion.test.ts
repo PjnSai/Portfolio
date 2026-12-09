@@ -197,4 +197,23 @@ describe("a press while a section reveals", () => {
     vi.advanceTimersByTime(RELEASE_LIMIT_MS * 2);
     expect(states(animations)).toEqual(["running", "running"]);
   });
+
+  it("holds back a reveal the observer starts during a press until the click is over", () => {
+    let reveal: (entries: { isIntersecting: boolean; target: unknown }[]) => void = () => {};
+    class WatchingObserver extends FakeObserver {
+      constructor(callback: typeof reveal) {
+        super();
+        reveal = callback;
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", WatchingObserver);
+    const { section, fire } = page();
+    fire("doc", "pointerdown", { target: section });
+    reveal([{ isIntersecting: true, target: section }]);
+    expect(section.dataset.reveal).toBe("pending");
+    fire("doc", "pointerup", { target: section });
+    expect(section.dataset.reveal).toBe("pending");
+    nextTask();
+    expect(section.dataset.reveal).toBe("in");
+  });
 });

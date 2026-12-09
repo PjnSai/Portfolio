@@ -7,7 +7,8 @@
 // from a pointer press does not move the section: the press would land on one
 // element and the release on another, and the click would be lost. That
 // section finishes its normal reveal after the pointer is released. A press on
-// a section whose reveal is running pauses it until the release, for the same
+// a section whose reveal is running pauses it until the release, and a reveal
+// the observer would start during a press waits for the release, for the same
 // reason.
 
 /** The longest a press can keep a section paused or held back. */
@@ -39,9 +40,15 @@ export function setupSectionMotion(doc: Document = document): () => void {
     if (instant || section.dataset.reveal === "in") observer.unobserve(section);
   };
 
+  let pressed = false;
+  const held = new Set<Element>();
   const observer = new IntersectionObserver(
     (entries) => {
-      for (const entry of entries) if (entry.isIntersecting) show(entry.target, false);
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        if (pressed) held.add(entry.target);
+        else show(entry.target, false);
+      }
     },
     { rootMargin: "0px 0px -10% 0px" },
   );
@@ -50,8 +57,6 @@ export function setupSectionMotion(doc: Document = document): () => void {
     observer.observe(section);
   }
 
-  let pressed = false;
-  const held = new Set<Element>();
   // A press inside a section that is still moving stops it until the click
   // is over, so press and release land on the same control.
   let paused: Animation[] = [];
