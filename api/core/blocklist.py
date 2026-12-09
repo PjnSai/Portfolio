@@ -168,6 +168,9 @@ def block_message(message_id, note="", keep_address=False):
                 "message_status", id=str(message.id), to=Status.SPAM, **{"from": old}
             )
         audit.record("message_sender_blocked", id=str(message.id), entry=str(entry.id))
+        # The block now answers for this sender; a hold or strikes would only
+        # come back into force when it ends.
+        contact.clear_sender(contact.email_hash(message.email))
         return entry, message
 
 

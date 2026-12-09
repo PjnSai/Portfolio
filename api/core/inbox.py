@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from core import audit, retention
+from core import audit, contact, retention
 from core.models import ContactMessage, ContactNote
 
 Status = ContactMessage.Status
@@ -209,4 +209,27 @@ def not_spam(message_id):
         retention.apply(message)
         message.save(update_fields=["status", "spam_at", "expires_at"])
         audit.record("message_not_spam", id=str(message.id))
+        contact.clear_sender(contact.email_hash(message.email))
         return message
+
+
+def release(message_id):
+    """Lift the hold on the message's sender and forget their strikes and
+    dropped count. The audit entry names the message only."""
+    with transaction.atomic():
+        message = _locked(message_id)
+        if message is None:
+            return None
+        audit.record("sender_released", id=str(message.id))
+        contact.clear_sender(contact.email_hash(message.email))
+        return message
+
+
+def with_sender_flags(rows):
+    """Listing rows with whether each sender is held and how many of their
+    messages were dropped while held: one Redis read for the page, no query."""
+    senders = [contact.email_hash(row["email"]) for row in rows]
+    flags = contact.sender_flags(senders)
+    for row, sender in zip(rows, senders, strict=True):
+        row["held"], row["dropped"] = flags[sender]
+    return rows

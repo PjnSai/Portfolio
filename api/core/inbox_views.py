@@ -66,6 +66,8 @@ def message_list(request):
         inbox.summary,
         size=inbox.PAGE_SIZE,
     )
+    if status == "spam":
+        inbox.with_sender_flags(body["results"])
     return JsonResponse({**body, "counts": inbox.counts()})
 
 
@@ -136,6 +138,17 @@ def message_not_spam(request, message_id):
         found = inbox.not_spam(message_id)
     except inbox.Refused:
         return responses.conflict()
+    if found is None:
+        return responses.not_found()
+    return JsonResponse(inbox.detail(found))
+
+
+@admin_route(Level.ELEVATED, methods=POST)
+def message_release(request, message_id):
+    _, error = _valid(serializers.Nothing, request.json)
+    if error:
+        return error
+    found = inbox.release(message_id)
     if found is None:
         return responses.not_found()
     return JsonResponse(inbox.detail(found))
