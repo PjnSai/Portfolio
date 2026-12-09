@@ -70,6 +70,18 @@ EVENTS = {
     INBOX_FULL: INBOX_FULL,
 }
 
+# Lockout notices by scope: the sign-in ladder's steps 3 and 4 (core.limits).
+LOCKOUTS = {
+    "sign-in-step-3": (
+        "Recovery and first sign-in were paused for 6 hours for one client "
+        "after repeated wrong keys or tokens."
+    ),
+    "sign-in-step-4": (
+        "Recovery and first sign-in were paused for 24 hours for one client "
+        "after repeated wrong keys or tokens."
+    ),
+}
+
 VITAL_KINDS = {
     "add_passkey": "add a passkey",
     "revoke_passkey": "remove a passkey",
@@ -106,9 +118,10 @@ def summary(event, context):
         }[event]
         return f"{n} {what} in {minutes} minutes."
     if event == "lockout":
-        if context.get("scope") == "login-global":
-            return "Sign-in was paused for everyone after repeated failures."
-        return "Sign-in was paused for one client after repeated failures."
+        return LOCKOUTS.get(
+            context.get("scope"),
+            "Sign-in was paused for one client after repeated failures.",
+        )
     if event == PASSKEY_ADDED:
         how = VIA.get(context.get("via"))
         return f"A passkey was added {how}." if how else "A passkey was added."

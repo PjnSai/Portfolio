@@ -31,11 +31,25 @@ def _credential(request):
     return credential if isinstance(credential, dict) else None
 
 
-def _sign_in_failed(request, event):
-    ratelimit.sign_in_failed(request)
+def _sign_in_failed(event):
     audit.record(event, actor="anonymous")
     abuse.count(abuse.LOGIN_FAILED)
     return responses.sign_in_failed()
+
+
+def _guess_failed(request, event):
+    """A wrong recovery key or bootstrap token: one more step on the ladder."""
+    ratelimit.sign_in_failed(request)
+    return _sign_in_failed(event)
+
+
+def _cool_down(request):
+    """The 429 for a client in a sign-in cool-down, before any key or token is
+    looked at, else None. A refused attempt is not counted as a failure."""
+    wait = ratelimit.sign_in_wait(request)
+    if wait:
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
+    return None
 
 
 def _signed_in(request, response):
@@ -56,29 +70,18 @@ def csrf(request):
 
 @admin_route(Level.ACCESS, methods=POST)
 def login_options(request):
-    # Only this client's own cool-down applies. The global one must not stop
-    # the owner from starting a sign-in; it is enforced in login_verify.
-    wait = ratelimit.client_cool_down(request)
-    if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
+    # Passkey sign-in is not on the sign-in ladder: a passkey cannot be guessed.
     return JsonResponse(passkeys.authentication_options("login"))
 
 
 @admin_route(Level.ACCESS, methods=POST)
 def login_verify(request):
-    wait = ratelimit.client_cool_down(request)
-    if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     credential = _credential(request)
     if credential is None:
         return responses.bad_request()
-    # During the global cool-down a valid passkey still signs in. Every failure
-    # gets the same 429 after the same work, whatever the reason it failed.
-    throttled = ratelimit.global_cool_down()
     passkey = passkeys.authenticate(credential, "login")
     if passkey is None:
-        failed = _sign_in_failed(request, "login_failed")
-        return responses.limited(throttled) if throttled else failed
+        return _sign_in_failed("login_failed")
 
     ratelimit.sign_in_succeeded(request)
     response = JsonResponse({})
@@ -133,19 +136,19 @@ def _name(request, default):
 
 @admin_route(Level.ACCESS, methods=POST)
 def bootstrap_options(request):
-    wait = ratelimit.cool_down(request)
-    if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
+    refused = _cool_down(request)
+    if refused:
+        return refused
     if not _bootstrap_open(Owner.objects.get(), request.json.get("token")):
-        return _sign_in_failed(request, "bootstrap_failed")
+        return _guess_failed(request, "bootstrap_failed")
     return JsonResponse(passkeys.registration_options("bootstrap"))
 
 
 @admin_route(Level.ACCESS, methods=POST)
 def bootstrap_verify(request):
-    wait = ratelimit.cool_down(request)
-    if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
+    refused = _cool_down(request)
+    if refused:
+        return refused
     credential = _credential(request)
     name = _name(request, "First passkey")
     if name is None:
@@ -163,7 +166,7 @@ def bootstrap_verify(request):
             owner.save(update_fields=["bootstrapped_at", "recovery_key_hash"])
             audit.record("passkey_added", passkey=str(passkey.id), via="bootstrap")
     if passkey is None:
-        return _sign_in_failed(request, "bootstrap_failed")
+        return _guess_failed(request, "bootstrap_failed")
     notify.send_if_possible("passkey_added", via="bootstrap")
     return JsonResponse({"id": str(passkey.id), "recovery_key": key}, status=201)
 
@@ -183,20 +186,20 @@ def _reset_access(keep=None):
 
 @admin_route(Level.ACCESS, methods=POST)
 def recovery_options(request):
-    wait = ratelimit.cool_down(request)
-    if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
+    refused = _cool_down(request)
+    if refused:
+        return refused
     owner = Owner.objects.get()
     if not _recovery_key_matches(request.json.get("key"), owner):
-        return _sign_in_failed(request, "recovery_failed")
+        return _guess_failed(request, "recovery_failed")
     return JsonResponse(passkeys.registration_options("recovery"))
 
 
 @admin_route(Level.ACCESS, methods=POST)
 def recovery_verify(request):
-    wait = ratelimit.cool_down(request)
-    if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
+    refused = _cool_down(request)
+    if refused:
+        return refused
     credential = _credential(request)
     name = _name(request, "Recovery passkey")
     if name is None:
@@ -219,7 +222,8 @@ def recovery_verify(request):
         audit.record("recovery_refused", actor="anonymous", reason="notice not sent")
         return responses.unavailable()
     if passkey is None:
-        return _sign_in_failed(request, "recovery_failed")
+        return _guess_failed(request, "recovery_failed")
+    ratelimit.sign_in_succeeded(request)
     return JsonResponse({"id": str(passkey.id), "recovery_key": key}, status=201)
 
 

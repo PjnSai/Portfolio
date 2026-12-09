@@ -4,15 +4,15 @@ only."""
 
 import json
 import logging
+import time
 from datetime import timedelta
 
 import pytest
 from django.db import DatabaseError, connection
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 
-from core import abuse, blocklist, ratelimit
-from core.models import AbuseCount, RateLimitBlock
+from core import abuse, blocklist, cache, ratelimit
+from core.models import AbuseCount
 from tests.conftest import ORIGIN
 from tests.test_contact import ADDRESS, good, send, submit, visitor
 
@@ -493,8 +493,6 @@ def test_failed_recovery_counts_once(api, passkey):
 @pytest.mark.parametrize(
     "path,body",
     [
-        ("/login/options", {}),
-        ("/login/verify", {"credential": {}}),
         ("/bootstrap/options", {"token": "x"}),
         ("/bootstrap/verify", {"token": "x"}),
         ("/recovery/options", {"key": "x"}),
@@ -502,10 +500,9 @@ def test_failed_recovery_counts_once(api, passkey):
     ],
 )
 def test_a_sign_in_during_a_cool_down_counts_once(api, passkey, path, body):
-    RateLimitBlock.objects.create(
-        key_hash=ratelimit.keyed("ip:127.0.0.1"),
-        scope="login",
-        expires_at=timezone.now() + timedelta(minutes=5),
+    cache.client().hset(
+        f"signin:{ratelimit.keyed('ip:127.0.0.1')}",
+        mapping={"step": 2, "failures": 0, "until": int(time.time()) + 300},
     )
 
     response = api.post(path, body)

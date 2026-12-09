@@ -10,7 +10,6 @@ from core import (
     audit,
     blocklist,
     limits,
-    ratelimit,
     serializers,
     sessions,
     vital,
@@ -119,10 +118,15 @@ def test_the_fixed_limits_are_listed_with_their_current_values(signed_in):
         "cv_file_per_minute": settings.CV_FILE_PER_MINUTE,
         "contact_per_address_per_day": settings.CONTACT_PER_ADDRESS_PER_DAY,
         "admin_requests_per_minute": settings.ADMIN_REQUESTS_PER_MINUTE,
-        "sign_in_failures_per_client": settings.LOGIN_MAX_FAILURES,
-        "sign_in_failures_overall": settings.LOGIN_GLOBAL_MAX_FAILURES,
-        "sign_in_failure_window": ratelimit.FAILURE_WINDOW // 60,
-        "sign_in_lockout": ratelimit.COOL_DOWN // timedelta(minutes=1),
+        **{
+            f"sign_in_step_{n}_{name}": value
+            for n, step in enumerate(limits.SIGN_IN_LADDER, start=1)
+            for name, value in (
+                ("failures", step.failures),
+                ("cool_down", step.seconds // 60),
+            )
+        },
+        "sign_in_ladder_kept": limits.SIGN_IN_KEEP // timedelta(minutes=1),
         "session_idle_timeout": sessions.IDLE // timedelta(minutes=1),
         "session_absolute_timeout": sessions.ABSOLUTE // timedelta(minutes=1),
         "passkey_confirmation_lasts": sessions.ELEVATION // timedelta(minutes=1),
@@ -140,14 +144,16 @@ def test_the_fixed_limits_are_read_from_the_real_settings_not_copied(
     signed_in, settings, monkeypatch
 ):
     settings.PUBLIC_SITE_PER_MINUTE = 77
-    settings.LOGIN_MAX_FAILURES = 9
+    monkeypatch.setattr(
+        limits, "SIGN_IN_LADDER", (limits.Step(9, 900), *limits.SIGN_IN_LADDER[1:])
+    )
     monkeypatch.setattr(sessions, "ABSOLUTE", timedelta(hours=8, minutes=1))
     monkeypatch.setattr(vital, "DELAY", timedelta(hours=30))
 
     rows = fixed(signed_in)
 
     assert rows["public_site_per_minute"]["value"] == 77
-    assert rows["sign_in_failures_per_client"]["value"] == 9
+    assert rows["sign_in_step_1_failures"]["value"] == 9
     assert rows["session_absolute_timeout"]["value"] == 481
     assert rows["vital_action_wait"]["value"] == 1800
 

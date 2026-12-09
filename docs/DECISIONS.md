@@ -1254,3 +1254,13 @@ Refused requests must cost little on the free tiers (Upstash Redis counts comman
 **The hold.** The second strike within 7 days holds the email for 14 days (`contact:hold:<hash>`). A held sender's message, or CV request, is not stored and gets exactly the answer of a stored one; `contact:dropped:<hash>` counts them and ends with the hold. The check sits after Turnstile, so it costs a bot the same as a stored message, and after the per-email limit, so a held sender still uses it; it sits before the repeat marker, the scoring and the daily caps, so a dropped message touches none of them and is not a strike. With the default of 2 messages a day per email, a held sender's next message the same day is refused by the per-email limit before the hold is checked.
 
 **Clearing.** `POST /admin/messages/<id>/release` (elevated, audited `sender_released` with the message id only), "Not spam", "Block sender" and erasing a sender delete the three keys. The Spam tab shows `held` and `dropped` per row, read with one `MGET` for the page and no query. Everything here is in Redis under keyed hashes with an expiry: no migration, no stored personal data, no new abuse kind.
+
+## A sign-in ladder per address (audit B2b)
+
+**The ladder.** Wrong recovery keys and wrong one-time bootstrap tokens from one client climb fixed steps (`SIGN_IN_LADDER` in `core/limits.py`): 5 failures then 15 minutes, 3 then 1 hour, 1 then 6 hours, 1 then 24 hours, and 24 hours repeats. It is one Redis hash per client, `signin:<client key>`, updated by one Lua script so parallel failures stay exact, read with one `HGET` to check a cool-down, and gone 7 days after the last failure. A passkey sign-in or a recovery resets it. The 6-hour and 24-hour steps raise the `lockout` alert. Passkey sign-in is left off: a passkey cannot be guessed, and keeping it off means no one can lock the owner out of signing in.
+
+**No site-wide count.** The count of failures from all clients together, which paused bootstrap and recovery for everyone, is removed. It let anyone with an Access token pause recovery for the owner too, and the failed sign-ins alert (5 in 15 minutes) already tells the owner when failures spread across addresses.
+
+**Fails closed.** With Redis down the ladder cannot be read, so recovery and bootstrap answer 503. There is no fallback in memory yet.
+
+**`rate_limit_blocks` is left in place, unused.** Nothing reads or writes it now. The table, model and grants stay so this change needs no migration; they are removed later in a change of their own.

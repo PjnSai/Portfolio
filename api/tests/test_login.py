@@ -1,11 +1,11 @@
 import os
-from datetime import timedelta
+import re
+import time
 
 import pytest
-from django.utils import timezone
 
-from core import passkeys
-from core.models import AdminCredential, AuditLog, RateLimitBlock, Session
+from core import cache, passkeys, ratelimit
+from core.models import AdminCredential, Alert, AuditLog, Session
 from tests.authenticator import SoftAuthenticator
 from tests.conftest import COOKIE
 from tests.notifiers import Recorder
@@ -147,74 +147,81 @@ def fail(new_api, times):
     return [new_api().login(SoftAuthenticator()) for _ in range(times)]
 
 
+def wrong_keys(new_api, times, address=None):
+    headers = {"Cf-Connecting-Ip": address} if address else None
+    return [
+        new_api().post("/recovery/options", {"key": "wrong"}, headers=headers)
+        for _ in range(times)
+    ]
+
+
+def statuses(responses):
+    return [response.status_code for response in responses]
+
+
 def test_repeated_failures_start_a_cool_down(new_api, passkey):
-    statuses = [response.status_code for response in fail(new_api, 6)]
+    assert statuses(wrong_keys(new_api, 6)) == [401, 401, 401, 401, 401, 429]
+    assert statuses(fail(new_api, 6)) == [401] * 6
 
-    assert statuses == [401, 401, 401, 401, 401, 429]
 
+def test_cool_down_refuses_even_the_right_passkey(new_api, db):
+    authenticator = SoftAuthenticator()
+    key = bootstrap(new_api(), authenticator).json()["recovery_key"]
+    wrong_keys(new_api, 5)
 
-def test_cool_down_refuses_even_the_right_passkey(new_api, passkey):
-    fail(new_api, 5)
-
-    response = new_api().login(passkey)
+    response = new_api().post("/recovery/options", {"key": key})
 
     assert response.status_code == 429
     assert int(response["Retry-After"]) > 0
-    assert new_api().post("/login/options").status_code == 429
-    assert AuditLog.objects.filter(event="lockout").exists()
-    assert ("lockout", {"scope": "login"}) in Recorder.sent
+    assert new_api().post("/bootstrap/options", BOOTSTRAP).status_code == 429
+    lockout = AuditLog.objects.get(event="lockout")
+    assert lockout.detail == {"scope": "sign-in-step-1"}
+    assert not [sent for sent in Recorder.sent if sent[0] == "lockout"]
+    assert new_api().login(authenticator).status_code == 200
 
 
-def test_cool_down_ends_so_the_owner_cannot_be_locked_out_for_good(new_api, passkey):
-    fail(new_api, 5)
-    block = RateLimitBlock.objects.get()
-    assert (
-        timedelta(minutes=1)
-        < block.expires_at - timezone.now()
-        <= timedelta(minutes=15)
-    )
+def test_cool_down_ends_so_the_owner_cannot_be_locked_out_for_good(
+    new_api, db, monkeypatch
+):
+    from tests.test_owner import recover
 
-    RateLimitBlock.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+    key = bootstrap(new_api(), SoftAuthenticator()).json()["recovery_key"]
+    wrong_keys(new_api, 5)
+    name = f"signin:{ratelimit.keyed('ip:127.0.0.1')}"
+    ends = int(cache.client().hget(name, "until"))
+    assert 60 < ends - time.time() <= 15 * 60
 
-    assert new_api().login(passkey).status_code == 200
+    monkeypatch.setattr(ratelimit, "_clock", lambda: float(ends))
+
+    assert statuses(wrong_keys(new_api, 1)) == [401]
+    assert recover(new_api(), key, SoftAuthenticator()).status_code == 201
 
 
 def test_block_stores_a_keyed_hash_not_the_address(new_api, passkey):
-    fail(new_api, 5)
+    wrong_keys(new_api, 5)
 
-    block = RateLimitBlock.objects.get()
-    assert "127.0.0.1" not in block.key_hash
-    assert len(block.key_hash) == 64
+    client = cache.client()
+    names = [name.decode() for name in client.scan_iter("signin:*")]
+    assert len(names) == 1
+    assert re.fullmatch(r"signin:[0-9a-f]{64}", names[0])
+    values = " ".join(
+        f"{k.decode()}={v.decode()}" for k, v in client.hgetall(names[0]).items()
+    )
+    assert "127.0.0.1" not in names[0] + values
 
 
 def test_successful_sign_in_clears_the_failure_count(new_api, passkey):
-    fail(new_api, 4)
+    wrong_keys(new_api, 4)
     assert new_api().login(passkey).status_code == 200
 
-    statuses = [response.status_code for response in fail(new_api, 4)]
-
-    assert statuses == [401, 401, 401, 401]
+    assert statuses(wrong_keys(new_api, 4)) == [401, 401, 401, 401]
 
 
-def test_failures_from_many_addresses_trip_the_global_limit(new_api, passkey, settings):
-    settings.LOGIN_GLOBAL_MAX_FAILURES = 6
-    statuses = []
-    for n in range(8):
-        api = new_api()
-        options = api.post(
-            "/login/options", headers={"Cf-Connecting-Ip": f"10.0.0.{n}"}
-        )
-        if options.status_code != 200:
-            statuses.append(options.status_code)
-            continue
-        response = api.post(
-            "/login/verify",
-            {"credential": SoftAuthenticator().get(options.json())},
-            headers={"Cf-Connecting-Ip": f"10.0.0.{n}"},
-        )
-        statuses.append(response.status_code)
+def test_failures_from_many_addresses_trip_the_global_limit(new_api, passkey):
+    responses = [wrong_keys(new_api, 1, f"10.0.0.{n}")[0] for n in range(8)]
 
-    assert statuses == [401] * 6 + [429] * 2
+    assert statuses(responses) == [401] * 8
+    assert Alert.objects.filter(kind="failed_sign_ins").exists()
 
 
 BOOTSTRAP = {"token": "bootstrap-token"}

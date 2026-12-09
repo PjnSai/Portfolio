@@ -118,11 +118,9 @@ CV_STATUS_PER_MINUTE = 10
 CV_FILE_PER_MINUTE = 20
 # Per client, every POST to a public route, counted before any other check.
 PUBLIC_POST_PER_MINUTE = 6
-LOGIN_MAX_FAILURES = 5
 # Passkeys the owner may hold at once. Adding one more is refused before its
 # 24-hour wait starts; revoking one frees a place.
 ADMIN_MAX_PASSKEYS = 5
-LOGIN_GLOBAL_MAX_FAILURES = 20
 
 # Contact form (core.contact). Its limits have their own Redis buckets, apart
 # from the public read limits. The address is the client address from
