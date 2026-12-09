@@ -41,11 +41,31 @@ def client_key(request):
 
 
 def client_address(request):
+    """The address every per-address limit counts, and the one hashed into a
+    stored message. An IPv6 address stands for its /64 network, which one
+    visitor usually holds whole, so changing address inside it gives no fresh
+    limits."""
     header = request.headers.get("Cf-Connecting-Ip", "").strip()
     try:
-        return str(ipaddress.ip_address(header))
+        return _grouped(ipaddress.ip_address(header))
     except ValueError:
-        return request.META.get("REMOTE_ADDR", "")
+        pass
+    remote = request.META.get("REMOTE_ADDR", "")
+    try:
+        return _grouped(ipaddress.ip_address(remote))
+    except ValueError:
+        return remote
+
+
+def _grouped(address):
+    if address.version == 4:
+        return str(address)
+    # An IPv4 address written as IPv6 is that IPv4 address; its /64 would be
+    # one network shared by every such address.
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped)
+    network = int(address) >> 64 << 64
+    return str(ipaddress.IPv6Network((network, 64)))
 
 
 def _increment(name, seconds):
@@ -66,6 +86,17 @@ def request_cap(request):
     now = time.time()
     count = _increment(f"requests:{client_key(request)}:{int(now // 60)}", 60)
     if count > settings.ADMIN_REQUESTS_PER_MINUTE:
+        return 60 - int(now % 60)
+    return None
+
+
+def public_post_cap(request):
+    """Seconds to wait if this client has sent too many public POSTs this
+    minute, else None. Counted before anything reads the request, so junk
+    costs one count and nothing more. Raises if Redis is down."""
+    now = time.time()
+    count = _increment(f"post:{client_key(request)}:{int(now // 60)}", 60)
+    if count > settings.PUBLIC_POST_PER_MINUTE:
         return 60 - int(now % 60)
     return None
 

@@ -79,7 +79,10 @@ def test_a_blocked_sender_uses_no_cap(settings):
     for n in range(10):
         submit(email=BLOCKED, ip=f"198.51.100.{n}")
 
-    used = [k for k in redis_keys() if k not in before]
+    new = [k for k in redis_keys() if k not in before]
+    # The guard counts every public POST; the form's own caps are the rest.
+    assert any(k.startswith("post:") for k in new)
+    used = [k for k in new if not k.startswith("post:")]
     assert used and all(k.startswith("contact:address:") for k in used)
     assert not any(k.startswith(("contact:email", "contact:human")) for k in used)
     assert not any(k.startswith(("contact:spam", "contact:body")) for k in used)

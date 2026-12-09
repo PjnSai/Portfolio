@@ -14,7 +14,7 @@ from tests.conftest import COOKIE
 
 pytestmark = pytest.mark.django_db
 
-THROTTLED = {"detail": "Too many requests."}
+THROTTLED = {"detail": "Too many requests.", "code": "rate_limited"}
 OWNER_ADDRESS = "10.9.9.9"
 
 

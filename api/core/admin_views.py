@@ -60,7 +60,7 @@ def login_options(request):
     # the owner from starting a sign-in; it is enforced in login_verify.
     wait = ratelimit.client_cool_down(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     return JsonResponse(passkeys.authentication_options("login"))
 
 
@@ -68,7 +68,7 @@ def login_options(request):
 def login_verify(request):
     wait = ratelimit.client_cool_down(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     credential = _credential(request)
     if credential is None:
         return responses.bad_request()
@@ -78,7 +78,7 @@ def login_verify(request):
     passkey = passkeys.authenticate(credential, "login")
     if passkey is None:
         failed = _sign_in_failed(request, "login_failed")
-        return responses.too_many_requests(throttled) if throttled else failed
+        return responses.limited(throttled) if throttled else failed
 
     ratelimit.sign_in_succeeded(request)
     response = JsonResponse({})
@@ -135,7 +135,7 @@ def _name(request, default):
 def bootstrap_options(request):
     wait = ratelimit.cool_down(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     if not _bootstrap_open(Owner.objects.get(), request.json.get("token")):
         return _sign_in_failed(request, "bootstrap_failed")
     return JsonResponse(passkeys.registration_options("bootstrap"))
@@ -145,7 +145,7 @@ def bootstrap_options(request):
 def bootstrap_verify(request):
     wait = ratelimit.cool_down(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     credential = _credential(request)
     name = _name(request, "First passkey")
     if name is None:
@@ -185,7 +185,7 @@ def _reset_access(keep=None):
 def recovery_options(request):
     wait = ratelimit.cool_down(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     owner = Owner.objects.get()
     if not _recovery_key_matches(request.json.get("key"), owner):
         return _sign_in_failed(request, "recovery_failed")
@@ -196,7 +196,7 @@ def recovery_options(request):
 def recovery_verify(request):
     wait = ratelimit.cool_down(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     credential = _credential(request)
     name = _name(request, "Recovery passkey")
     if name is None:

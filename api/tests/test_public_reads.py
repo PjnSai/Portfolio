@@ -76,7 +76,7 @@ def test_public_reads_are_capped_per_client_with_retry_after(client, settings, p
     assert refused.status_code == 429
     assert 1 <= int(refused["Retry-After"]) <= 60
     assert refused["Cache-Control"] == "no-store"
-    assert refused.json() == {"detail": "Too many requests."}
+    assert refused.json() == {"detail": "Too many requests.", "code": "rate_limited"}
 
 
 @pytest.mark.django_db

@@ -45,7 +45,8 @@ def submit(request):
     except contact.Limited as limit:
         _logged("rate_limited")
         return abuse.refused(
-            abuse.RATE_LIMITED, responses.contact_limited(limit.seconds)
+            abuse.RATE_LIMITED,
+            responses.limited(limit.seconds, responses.TOO_MANY_MESSAGES),
         )
     except (*UNAVAILABLE, turnstile.Unavailable) as error:
         return unavailable(error)

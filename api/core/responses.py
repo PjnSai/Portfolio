@@ -82,18 +82,6 @@ def bad_challenge():
     )
 
 
-def contact_limited(retry_after):
-    """The same for the address, email and daily limits."""
-    return JsonResponse(
-        {
-            "detail": "Too many messages. Please try again later.",
-            "code": "rate_limited",
-        },
-        status=429,
-        headers={"Retry-After": str(max(1, int(retry_after)))},
-    )
-
-
 def too_large():
     return JsonResponse({"detail": "Too large."}, status=413)
 
@@ -106,9 +94,15 @@ def method_not_allowed(methods):
     )
 
 
-def too_many_requests(retry_after):
+TOO_MANY_REQUESTS = "Too many requests."
+TOO_MANY_MESSAGES = "Too many messages. Please try again later."
+
+
+def limited(retry_after, detail=TOO_MANY_REQUESTS):
+    """Every 429. The words may suit the route, but the shape is always the
+    same and never names the limit that was reached."""
     return JsonResponse(
-        {"detail": "Too many requests."},
+        {"detail": detail, "code": "rate_limited"},
         status=429,
         headers={"Retry-After": str(max(1, int(retry_after)))},
     )

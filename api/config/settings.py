@@ -113,6 +113,8 @@ ADMIN_REQUESTS_PER_MINUTE = 300
 # Per client, for GET /api/v1/site and the public images together. The edge
 # serves nearly all of these; this catches what gets past it.
 PUBLIC_REQUESTS_PER_MINUTE = 120
+# Per client, every POST to a public route, counted before any other check.
+PUBLIC_POST_PER_MINUTE = 6
 LOGIN_MAX_FAILURES = 5
 # Passkeys the owner may hold at once. Adding one more is refused before its
 # 24-hour wait starts; revoking one frees a place.

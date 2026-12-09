@@ -472,6 +472,8 @@ def main():
     settings.ADMIN_REQUESTS_PER_MINUTE = 1200
     # Every page load fetches the images from the API directly, with no edge.
     settings.PUBLIC_REQUESTS_PER_MINUTE = 5000
+    # The forms are posted from many tests in a few seconds; production is 6.
+    settings.PUBLIC_POST_PER_MINUTE = 5000
 
     call_command("migrate", verbosity=0)
     cache.client().flushdb()

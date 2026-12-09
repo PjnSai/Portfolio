@@ -99,7 +99,7 @@ def _upload(request):
     except cv.Full:
         return JsonResponse({"detail": cv.FULL, "code": "cv_versions_full"}, status=409)
     except media.OverCap:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(3600))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(3600))
     except STORAGE_ERRORS as error:
         log.error("cv storage failed: %s", type(error).__name__)
         return responses.unavailable()
@@ -183,7 +183,7 @@ def public_status(request):
         return responses.bad_request()
     wait = ratelimit.public_cap(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     return JsonResponse(cv.status(), headers={"Cache-Control": STATUS_CACHE})
 
 
@@ -203,9 +203,7 @@ def public_link(request):
         return _link(data, ratelimit.client_address(request))
     except cv.Limited as limit:
         log.info("cv link outcome=rate_limited")
-        return abuse.refused(
-            abuse.RATE_LIMITED, responses.too_many_requests(limit.seconds)
-        )
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(limit.seconds))
     except (*UNAVAILABLE, turnstile.Unavailable) as error:
         return _unavailable("link", error)
 
@@ -237,7 +235,7 @@ def public_file(request, token):
     purpose, binding = found
     wait = ratelimit.public_cap(request)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     try:
         if not cv.link_allowed(purpose, cv.switches()):
             return responses.forbidden()
@@ -283,7 +281,8 @@ def public_request(request):
     except contact.Limited as limit:
         log.info("cv request outcome=rate_limited")
         return abuse.refused(
-            abuse.RATE_LIMITED, responses.contact_limited(limit.seconds)
+            abuse.RATE_LIMITED,
+            responses.limited(limit.seconds, responses.TOO_MANY_MESSAGES),
         )
     except (*UNAVAILABLE, turnstile.Unavailable) as error:
         return form.unavailable(error)

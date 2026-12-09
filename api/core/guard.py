@@ -8,11 +8,14 @@
    on every request and before the URL is resolved, so unknown paths look the
    same as known ones.
 3. Admin requests are capped per client per minute.
-4. Bodies over the size limit are refused before anything reads them. The
+4. Public POSTs are capped per client per minute, counted first, before
+   any other check reads the request. Preflights and admin requests are not
+   counted here.
+5. Bodies over the size limit are refused before anything reads them. The
    limit is 1 MB, except for the media and CV upload routes.
-5. If the database or Redis is down, admin requests get a plain 503. This
-   applies under /api/v1/admin/ only: the guard uses neither for a public
-   request, so public routes keep answering.
+6. If the database or Redis is down, admin requests and public POSTs get a
+   plain 503: the forms fail closed. Public reads use neither in the guard,
+   so they keep answering.
 """
 
 import logging
@@ -77,10 +80,14 @@ class GuardMiddleware:
         return refusal or self.get_response(request)
 
     def _check(self, request):
+        admin = _is_admin(request.path)
+        if not admin and request.method == "POST":
+            wait = ratelimit.public_post_cap(request)
+            if wait:
+                return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
         too_big = _body_refusal(request)
         if too_big:
             return abuse.refused(abuse.GUARD_REFUSED, too_big)
-        admin = _is_admin(request.path)
         if not _same_origin(request, admin):
             return abuse.refused(abuse.GUARD_REFUSED, responses.forbidden())
         if not admin:
@@ -90,7 +97,7 @@ class GuardMiddleware:
         request.access_verified = True
         wait = ratelimit.request_cap(request)
         if wait:
-            return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+            return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
         return None
 
     def process_view(self, request, view, args, kwargs):

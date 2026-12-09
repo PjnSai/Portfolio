@@ -244,6 +244,8 @@ def test_no_link_when_no_version_is_live():
 
 
 def test_links_are_limited_per_client_per_hour(live, settings):
+    # Every ask is a public POST from one address inside one minute.
+    settings.PUBLIC_POST_PER_MINUTE = 100
     for _ in range(settings.CV_VIEW_PER_ADDRESS_PER_HOUR):
         assert ask_link().status_code == 200
 

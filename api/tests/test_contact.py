@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 import redis
@@ -11,7 +12,7 @@ from django.db import OperationalError
 from django.test import Client
 from django.utils import timezone
 
-from core import cache, contact
+from core import cache, contact, ratelimit
 from core.models import ContactMessage
 from tests import turnstile as fake
 from tests.conftest import ORIGIN
@@ -660,6 +661,7 @@ def test_an_address_in_a_new_hour_starts_again(monkeypatch):
     assert submit().status_code == 429
     later = contact.now() + 3600
     monkeypatch.setattr(contact, "now", lambda: later)
+    monkeypatch.setattr(ratelimit, "time", SimpleNamespace(time=lambda: later))
 
     assert submit().status_code == 201
 
@@ -872,7 +874,9 @@ def private_in(text):
     return [word for word in PRIVATE_WORDS if word in text]
 
 
-def test_logs_never_hold_personal_data(caplog):
+def test_logs_never_hold_personal_data(caplog, settings):
+    # Room for every POST, so the contact limit's own refusal is logged too.
+    settings.PUBLIC_POST_PER_MINUTE = 100
     caplog.set_level(logging.DEBUG)
     personal = {"name": PRIVATE_NAME, "email": PRIVATE_EMAIL, "body": PRIVATE_BODY}
     submit(ip=PRIVATE_ADDRESS, **personal)
