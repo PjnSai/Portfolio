@@ -10,6 +10,7 @@ download it.
 
 import logging
 
+from django.conf import settings
 from django.http import JsonResponse, StreamingHttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
@@ -181,7 +182,7 @@ LINK_FIELDS = {"turnstile"}
 def public_status(request):
     if request.GET:
         return responses.bad_request()
-    wait = ratelimit.public_cap(request)
+    wait = ratelimit.public_cap(request, "cv-status", settings.CV_STATUS_PER_MINUTE)
     if wait:
         return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     return JsonResponse(cv.status(), headers={"Cache-Control": STATUS_CACHE})
@@ -209,10 +210,12 @@ def public_link(request):
 
 
 def _link(data, address):
+    # Counted before anything is read from the database, so a refusal costs
+    # no query.
+    cv.count_link_attempt(address)
     item = cv.live()
     if not cv.switches()["view"] or item is None:
         return responses.forbidden()
-    cv.count_link_attempt(address)
     if not form.passes_turnstile(data.get("turnstile")):
         log.info("cv link outcome=bad_challenge")
         return abuse.refused(abuse.TURNSTILE_FAILED, responses.bad_challenge())
@@ -228,15 +231,18 @@ def public_file(request, token):
     attachment for a download link, each only while its switches are on. A
     bad, changed, expired or outdated link gets the same plain 404. The visit
     is logged, with its kind, once the file is in hand and before it is sent;
-    if the log cannot be written, nothing is sent."""
+    if the log cannot be written, nothing is sent. A link works LINK_USES
+    times; after that it gets the same 404."""
     found = cv.linked(token)
     if found is None or request.GET:
         return responses.not_found()
     purpose, binding = found
-    wait = ratelimit.public_cap(request)
+    wait = ratelimit.public_cap(request, "cv-file", settings.CV_FILE_PER_MINUTE)
     if wait:
         return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     try:
+        if not cv.use_link(token):
+            return responses.not_found()
         if not cv.link_allowed(purpose, cv.switches()):
             return responses.forbidden()
         item = cv.is_live_binding(binding)
@@ -280,10 +286,7 @@ def public_request(request):
         )
     except contact.Limited as limit:
         log.info("cv request outcome=rate_limited")
-        return abuse.refused(
-            abuse.RATE_LIMITED,
-            responses.limited(limit.seconds, responses.TOO_MANY_MESSAGES),
-        )
+        return form.limited(limit)
     except (*UNAVAILABLE, turnstile.Unavailable) as error:
         return form.unavailable(error)
 

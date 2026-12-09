@@ -101,16 +101,17 @@ def public_post_cap(request):
     return None
 
 
-def public_cap(request):
-    """Seconds to wait if this client is over the public per-minute cap, else
-    None. With Redis down there is no count, and the read goes ahead."""
+def public_cap(request, route, limit):
+    """Seconds to wait if this client is over a public read's per-minute cap,
+    else None. Each route has its own counter. With Redis down there is no
+    count, and the read goes ahead."""
     now = time.time()
     try:
-        count = _increment(f"public:{client_key(request)}:{int(now // 60)}", 60)
+        count = _increment(f"public:{route}:{client_key(request)}:{int(now // 60)}", 60)
     except redis.RedisError as error:
         log.warning("public rate limit skipped: %s", type(error).__name__)
         return None
-    if count > settings.PUBLIC_REQUESTS_PER_MINUTE:
+    if count > limit:
         return 60 - int(now % 60)
     return None
 

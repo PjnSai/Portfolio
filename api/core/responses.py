@@ -96,11 +96,13 @@ def method_not_allowed(methods):
 
 TOO_MANY_REQUESTS = "Too many requests."
 TOO_MANY_MESSAGES = "Too many messages. Please try again later."
+INBOX_FULL = "The inbox is full for today. Please try again tomorrow."
 
 
 def limited(retry_after, detail=TOO_MANY_REQUESTS):
     """Every 429. The words may suit the route, but the shape is always the
-    same and never names the limit that was reached."""
+    same and never names a limit that one visitor reached. The inbox-full
+    words name the site-wide daily limit, by decision."""
     return JsonResponse(
         {"detail": detail, "code": "rate_limited"},
         status=429,

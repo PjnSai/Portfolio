@@ -1228,3 +1228,19 @@ Joining saves no JS (the counted inline JS is gzipped together either way) and 2
 **Privacy check matched media ids as phone numbers.** `core/privacy.py` read some random UUIDs as UK phone numbers (digits such as `08654360-4961`), about 1 in 900 ids. Publishing a section with such an image returned 409 `privacy_check`: in CI this made `test_published_images_are_public_and_cached_for_good` fail now and then, and for the owner it asked for a confirmation that was not needed. A string that is exactly a UUID is now skipped; a real phone number typed next to an id is still reported (new tests in `tests/test_privacy_check.py`). The `publish_project_with` helper in `tests/test_media.py` now asserts the publish returned 200, so the same cause would fail at the publish with the response shown.
 
 **Web base image and Trivy.** The web image's distroless base is pinned to the newest `:nonroot` digest, which has OpenSSL 3.5.10, so the two OpenSSL entries in `.trivyignore` are removed. That image still has libc6 2.41-12+deb13u5, and CVE-2026-136270 (HIGH) is fixed in deb13u6, so one temporary entry for it is added, expiring 2026-12-18. Re-check the base image on 2026-12-11 and 2026-12-14; when it has deb13u6, update the digest and delete the entry.
+
+## Cheaper refusals: own counters, lower form limits, CV link uses and a full inbox (audit B1c)
+
+Refused requests must cost little on the free tiers (Upstash Redis counts commands; Neon wakes on any query).
+
+**Own counters for public reads.** `GET /api/v1/site` 20 a minute per address, the public images 60, the CV status 10 and the CV file route 20, each with its own Redis counter (`PUBLIC_SITE_PER_MINUTE`, `PUBLIC_MEDIA_PER_MINUTE`, `CV_STATUS_PER_MINUTE`, `CV_FILE_PER_MINUTE`). They replace the shared `PUBLIC_REQUESTS_PER_MINUTE` (120), which no route used any more and is removed. All four are listed in the fixed limits.
+
+**Form limits.** Contact form and CV request: 3 an hour per address (was 5) and a new fixed 6 a day per address (`CONTACT_PER_ADDRESS_PER_DAY`, a Redis bucket, not editable, listed in the fixed limits); 2 a day per email address (was 3); 15 messages stored a day (was 25); 10 spam stored a day (was 20); 4 seconds before the form can be sent (was 3). The owner-editable ones are defaults from settings; the columns hold no default, so no migration. CV view links: 5 an hour per address (was 10), 100 views a day for the site (was 200).
+
+**A CV link works 3 times.** Each use is counted in Redis under a hash of the link's token, for as long as a link lasts (60 s). A used-up link gets the same 404 as an expired one. If the count cannot be taken the file is not sent (503). Each link's signed value now has a random part: before, links for the same version and purpose made in the same second were the same token and would have shared their uses.
+
+**Counters before database reads on the CV routes.** The status, `/cv/link` and file routes count the address before any query, so a refused request runs none (tested with `django_assert_num_queries(0)`). The view log is not batched and the switches are not cached: a view that cannot be logged is still not sent.
+
+**A full inbox.** The message that fills the day's cap raises one `inbox_full` alert (not required, so it uses the email budget and the daily alert cap); the alert row is one write a day. Before Turnstile the form reads the day's counter once and, if the inbox is already full, answers 429 at once with "The inbox is full for today. Please try again tomorrow." The contact form still reads its limits (one SELECT) before counting.
+
+**The contact form's limits are not cached.** The form reads the owner-editable limits once per request (one SELECT) before it counts the address. This is not cached on purpose: a refused form costs that one query, bounded by the public POST cap of 6 a minute per address, and it is revisited only if it shows up as a real cost.

@@ -101,7 +101,7 @@ def test_a_blocked_sender_never_reaches_the_daily_cap(settings):
     for n in range(30):
         submit(email=BLOCKED, ip=f"198.51.100.{n}")
 
-    assert [submit(ip=f"198.51.101.{n}").status_code for n in range(25)] == [201] * 25
+    assert [submit(ip=f"198.51.101.{n}").status_code for n in range(15)] == [201] * 15
 
 
 def test_the_block_is_checked_after_turnstile():

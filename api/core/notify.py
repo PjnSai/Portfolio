@@ -187,6 +187,7 @@ EMAIL_TEXT = {
     "failed_sign_ins": ("Failed sign-ins", _alert("failed_sign_ins")),
     "rate_limit_storm": ("Many requests refused", _alert("rate_limit_storm")),
     "error_spike": ("Server errors", _alert("error_spike")),
+    "inbox_full": ("Inbox full for today", _alert("inbox_full")),
     "sessions_revoked": (
         "Sessions ended",
         lambda c: f"Every admin session was ended ({_count(c, 'count')} in all).",

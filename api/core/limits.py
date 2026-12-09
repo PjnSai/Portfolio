@@ -90,7 +90,11 @@ def fixed():
         return int(delta.total_seconds() // 60)
 
     rows = [
-        ("public_requests_per_minute", settings.PUBLIC_REQUESTS_PER_MINUTE, "count"),
+        ("public_site_per_minute", settings.PUBLIC_SITE_PER_MINUTE, "count"),
+        ("public_media_per_minute", settings.PUBLIC_MEDIA_PER_MINUTE, "count"),
+        ("cv_status_per_minute", settings.CV_STATUS_PER_MINUTE, "count"),
+        ("cv_file_per_minute", settings.CV_FILE_PER_MINUTE, "count"),
+        ("contact_per_address_per_day", settings.CONTACT_PER_ADDRESS_PER_DAY, "count"),
         ("admin_requests_per_minute", settings.ADMIN_REQUESTS_PER_MINUTE, "count"),
         ("sign_in_failures_per_client", settings.LOGIN_MAX_FAILURES, "count"),
         ("sign_in_failures_overall", settings.LOGIN_GLOBAL_MAX_FAILURES, "count"),

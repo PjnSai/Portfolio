@@ -445,7 +445,7 @@ def test_a_filled_honeypot_is_quarantined():
     assert_quarantined(response, reference)
 
 
-def test_a_form_sent_in_under_three_seconds_is_quarantined():
+def test_a_form_sent_in_under_four_seconds_is_quarantined():
     reference = reference_success()
 
     response = submit(age=1)
@@ -453,7 +453,7 @@ def test_a_form_sent_in_under_three_seconds_is_quarantined():
     assert_quarantined(response, reference)
 
 
-def test_a_form_sent_after_three_seconds_is_not():
+def test_a_form_sent_after_four_seconds_is_not():
     assert submit(age=4).status_code == 201
 
     assert stored()[0].status == "new"
@@ -606,15 +606,15 @@ def test_a_form_with_no_time_field_at_all_is_a_rushed_form():
     assert_quarantined(send(client, body), reference)
 
 
-@pytest.mark.parametrize("milliseconds", [0, 1, 2999])
-def test_under_three_seconds_is_rushed(milliseconds):
+@pytest.mark.parametrize("milliseconds", [0, 1, 3999])
+def test_under_four_seconds_is_rushed(milliseconds):
     submit(elapsed=milliseconds)
 
     assert stored()[0].status == "spam"
 
 
-@pytest.mark.parametrize("milliseconds", [3000, 3001, 60_000, 7 * 24 * 3600 * 1000])
-def test_three_seconds_or_more_is_fine(milliseconds):
+@pytest.mark.parametrize("milliseconds", [4000, 4001, 60_000, 7 * 24 * 3600 * 1000])
+def test_four_seconds_or_more_is_fine(milliseconds):
     submit(elapsed=milliseconds)
 
     assert stored()[0].status == "new"
@@ -640,14 +640,14 @@ def post_many(count, **fixed):
     return [submit(**fixed).status_code for _ in range(count)]
 
 
-def test_five_messages_an_hour_per_address():
-    assert post_many(5) == [201] * 5
+def test_three_messages_an_hour_per_address():
+    assert post_many(3) == [201] * 3
 
     response = submit()
 
     assert response.status_code == 429
     assert int(response["Retry-After"]) >= 1
-    assert len(stored()) == 5
+    assert len(stored()) == 3
 
 
 def test_another_address_is_not_affected():
@@ -666,19 +666,19 @@ def test_an_address_in_a_new_hour_starts_again(monkeypatch):
     assert submit().status_code == 201
 
 
-def test_three_messages_a_day_per_email():
+def test_two_messages_a_day_per_email():
     sent = [
         submit(ip=f"203.0.113.{n}", email="same@example.com").status_code
-        for n in range(1, 4)
+        for n in range(1, 3)
     ]
 
-    assert sent == [201] * 3
+    assert sent == [201] * 2
     assert submit(ip="203.0.113.50", email="same@example.com").status_code == 429
     assert submit(ip="203.0.113.50", email="different@example.com").status_code == 201
 
 
 def test_the_email_limit_ignores_case():
-    for n, email in enumerate(["A@Example.com", "a@EXAMPLE.com", "a@example.com"]):
+    for n, email in enumerate(["A@Example.com", "a@EXAMPLE.com"]):
         assert submit(ip=f"203.0.113.{n + 1}", email=email).status_code == 201
 
     assert submit(ip="203.0.113.50", email=" A@example.COM ").status_code == 429
@@ -696,19 +696,19 @@ def test_a_daily_cap_for_everyone(settings):
 def test_the_default_limits():
     from django.conf import settings
 
-    assert settings.CONTACT_DAILY_CAP == 25
-    assert settings.CONTACT_PER_ADDRESS_PER_HOUR == 5
-    assert settings.CONTACT_PER_EMAIL_PER_DAY == 3
-    assert settings.CONTACT_MIN_SECONDS == 3
+    assert settings.CONTACT_DAILY_CAP == 15
+    assert settings.CONTACT_PER_ADDRESS_PER_HOUR == 3
+    assert settings.CONTACT_PER_EMAIL_PER_DAY == 2
+    assert settings.CONTACT_MIN_SECONDS == 4
     assert settings.RETENTION_SPAM_DAYS == 30
     assert settings.RETENTION_MESSAGE_DAYS == 365
     assert settings.CONTACT_SPAM_THRESHOLD == 100
 
 
 def test_every_limit_gives_the_same_answer():
-    ip_limited = (post_many(5), submit())[1]
+    ip_limited = (post_many(3), submit())[1]
     cache.client().flushdb()
-    for n in range(3):
+    for n in range(2):
         submit(ip=f"203.0.113.{n + 10}", email="e@example.com")
     email_limited = submit(ip="203.0.113.80", email="e@example.com")
 
@@ -743,21 +743,21 @@ def test_quarantined_messages_do_not_count_towards_the_daily_cap(settings):
 
 
 def test_quarantined_messages_count_towards_the_address_limit():
-    for _ in range(5):
+    for _ in range(3):
         assert submit(website="x").status_code == 201
 
     assert submit().status_code == 429
 
 
 def test_quarantined_messages_count_towards_the_email_limit():
-    for n in range(3):
+    for n in range(2):
         submit(ip=f"203.0.113.{n + 1}", email="bot@example.com", website="x")
 
     assert submit(ip="203.0.113.9", email="bot@example.com").status_code == 429
 
 
 def test_refused_attempts_still_count_for_the_address():
-    for _ in range(5):
+    for _ in range(3):
         submit(turnstile="wrong")
 
     assert submit().status_code == 429
@@ -773,7 +773,7 @@ def test_contact_limits_use_their_own_buckets():
 
 
 def test_contact_traffic_does_not_use_up_the_public_read_limit(settings):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 2
+    settings.PUBLIC_SITE_PER_MINUTE = 2
     post_many(5)
     client = visitor()
 
@@ -788,7 +788,7 @@ def test_contact_traffic_does_not_use_up_the_public_read_limit(settings):
 
 
 def test_the_public_read_limit_does_not_apply_to_the_form(settings):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 1
+    settings.PUBLIC_SITE_PER_MINUTE = 1
     client = visitor()
     for _ in range(3):
         client.get("/api/v1/site", secure=True, headers={"Cf-Connecting-Ip": ADDRESS})
@@ -798,7 +798,7 @@ def test_the_public_read_limit_does_not_apply_to_the_form(settings):
 
 def test_an_address_that_is_not_one_cannot_pick_a_fresh_bucket():
     # Anything that is not an address falls back to the connection's own.
-    for n in range(5):
+    for n in range(3):
         submit(ip=f"not an address {n}")
 
     assert submit(ip="still not one").status_code == 429

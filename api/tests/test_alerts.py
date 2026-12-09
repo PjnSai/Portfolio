@@ -199,7 +199,7 @@ def test_a_vital_action_request_raises_an_alert(elevated):
 
 
 def test_a_rate_limit_storm_raises_one_alert(client, few):
-    few.PUBLIC_REQUESTS_PER_MINUTE = 0
+    few.PUBLIC_SITE_PER_MINUTE = 0
     for _ in range(2):
         public_read(client)
     assert kinds() == []
@@ -338,7 +338,7 @@ def test_no_alert_or_alert_log_holds_personal_data(
     api, new_api, elevated, passkey, few, caplog
 ):
     caplog.set_level(logging.INFO)
-    few.PUBLIC_REQUESTS_PER_MINUTE = 0
+    few.PUBLIC_SITE_PER_MINUTE = 0
     few.CONTACT_PER_ADDRESS_PER_HOUR = 0
     for _ in range(3):
         new_api().login(passkey, origin=EVIL)

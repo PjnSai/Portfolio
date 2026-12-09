@@ -110,9 +110,12 @@ CSRF_FAILURE_VIEW = "core.responses.csrf_failure"
 BOOTSTRAP_TOKEN_SHA256 = os.environ.get("BOOTSTRAP_TOKEN_SHA256", "")
 
 ADMIN_REQUESTS_PER_MINUTE = 300
-# Per client, for GET /api/v1/site and the public images together. The edge
-# serves nearly all of these; this catches what gets past it.
-PUBLIC_REQUESTS_PER_MINUTE = 120
+# Per client, each public read with its own counter. The edge serves nearly
+# all of these; this catches what gets past it.
+PUBLIC_SITE_PER_MINUTE = 20
+PUBLIC_MEDIA_PER_MINUTE = 60
+CV_STATUS_PER_MINUTE = 10
+CV_FILE_PER_MINUTE = 20
 # Per client, every POST to a public route, counted before any other check.
 PUBLIC_POST_PER_MINUTE = 6
 LOGIN_MAX_FAILURES = 5
@@ -122,20 +125,22 @@ ADMIN_MAX_PASSKEYS = 5
 LOGIN_GLOBAL_MAX_FAILURES = 20
 
 # Contact form (core.contact). Its limits have their own Redis buckets, apart
-# from PUBLIC_REQUESTS_PER_MINUTE. The address is the client address from
+# from the public read limits. The address is the client address from
 # Cf-Connecting-Ip; see ratelimit.client_address for how far that is trusted.
 # Used until the owner saves their own in the admin (core.retention).
 RETENTION_SPAM_DAYS = 30
 RETENTION_MESSAGE_DAYS = 365
 # A message scoring this many (0 to 100) from the bot checks is quarantined.
 CONTACT_SPAM_THRESHOLD = 100
-CONTACT_PER_ADDRESS_PER_HOUR = 5
-CONTACT_PER_EMAIL_PER_DAY = 3
+CONTACT_PER_ADDRESS_PER_HOUR = 3
+# Fixed, not editable by the owner.
+CONTACT_PER_ADDRESS_PER_DAY = 6
+CONTACT_PER_EMAIL_PER_DAY = 2
 # Messages that are not spam, a day. Spam that is stored has its own cap; past
 # it, spam is answered as received but not stored.
-CONTACT_DAILY_CAP = 25
-CONTACT_SPAM_DAILY_CAP = 20
-CONTACT_MIN_SECONDS = 3
+CONTACT_DAILY_CAP = 15
+CONTACT_SPAM_DAILY_CAP = 10
+CONTACT_MIN_SECONDS = 4
 CONTACT_MAX_LINKS = 2
 # How long a blocked sender stays blocked unless the owner renews it.
 BLOCKLIST_MONTHS = 12
@@ -210,8 +215,8 @@ CV_MAX_BYTES = 5 * 1024 * 1024
 # View links: per client an hour (before the human check), and for the whole
 # site a day (only visitors who passed it). Copy requests share the contact
 # form's limits.
-CV_VIEW_PER_ADDRESS_PER_HOUR = 10
-CV_VIEW_DAILY_CAP = 200
+CV_VIEW_PER_ADDRESS_PER_HOUR = 5
+CV_VIEW_DAILY_CAP = 100
 FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.MemoryFileUploadHandler"]
 FILE_UPLOAD_MAX_MEMORY_SIZE = MEDIA_MAX_BYTES + 65_536
 DATA_UPLOAD_MAX_NUMBER_FILES = 1

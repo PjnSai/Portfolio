@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import logging
 import re
+import secrets
 import time
 
 from django.conf import settings
@@ -310,12 +311,13 @@ def instant_download(on, item):
 # /cv/request to download it. Each is signed for its purpose alone, so one
 # never works as the other, and bound to the live version by a keyed hash of
 # its id, so it names no id and stops working as soon as another version goes
-# live.
+# live. A random part makes every link its own, so each has its own uses.
 
 VIEW = "view"
 DOWNLOAD = "download"
 LINK_SALTS = {VIEW: "core.cv.view-link", DOWNLOAD: "core.cv.download-link"}
 LINK_SECONDS = 60
+LINK_USES = 3
 TOKEN_MAX = 200
 HOUR = 3600
 DAY = 86400
@@ -356,7 +358,7 @@ def _signer(purpose):
 
 
 def link_token(item, purpose=VIEW):
-    return _signer(purpose).sign(_binding(item))
+    return _signer(purpose).sign(f"{_binding(item)}.{secrets.token_urlsafe(9)}")
 
 
 def link(item, purpose=VIEW):
@@ -373,10 +375,19 @@ def linked(token):
         return None
     for purpose in LINK_SALTS:
         try:
-            return purpose, _signer(purpose).unsign(token, max_age=LINK_SECONDS)
+            value = _signer(purpose).unsign(token, max_age=LINK_SECONDS)
+            return purpose, value.split(".", 1)[0]
         except signing.BadSignature:
             continue
     return None
+
+
+def use_link(token):
+    """Count one use of a link; False once it has been used LINK_USES times.
+    The count is kept under a hash of the token for as long as a link lasts.
+    Raises if Redis is down, so the file is not sent."""
+    key = hashlib.sha256(token.encode()).hexdigest()
+    return ratelimit.hit(f"cv:link-use:{key}", LINK_SECONDS) <= LINK_USES
 
 
 def link_allowed(purpose, on):

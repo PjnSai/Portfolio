@@ -470,8 +470,17 @@ def main():
     # seconds, near the per-minute cap of 300. The cap stays on, set higher
     # here only; tests/test_guard.py checks the cap itself.
     settings.ADMIN_REQUESTS_PER_MINUTE = 1200
-    # Every page load fetches the images from the API directly, with no edge.
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 5000
+    # Every page load fetches the site and images from the API directly, with
+    # no edge, and many tests read the CV status and open CV links.
+    settings.PUBLIC_SITE_PER_MINUTE = 5000
+    settings.PUBLIC_MEDIA_PER_MINUTE = 5000
+    settings.CV_STATUS_PER_MINUTE = 5000
+    settings.CV_FILE_PER_MINUTE = 5000
+    # Many tests store messages and open CV links in one run; production is
+    # 15 messages, 10 stored spam and 100 CV views a day.
+    settings.CONTACT_DAILY_CAP = 200
+    settings.CONTACT_SPAM_DAILY_CAP = 200
+    settings.CV_VIEW_DAILY_CAP = 2000
     # The forms are posted from many tests in a few seconds; production is 6.
     settings.PUBLIC_POST_PER_MINUTE = 5000
 

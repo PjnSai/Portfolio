@@ -4,6 +4,7 @@ document and the cache purge status."""
 import hashlib
 import logging
 
+from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.utils.cache import get_conditional_response
 from django.views.decorators.csrf import csrf_exempt
@@ -193,7 +194,7 @@ def cache_purge(request):
 def public_file(request, name):
     """A published image. Anything else, including a valid name for an image
     that is not on the site, is a plain 404."""
-    wait = ratelimit.public_cap(request)
+    wait = ratelimit.public_cap(request, "media", settings.PUBLIC_MEDIA_PER_MINUTE)
     if wait:
         return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     item = media.find_variant(name)
@@ -207,7 +208,7 @@ def public_file(request, name):
 def public_site(request):
     if request.GET:
         return responses.bad_request()
-    wait = ratelimit.public_cap(request)
+    wait = ratelimit.public_cap(request, "site", settings.PUBLIC_SITE_PER_MINUTE)
     if wait:
         return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     response = JsonResponse(

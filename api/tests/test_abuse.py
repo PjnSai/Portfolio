@@ -163,7 +163,8 @@ def test_a_flush_with_nothing_held_runs_no_query(django_assert_num_queries):
 def test_a_refused_public_read_runs_no_query(
     client, settings, path, django_assert_num_queries
 ):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.PUBLIC_SITE_PER_MINUTE = 0
+    settings.CV_STATUS_PER_MINUTE = 0
 
     with django_assert_num_queries(0):
         response = public_get(client, path)
@@ -175,7 +176,7 @@ def test_a_refused_public_read_runs_no_query(
 def test_the_guard_flushes_on_the_first_request_after_a_minute(
     client, settings, monkeypatch
 ):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.CV_STATUS_PER_MINUTE = 0
     now = [1000.0]
     monkeypatch.setattr(abuse, "_clock", lambda: now[0])
     abuse._last_flush = now[0]
@@ -320,7 +321,7 @@ def test_the_admin_summary_flushes_this_process_first(signed_in):
 
 
 def test_contact_rate_limit_counts_once(settings):
-    for _ in range(5):
+    for _ in range(3):
         assert submit().status_code == 201
     clear_counts()
 
@@ -412,7 +413,7 @@ def test_a_good_message_counts_nothing():
 
 
 def test_public_read_cap_counts_once(client, settings):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 1
+    settings.PUBLIC_SITE_PER_MINUTE = 1
     public_get(client, "/api/v1/site")
     clear_counts()
 
@@ -424,7 +425,8 @@ def test_public_read_cap_counts_once(client, settings):
 
 @pytest.mark.parametrize("path", ["/api/v1/cv", "/api/v1/media/" + "0" * 32 + ".webp"])
 def test_other_public_read_caps_count_once(client, settings, path):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.CV_STATUS_PER_MINUTE = 0
+    settings.PUBLIC_MEDIA_PER_MINUTE = 0
 
     response = public_get(client, path)
 
@@ -591,7 +593,7 @@ def test_guard_answer_is_the_same_when_counting_fails(api, monkeypatch):
 def test_rate_limit_answer_is_the_same_when_counting_fails(
     client, settings, monkeypatch
 ):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.PUBLIC_SITE_PER_MINUTE = 0
     _counting_down(monkeypatch)
 
     response = public_get(client, "/api/v1/site")
@@ -698,7 +700,7 @@ def test_summary_holds_no_address_email_or_text(signed_in, settings):
     submit(email="blocked@example.com", body="Secret words in the message body.")
     submit(website="x", body="Other secret words in a body.", ip="198.51.100.9")
     submit(turnstile="fails")
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.PUBLIC_SITE_PER_MINUTE = 0
     visitor().get("/api/v1/site", secure=True, headers={"Cf-Connecting-Ip": ADDRESS})
 
     text = signed_in.get("/abuse").content.decode()

@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils import timezone
 
-from core import cache, ratelimit, retention
+from core import alerts, cache, notify, ratelimit, retention
 from core.models import ContactMessage
 
 DAY = 86400
@@ -164,6 +164,10 @@ class Limited(Exception):
         self.seconds = seconds
 
 
+class InboxFull(Limited):
+    """Today's cap for messages that are not spam is reached."""
+
+
 def _window(seconds):
     start = int(now() // seconds)
     return start, int(seconds - (now() % seconds)) or 1
@@ -180,7 +184,18 @@ def _over(bucket, seconds, limit):
 
 
 def count_attempt(address, values):
-    _over(f"address:{address_hash(address)}", HOUR, values["per_address_per_hour"])
+    key = address_hash(address)
+    _over(f"address:{key}", HOUR, values["per_address_per_hour"])
+    _over(f"address:day:{key}", DAY, settings.CONTACT_PER_ADDRESS_PER_DAY)
+
+
+def check_inbox(values):
+    """Refuse at once if today's cap for messages that are not spam is
+    already reached: one read, before the human check is paid for."""
+    window, left = _window(DAY)
+    count = cache.client().get(f"contact:human:{window}")
+    if count is not None and int(count) >= values["human_daily_cap"]:
+        raise InboxFull(left)
 
 
 def count_email(email, values):
@@ -196,7 +211,14 @@ def count_daily(spam, values):
         window, _ = _window(DAY)
         count = ratelimit.hit(f"contact:spam:{window}", DAY)
         return count <= values["spam_daily_cap"]
-    _over("human", DAY, values["human_daily_cap"])
+    window, left = _window(DAY)
+    count = ratelimit.hit(f"contact:human:{window}", DAY)
+    cap = values["human_daily_cap"]
+    # The message that fills the inbox tells the owner, once a day.
+    if count == cap:
+        notify.send_if_possible(alerts.INBOX_FULL, count=cap)
+    if count > cap:
+        raise Limited(left)
     return True
 
 

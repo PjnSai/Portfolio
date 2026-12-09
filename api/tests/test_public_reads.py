@@ -65,9 +65,14 @@ def test_admin_routes_stay_no_store(api):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("path", [SITE, MEDIA])
-def test_public_reads_are_capped_per_client_with_retry_after(client, settings, path):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 3
+@pytest.mark.parametrize(
+    "setting,path",
+    [("PUBLIC_SITE_PER_MINUTE", SITE), ("PUBLIC_MEDIA_PER_MINUTE", MEDIA)],
+)
+def test_public_reads_are_capped_per_client_with_retry_after(
+    client, settings, setting, path
+):
+    setattr(settings, setting, 3)
     for _ in range(3):
         assert client.get(path).status_code in (200, 404)
 
@@ -81,7 +86,7 @@ def test_public_reads_are_capped_per_client_with_retry_after(client, settings, p
 
 @pytest.mark.django_db
 def test_the_cap_is_per_client(client, settings):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 1
+    settings.PUBLIC_SITE_PER_MINUTE = 1
     client.get(SITE, headers={"Cf-Connecting-Ip": "192.0.2.1"})
 
     other = Client().get(SITE, headers={"Cf-Connecting-Ip": "192.0.2.2"})
@@ -93,7 +98,7 @@ def test_the_cap_is_per_client(client, settings):
 @pytest.mark.parametrize("url", ["redis://127.0.0.1:1/0", ""])
 def test_public_reads_answer_when_redis_is_down(client, settings, url):
     settings.REDIS_URL = url
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 1
+    settings.PUBLIC_SITE_PER_MINUTE = 1
 
     for _ in range(3):
         assert client.get(SITE).status_code == 200

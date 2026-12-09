@@ -44,12 +44,16 @@ def submit(request):
         return accept(data, values, ratelimit.client_address(request))
     except contact.Limited as limit:
         _logged("rate_limited")
-        return abuse.refused(
-            abuse.RATE_LIMITED,
-            responses.limited(limit.seconds, responses.TOO_MANY_MESSAGES),
-        )
+        return limited(limit)
     except (*UNAVAILABLE, turnstile.Unavailable) as error:
         return unavailable(error)
+
+
+def limited(limit):
+    """The refusal for a contact.Limited, from this form or a CV request."""
+    full = isinstance(limit, contact.InboxFull)
+    detail = responses.INBOX_FULL if full else responses.TOO_MANY_MESSAGES
+    return abuse.refused(abuse.RATE_LIMITED, responses.limited(limit.seconds, detail))
 
 
 def read_json(request, fields=FIELDS):
@@ -99,6 +103,7 @@ def accept(
     sender."""
     limits = contact_limits.effective()
     contact.count_attempt(address, limits)
+    contact.check_inbox(limits)
     if not passes_turnstile(data.get("turnstile")):
         _logged("bad_challenge")
         return abuse.refused(abuse.TURNSTILE_FAILED, responses.bad_challenge())
