@@ -13,9 +13,9 @@ from django.test import RequestFactory
 from django.utils import timezone
 
 from core import abuse, alerts, cache, notify
-from core.models import AbuseCount, Alert, AuditLog, PendingAction
+from core.models import Alert, AuditLog, PendingAction
 from tests.authenticator import SoftAuthenticator
-from tests.conftest import mature, new_message
+from tests.conftest import abuse_count, mature, new_message
 from tests.notifiers import Recorder
 from tests.test_contact import ADDRESS, submit
 from tests.test_login import bootstrap
@@ -416,9 +416,7 @@ def test_a_vital_action_goes_ahead_when_its_alert_cannot_be_recorded(
     assert AuditLog.objects.filter(event="vital_action_requested").exists()
     assert "vital_action_requested" in [e for e, _ in Recorder.sent]
     assert "notice vital_action_requested not recorded: DatabaseError" in caplog.text
-    assert (
-        AbuseCount.objects.get(day=abuse.today(), kind=abuse.NOTICE_FAILED).count == 1
-    )
+    assert abuse_count(abuse.NOTICE_FAILED) == 1
 
 
 def test_a_new_passkey_is_kept_when_its_alert_cannot_be_recorded(
@@ -436,9 +434,7 @@ def test_a_new_passkey_is_kept_when_its_alert_cannot_be_recorded(
     )
 
     assert response.status_code == 200
-    assert (
-        AbuseCount.objects.get(day=abuse.today(), kind=abuse.NOTICE_FAILED).count == 1
-    )
+    assert abuse_count(abuse.NOTICE_FAILED) == 1
 
 
 def test_a_failed_sign_in_answers_the_same_when_alerting_fails(

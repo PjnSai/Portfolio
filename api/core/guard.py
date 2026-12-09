@@ -73,6 +73,12 @@ class GuardMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        response = self._respond(request)
+        # After the view and any transaction it ran in; at most once a minute.
+        abuse.flush_if_due()
+        return response
+
+    def _respond(self, request):
         try:
             refusal = self._check(request)
         except UNAVAILABLE as error:

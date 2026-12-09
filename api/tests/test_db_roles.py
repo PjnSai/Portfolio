@@ -364,6 +364,7 @@ def test_app_role_can_count_abuse_but_never_rewrite_a_day(roles):
     with as_app() as cursor:
         abuse.count(abuse.SPAM)
         abuse.count(abuse.SPAM)
+        abuse.flush()
         assert AbuseCount.objects.get(day=abuse.today(), kind="spam").count == 2
         denied(cursor, "UPDATE abuse_counts SET kind = 'other'")
         denied(cursor, "UPDATE abuse_counts SET day = '2020-01-01'")

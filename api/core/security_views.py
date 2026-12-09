@@ -59,6 +59,8 @@ def abuse_summary(request):
         if params["kind"] not in abuse.KINDS:
             return responses.bad_request()
         kinds = (params["kind"],)
+    # This process's counts only; other workers write theirs within a minute.
+    abuse.flush()
     return JsonResponse(abuse.summary(start, end, kinds))
 
 
