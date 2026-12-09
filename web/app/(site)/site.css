@@ -123,14 +123,9 @@ html[data-theme="dark"]:has(.site) {
   }
 }
 
-/* Smooth only once NavEnhancer has run. Set from the start, it also animates
-   the browser's own jump to a #fragment on load, so a page opened at
-   /#contact paints the hero first and reaches the section only later. */
-@media (prefers-reduced-motion: no-preference) {
-  html:has(.nav[data-enhanced]) {
-    scroll-behavior: smooth;
-  }
-}
+/* No page-wide scroll-behavior: smooth. It also animated the browser's own
+   scrolls (focus, the scroll before a click), so a press could land while the
+   page was still moving. Scripts that glide on purpose say so in their call. */
 
 .site :focus-visible {
   outline: 3px solid var(--fg);

@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { CvViewerProps } from "@/components/public/CvViewer";
 import { type Checker, createChecker, loadTurnstile } from "@/lib/public/contact";
 import { VIEW_CHECK_FAILED_TEXT } from "@/lib/public/cv";
-import { askForCv } from "@/lib/public/cv-ask";
+import { askForCv, towardsForm } from "@/lib/public/cv-ask";
 import { pageStatus } from "@/lib/public/cv-status";
 
 export const CHECKING_TEXT = "Checking that you are human…";
@@ -82,7 +82,7 @@ export async function openPreview(options: Options): Promise<void> {
     busy = false;
     button.disabled = false;
     if (toForm && form) {
-      form.scrollIntoView({ block: "center" });
+      form.scrollIntoView({ block: "center", behavior: towardsForm() });
       askForCv();
     } else {
       // The button itself, not whatever had focus: Safari does not focus a

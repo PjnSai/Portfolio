@@ -6,7 +6,12 @@
 // transition, so focus never lands in a hidden or half-drawn section. Focus
 // from a pointer press does not move the section: the press would land on one
 // element and the release on another, and the click would be lost. That
-// section finishes its normal reveal after the pointer is released.
+// section finishes its normal reveal after the pointer is released. A press on
+// a section whose reveal is running pauses it until the release, for the same
+// reason.
+
+/** The longest a press can keep a section paused or held back. */
+export const RELEASE_LIMIT_MS = 1500;
 
 export function setupSectionMotion(doc: Document = document): () => void {
   const win = doc.defaultView;
@@ -47,15 +52,35 @@ export function setupSectionMotion(doc: Document = document): () => void {
 
   let pressed = false;
   const held = new Set<Element>();
-  const onPress = () => {
+  // A press inside a section that is still moving stops it until the click
+  // is over, so press and release land on the same control.
+  let paused: Animation[] = [];
+  let safety = 0;
+  const onPress = (event: PointerEvent) => {
     pressed = true;
+    win.clearTimeout(safety);
+    // If the release never arrives, nothing stays paused or held for long.
+    safety = win.setTimeout(onRelease, RELEASE_LIMIT_MS);
+    const section = (event.target as Element | null)?.closest?.('[data-reveal="in"]');
+    if (!section || typeof section.getAnimations !== "function") return;
+    for (const animation of section.getAnimations()) {
+      if (animation.playState !== "running") continue;
+      animation.pause();
+      paused.push(animation);
+    }
   };
   const onRelease = () => {
     pressed = false;
+    win.clearTimeout(safety);
     const sections = Array.from(held);
+    const stopped = paused;
     held.clear();
+    paused = [];
     // After the click has been dispatched, so the box does not move under it.
-    win.setTimeout(() => sections.forEach((section) => show(section, false)));
+    win.setTimeout(() => {
+      for (const animation of stopped) if (animation.playState === "paused") animation.play();
+      sections.forEach((section) => show(section, false));
+    });
   };
   const onFocus = (event: FocusEvent) => {
     const section = (event.target as Element | null)?.closest?.("[data-reveal]");
@@ -71,10 +96,17 @@ export function setupSectionMotion(doc: Document = document): () => void {
   doc.addEventListener("pointerup", onRelease, true);
   doc.addEventListener("pointercancel", onRelease, true);
   doc.addEventListener("keydown", onRelease, true);
+  doc.addEventListener("visibilitychange", onRelease);
+  win.addEventListener("blur", onRelease);
   win.addEventListener("hashchange", onHash);
   reduce.addEventListener("change", onReduce);
   return () => {
     observer.disconnect();
+    win.clearTimeout(safety);
+    for (const animation of paused) if (animation.playState === "paused") animation.play();
+    paused = [];
+    doc.removeEventListener("visibilitychange", onRelease);
+    win.removeEventListener("blur", onRelease);
     doc.removeEventListener("focusin", onFocus);
     doc.removeEventListener("pointerdown", onPress, true);
     doc.removeEventListener("pointerup", onRelease, true);
