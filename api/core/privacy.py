@@ -9,6 +9,7 @@ PHONE = re.compile(r"(?<![\w.])(?:\+|0)[\d \-()]{8,20}\d(?![\w.])")
 POSTCODE = re.compile(
     r"\b(?:[A-Z]{1,2}[0-9][A-Z0-9]?|GIR) ?[0-9][A-Z]{2}\b", re.IGNORECASE
 )
+ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
 
 def _phones(text):
@@ -19,6 +20,9 @@ def _phones(text):
 
 
 def _found(text):
+    # An id is not typed text: digits in it can look like a phone number.
+    if ID.fullmatch(text):
+        return
     for kind, matches in (
         ("email", (m.group() for m in EMAIL.finditer(text))),
         ("phone", _phones(EMAIL.sub(" ", text))),
