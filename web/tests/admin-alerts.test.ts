@@ -67,16 +67,18 @@ describe("the alerts client", () => {
 });
 
 describe("alert kinds in words", () => {
-  it("names the five kinds and falls back for one it does not know", () => {
+  it("names the six kinds and falls back for one it does not know", () => {
     for (const kind of [
       "failed_sign_ins",
       "passkey_added",
       "vital_action_requested",
       "rate_limit_storm",
       "error_spike",
+      "inbox_full",
     ]) {
       expect(kindWords(kind)).not.toContain("_");
     }
+    expect(kindWords("inbox_full")).toBe("Inbox full for the day");
     expect(kindWords("something_new")).toBe("Other alert");
   });
 });

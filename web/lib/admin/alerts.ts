@@ -11,6 +11,7 @@ const KIND_WORDS: Record<string, string> = {
   vital_action_requested: "Vital action requested",
   rate_limit_storm: "Many requests turned away",
   error_spike: "Server errors",
+  inbox_full: "Inbox full for the day",
 };
 
 export function kindWords(kind: string): string {

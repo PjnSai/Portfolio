@@ -17,7 +17,7 @@ function limits(): Limits {
     ) as Limits["editable"],
     fixed: [
       { name: "vital_action_wait", value: 1440, unit: "minutes" },
-      { name: "sign_in_failures_per_client", value: 5, unit: "count" },
+      { name: "sign_in_step_1_failures", value: 5, unit: "count" },
       { name: "blocklist_max_entries", value: 500, unit: "count" },
     ],
   };
@@ -93,7 +93,7 @@ describe("the limits card", () => {
     const fixed = html.slice(html.indexOf("Fixed limits"));
     expect(fixed).toContain("Wait before a vital action can run");
     expect(fixed).toContain("24 hours");
-    expect(fixed).toContain("Failed sign-ins before a lock-out, per visitor");
+    expect(fixed).toContain("Failed sign-ins before pause 1");
     expect(fixed).not.toContain("<input");
     expect(fixed).toContain("cannot be changed from this page");
   });

@@ -4,7 +4,7 @@ import {
   checkLimit,
   checkLimits,
   EDITABLE_LIMITS,
-  FIXED_LABEL,
+  fixedLabel,
   fixedText,
   type LimitName,
   type Limits,
@@ -128,20 +128,35 @@ describe("checking all limits", () => {
 describe("the fixed limits", () => {
   it("has words for every name the API sends", () => {
     for (const name of [
-      "public_requests_per_minute",
+      "public_site_per_minute",
+      "public_media_per_minute",
+      "cv_status_per_minute",
+      "cv_file_per_minute",
+      "contact_per_address_per_day",
       "admin_requests_per_minute",
-      "sign_in_failures_per_client",
-      "sign_in_failures_overall",
-      "sign_in_failure_window",
-      "sign_in_lockout",
+      "sign_in_step_1_failures",
+      "sign_in_step_1_cool_down",
+      "sign_in_step_2_failures",
+      "sign_in_step_2_cool_down",
+      "sign_in_step_3_failures",
+      "sign_in_step_3_cool_down",
+      "sign_in_step_4_failures",
+      "sign_in_step_4_cool_down",
+      "sign_in_ladder_kept",
       "session_idle_timeout",
       "session_absolute_timeout",
       "passkey_confirmation_lasts",
       "vital_action_wait",
       "blocklist_max_entries",
     ]) {
-      expect(FIXED_LABEL[name]).toBeTruthy();
+      expect(fixedLabel(name)).toBeTruthy();
     }
+  });
+
+  it("words the ladder steps and has no label for an unknown name", () => {
+    expect(fixedLabel("sign_in_step_2_failures")).toBe("Failed sign-ins before pause 2");
+    expect(fixedLabel("sign_in_step_3_cool_down")).toBe("Pause 3 lasts");
+    expect(fixedLabel("sign_in_lockout")).toBeUndefined();
   });
 
   it("writes minutes as hours when they divide evenly", () => {
@@ -149,6 +164,7 @@ describe("the fixed limits", () => {
     expect(fixedText({ name: "x", value: 60, unit: "minutes" })).toBe("1 hour");
     expect(fixedText({ name: "x", value: 45, unit: "minutes" })).toBe("45 minutes");
     expect(fixedText({ name: "x", value: 1, unit: "minutes" })).toBe("1 minute");
+    expect(fixedText({ name: "x", value: 10080, unit: "minutes" })).toBe("7 days");
     expect(fixedText({ name: "x", value: 500, unit: "count" })).toBe("500");
   });
 });
