@@ -2,10 +2,9 @@
 # No HEALTHCHECK in the images: Docker Compose defines one for each service and
 # Cloud Run uses its own startup and liveness probes, so one in the image adds nothing.
 DS-0026
-# TEMPORARY, expires 2026-12-18. CVE-2026-107494 and CVE-2026-124709: OpenSSL denial of service
-# in its QUIC code, in libssl3t64 3.5.9 of the web image's base (gcr.io/distroless/nodejs24-debian13:nonroot).
-# The fix is 3.5.10, but the newest base image on 2026-12-04 still had 3.5.9. The web image only serves
-# static files with node:http (no QUIC), for Docker Compose and the demo; production is on Cloudflare Pages.
-# When the base image has 3.5.10: update the digest in web/Dockerfile and delete these lines.
-CVE-2026-107494 exp:2026-12-18
-CVE-2026-124709 exp:2026-12-18
+# TEMPORARY, expires 2026-12-18. CVE-2026-136270: libc6 in the web image's base
+# (gcr.io/distroless/nodejs24-debian13:nonroot), published 2026-12-08. The fix is 2.41-12+deb13u6,
+# but the newest base image on 2026-12-09 still has 2.41-12+deb13u5. The web image is only used for
+# Docker Compose and the demo; production is on Cloudflare Pages.
+# When the base image has deb13u6: update the digest in web/Dockerfile and delete this line.
+CVE-2026-136270 exp:2026-12-18

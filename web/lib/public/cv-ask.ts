@@ -22,3 +22,9 @@ export function onAskForCv(next: Listener): () => void {
     if (listener === next) listener = null;
   };
 }
+
+/** How the page moves to the form for a CV request: a glide, or a jump for a
+ * visitor who asks for less motion. The page has no smooth scrolling of its own. */
+export function towardsForm(win: Window = window): ScrollBehavior {
+  return win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+}

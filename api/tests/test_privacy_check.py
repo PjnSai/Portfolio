@@ -133,3 +133,27 @@ def test_confirmation_must_be_true_or_false(signed_in, confirm):
     response = signed_in.post(f"/sections/{section}/publish", {"confirm": confirm})
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "media_id",
+    [
+        "08654360-4961-4c2a-9f1e-3b7d5a6c8e0f",
+        "a1b2c3d4-0123-4567-8901-abcdef123456",
+        "ffffffff-0777-4123-8123-456789abcdef",
+        "0A1B2C3D-0123-4567-8901-ABCDEF123456",
+    ],
+)
+def test_an_id_made_of_digits_is_not_a_phone_number(media_id):
+    assert privacy.scan({"images": [{"media": media_id, "alt": "A"}]}) == []
+
+
+def test_a_phone_number_next_to_an_id_is_still_found():
+    found = privacy.scan(
+        {
+            "title": "Call 07700 900123",
+            "images": [{"media": "08654360-4961-4c2a-9f1e-3b7d5a6c8e0f", "alt": "A"}],
+        }
+    )
+
+    assert found == [{"where": "title", "kind": "phone", "text": "07700 900123"}]

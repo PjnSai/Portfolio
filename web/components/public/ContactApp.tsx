@@ -26,7 +26,7 @@ import {
   validateWithCv,
 } from "@/lib/public/contact";
 import { requestFailureText, type RequestOutcome, sendCvRequest } from "@/lib/public/cv";
-import { onAskForCv } from "@/lib/public/cv-ask";
+import { onAskForCv, towardsForm } from "@/lib/public/cv-ask";
 import { type CvStatus, loaded, pageStatus } from "@/lib/public/cv-status";
 
 type Config = { apiOrigin: string; siteKey: string };
@@ -161,8 +161,9 @@ function ContactApp({ config, root, built }: { config: Config; root: HTMLElement
       const box = document.getElementById(IDS.cv);
       if (box) {
         focusCv.current = false;
-        box.scrollIntoView({ block: "center" });
-        box.focus();
+        box.scrollIntoView({ block: "center", behavior: towardsForm() });
+        // The scroll above brings it into view; a focus scroll would cut the glide short.
+        box.focus({ preventScroll: true });
       }
     }
   });

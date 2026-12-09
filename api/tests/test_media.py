@@ -350,7 +350,8 @@ def publish_project_with(api, media_id, visible=True):
     )
     if not visible:
         api.post(f"/sections/{section}/visibility", {"visible": False})
-    api.post(f"/sections/{section}/publish", {})
+    published = api.post(f"/sections/{section}/publish", {})
+    assert published.status_code == 200, published.content
     return section
 
 
