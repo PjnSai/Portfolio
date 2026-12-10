@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { API } from "./fixtures/contact";
-import { consoleProblems, stubPost, stubStatus, withCvAddress } from "./fixtures/cv";
+import { consoleProblems, stubPost, withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
 
 // Asking for the CV through the contact form's "Send me your CV as well"
@@ -252,20 +252,6 @@ test.describe("asking for the CV with the option ticked", () => {
     });
     await sendButton(page).click();
     await expect(sentPanel(page)).toContainText(RECEIVED);
-  });
-
-  // was: tells the visitor about the link only when the status says one follows
-  test("tells the visitor about the link only when the status says one follows", async ({ page }) => {
-    await stubStatus(page, { can_view: false, can_request: true, instant_download: true });
-    await open(page, { tick: false });
-    await expect(page.locator("#cv-request")).toContainText("A link to download my CV appears as soon as you send.");
-    await page.unroute(`${API}/api/v1/cv`);
-    await stubStatus(page, { can_view: false, can_request: true });
-    await page.reload();
-    await page.locator("[data-contact-root]").scrollIntoViewIfNeeded();
-    await expect(sendButton(page)).toBeEnabled();
-    await expect(page.locator("#cv-request")).toContainText("I read every request, then email you my CV.");
-    await expect(page.locator("#cv-request")).not.toContainText("download");
   });
 
   // was: has no accessibility violations, idle or sent

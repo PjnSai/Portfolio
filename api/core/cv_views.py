@@ -11,6 +11,7 @@ download it.
 import logging
 
 from django.conf import settings
+from django.db import transaction
 from django.http import JsonResponse, StreamingHttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
@@ -19,6 +20,7 @@ from core import (
     abuse,
     contact,
     cv,
+    deploy,
     media,
     pages,
     ratelimit,
@@ -126,6 +128,7 @@ def version_live(request, version_id):
     item = cv.set_live(version_id)
     if item is None:
         return responses.not_found()
+    transaction.on_commit(lambda: deploy.went_live("cv_version_live"), robust=True)
     return JsonResponse(describe(item))
 
 

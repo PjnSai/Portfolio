@@ -14,12 +14,9 @@ export function contactAvailable(site: PublicSite): boolean {
   return site.settings.contact_form !== false && API_ORIGIN !== "" && SITE_KEY !== "";
 }
 
-/**
- * The CV option as written into the page: only if the build read requests as
- * on, and not shown until the browser's own read confirms it.
- */
+/** The CV option as written into the page: only, and shown, if the build read requests as on. */
 export function builtCvChoice(cv: CvStatus | null): CvChoice | null {
-  return cv?.canRequest ? { checked: false, instant: cv.instantDownload, date: cv.updated, shown: false } : null;
+  return cv?.canRequest ? { checked: false, instant: cv.instantDownload, date: cv.updated, shown: true } : null;
 }
 
 /**

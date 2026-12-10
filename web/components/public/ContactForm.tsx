@@ -48,15 +48,15 @@ export type FormState = {
 };
 
 /**
- * The CV option. It is written into the page when requests were on at build
- * time, and shown only once the API confirms they still are.
+ * The CV option. It is written into the page, shown, when requests were on at
+ * build time.
  */
 export type CvChoice = {
   checked: boolean;
   instant: boolean;
   /** The live CV's date, YYYY-MM-DD, or null. */
   date: string | null;
-  /** The API has confirmed requests are on. */
+  /** False hides it, keeping its place. */
   shown: boolean;
   onChange?: (checked: boolean) => void;
 };

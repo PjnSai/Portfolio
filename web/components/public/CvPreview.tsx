@@ -9,7 +9,6 @@ import type { CvViewerProps } from "@/components/public/CvViewer";
 import { type Checker, createChecker, loadTurnstile } from "@/lib/public/contact";
 import { VIEW_CHECK_FAILED_TEXT } from "@/lib/public/cv";
 import { askForCv, towardsForm } from "@/lib/public/cv-ask";
-import { pageStatus } from "@/lib/public/cv-status";
 
 export const CHECKING_TEXT = "Checking that you are human…";
 export const VIEWER_FAILED_TEXT = "The viewer could not be loaded. Reload the page and try again.";
@@ -67,11 +66,10 @@ export async function openPreview(options: Options): Promise<void> {
     return;
   }
   note.textContent = "";
-  const status = await pageStatus(origin);
   // "request one" points at the contact form's CV option, so only when the page
-  // holds one and the API says requests are on.
+  // holds one: the build writes it only while requests are on.
   const form = document.querySelector<HTMLElement>("[data-contact-root]");
-  const canRequest = Boolean(status?.canRequest) && document.getElementById("contact-cv") !== null;
+  const canRequest = document.getElementById("contact-cv") !== null;
 
   const host = document.createElement("div");
   options.check.after(host);

@@ -182,6 +182,7 @@ describe("the received view", () => {
 });
 
 const OFF: CvStatus = { canView: false, canRequest: false, instantDownload: false, updated: null };
+const VIEWABLE: CvStatus = { ...OFF, canView: true };
 
 const SITE: PublicSite = {
   settings: {},
@@ -194,11 +195,11 @@ const SITE: PublicSite = {
 };
 const SET = { NEXT_PUBLIC_API_BASE_URL: "http://localhost:8100", NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000BB" };
 
-async function hero(env: Record<string, string>) {
+async function hero(env: Record<string, string>, cv: CvStatus | null = VIEWABLE) {
   vi.resetModules();
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const { Hero } = await import("@/components/public/Sections");
-  return renderToString(<Hero site={SITE} model={pageModel(SITE)} />);
+  return renderToString(<Hero site={SITE} model={pageModel(SITE)} cv={cv} />);
 }
 
 describe("the CV in the page with its switches (was the CV block with its switches)", () => {
@@ -271,14 +272,14 @@ describe("the page's own markup (was the block in the page)", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   // was: is empty markup for a loader to fill, with no CV words in it
-  it("writes the option only if requests were on at build time, never shown until the API confirms", async () => {
+  it("writes the option, shown, only if requests were on at build time", async () => {
     vi.resetModules();
     for (const [name, value] of Object.entries(SET)) vi.stubEnv(name, value);
     const { ContactBlock } = await import("@/components/public/ContactBlock");
     const on: CvStatus = { canView: true, canRequest: true, instantDownload: true, updated: "2026-11-20" };
     const written = renderToString(<ContactBlock site={SITE} cv={on} />);
-    expect(written).toMatch(/<div id="cv-request" class="contact-cv" data-instant="true" data-date="2026-11-20">/);
-    expect(written).not.toContain("data-ready");
+    expect(written).toMatch(/<div id="cv-request" class="contact-cv" data-instant="true" data-date="2026-11-20" data-ready="">/);
+    expect(written).toMatch(/<span class="contact-cv__kept" data-ready="">/);
     expect(css).toMatch(/\.contact-cv:not\(\[data-ready\]\),\s*\.contact-cv__kept:not\(\[data-ready\]\) \{\s*visibility: hidden;/);
     for (const cv of [null, OFF, { ...OFF, canView: true }]) {
       expect(renderToString(<ContactBlock site={SITE} cv={cv} />)).not.toMatch(/\bCV\b/);
@@ -294,6 +295,47 @@ describe("the page's own markup (was the block in the page)", () => {
     expect(await hero({ ...SET, NEXT_PUBLIC_TURNSTILE_SITE_KEY: "" })).not.toContain("data-cv-preview");
     expect(await hero({ ...SET, NEXT_PUBLIC_TURNSTILE_SITE_KEY: "" })).not.toContain("Preview CV");
     expect(await hero(SET)).toContain("data-cv-preview");
+  });
+});
+
+describe("the switches as the build read them (new)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("writes no CV option at all when requests were off or the status could not be read", async () => {
+    for (const cv of [null, OFF, VIEWABLE, { ...VIEWABLE, instantDownload: true }]) {
+      expect(builtCvChoice(cv)).toBeNull();
+    }
+    vi.resetModules();
+    for (const [name, value] of Object.entries(SET)) vi.stubEnv(name, value);
+    const { ContactBlock } = await import("@/components/public/ContactBlock");
+    for (const cv of [null, OFF, VIEWABLE]) {
+      const written = renderToString(<ContactBlock site={SITE} cv={cv} />);
+      expect(written).not.toContain('id="cv-request"');
+      expect(written).not.toContain('id="contact-cv"');
+    }
+  });
+
+  // was the e2e test: tells the visitor about the link only when the status says one follows
+  it("words the option by the build's instant download switch", async () => {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(SET)) vi.stubEnv(name, value);
+    const { ContactBlock } = await import("@/components/public/ContactBlock");
+    const requests = { ...OFF, canRequest: true, updated: "2026-11-20" };
+    const instant = renderToString(<ContactBlock site={SITE} cv={{ ...requests, instantDownload: true }} />);
+    expect(instant).toContain("A link to download my CV appears as soon as you send.");
+    const byHand = renderToString(<ContactBlock site={SITE} cv={requests} />);
+    expect(byHand).toContain("I read every request, then email you my CV.");
+    expect(byHand).not.toContain("download");
+  });
+
+  it("builds no Preview CV button when viewing was off or the status could not be read", async () => {
+    for (const cv of [null, OFF, { ...OFF, canRequest: true, instantDownload: true }]) {
+      const markup = await hero(SET, cv);
+      expect(markup).not.toContain("data-cv-preview");
+      expect(markup).not.toContain("Preview CV");
+      expect(markup).not.toContain("data-cv-check");
+    }
+    expect(await hero(SET, VIEWABLE)).toContain("data-cv-preview");
   });
 });
 
@@ -350,11 +392,11 @@ describe("the CV status at build time (new)", () => {
       checked: false,
       instant: false,
       date: "2026-11-20",
-      shown: false,
+      shown: true,
     });
   });
 
-  it("writes the same option markup the code takes over, so nothing changes until the API answers", () => {
+  it("writes the same option markup the code takes over, so nothing changes when it does", () => {
     const built = builtCvChoice({ ...OFF, canRequest: true, instantDownload: true, updated: "2026-11-20" })!;
     const page = html(INITIAL_STATE, built);
     const taken = html(INITIAL_STATE, { ...built, onChange: () => undefined });

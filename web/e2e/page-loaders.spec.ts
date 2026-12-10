@@ -1,5 +1,4 @@
 import { expect, type Page, test } from "@playwright/test";
-import { API } from "./fixtures/contact";
 import { withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
 
@@ -33,30 +32,29 @@ test("one page load starts the motion and the Preview CV, and the form only when
   await expect(page.locator("form#contact-form")).toHaveCount(1);
 });
 
-test("a click on Preview CV before the status is read does nothing; after it, the viewer opens", async ({ page }) => {
+test("a click on Preview CV before the button is ready does nothing; after it, the viewer opens", async ({ page }) => {
   const turnstile = turnstileRequests(page);
   await stubTurnstile(page);
   await withCvAddress(page);
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let asked: () => void = () => undefined;
-  const statusAsked = new Promise<void>((resolve) => {
-    asked = resolve;
-  });
-  await page.route(`${API}/api/v1/cv`, async (route) => {
-    asked();
-    await gate;
-    await route.fallback();
+  // The button is made ready when the browser is idle; idle work is held here
+  // until the test lets it run.
+  await page.addInitScript(() => {
+    const held: IdleRequestCallback[] = [];
+    const w = window as unknown as { __runIdle: () => void };
+    window.requestIdleCallback = (callback) => held.push(callback);
+    window.cancelIdleCallback = () => undefined;
+    w.__runIdle = () => {
+      for (const callback of held.splice(0)) callback({ didTimeout: false, timeRemaining: () => 50 });
+    };
   });
 
   await page.goto("/");
   await expect(page.locator("[data-showcase]")).toHaveAttribute("data-enhanced", "true");
-  await statusAsked;
+  await page.waitForLoadState("load");
+  await expect(page.locator("[data-cv-preview]")).not.toHaveAttribute("data-ready", "");
   await page.locator("[data-cv-preview]").evaluate((button: HTMLButtonElement) => button.click());
 
-  release();
+  await page.evaluate(() => (window as unknown as { __runIdle: () => void }).__runIdle());
   await expect(page.locator("[data-cv-preview]")).toHaveAttribute("data-ready", "");
   await page.waitForLoadState("networkidle");
   expect(turnstile).toHaveLength(0);

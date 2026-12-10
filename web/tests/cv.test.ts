@@ -3,7 +3,6 @@ import {
   CV_NOTE_MAX,
   cvShown,
   fetchFile,
-  fetchStatus,
   linkFrom,
   parseStatus,
   requestFailureText,
@@ -77,17 +76,6 @@ describe("the CV status", () => {
     expect(cvShown({ ...base, canView: true })).toBe(true);
     expect(cvShown({ ...base, canRequest: true })).toBe(true);
     expect(cvShown(null)).toBe(false);
-  });
-
-  it("is fetched without cookies or referrer, and any failure is null", async () => {
-    const ok = fetcherOf(json(200, { can_view: true, can_request: true, updated: null }));
-    expect((await fetchStatus(ok.fetcher, ORIGIN))?.canView).toBe(true);
-    expect(ok.calls[0].url).toBe(`${ORIGIN}/api/v1/cv`);
-    expect(ok.calls[0].init.credentials).toBe("omit");
-    expect(ok.calls[0].init.referrerPolicy).toBe("no-referrer");
-    expect(await fetchStatus(fetcherOf(json(503, {})).fetcher, ORIGIN)).toBeNull();
-    expect(await fetchStatus(fetcherOf(new Error("offline")).fetcher, ORIGIN)).toBeNull();
-    expect(await fetchStatus(fetcherOf(new Response("<html>", { status: 200 })).fetcher, ORIGIN)).toBeNull();
   });
 });
 

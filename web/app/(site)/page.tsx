@@ -33,7 +33,7 @@ export default async function Home() {
   return (
     <>
       <JsonLd data={personData(site, model)} />
-      <Hero site={site} model={model} />
+      <Hero site={site} model={model} cv={cv} />
       {look.show_skills_ticker ? <SkillsStrip site={site} /> : null}
       {model.sections.map((entry) => (
         <SectionBlock key={entry.anchor} entry={entry} site={site} model={model} cv={cv} />

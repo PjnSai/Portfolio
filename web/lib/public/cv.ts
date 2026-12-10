@@ -6,7 +6,7 @@
 
 import { emailProblem, HIDDEN, INBOX_FULL_DETAIL, isInboxFull, waitText } from "@/lib/public/contact";
 
-export { type CvStatus, cvShown, fetchStatus, parseStatus } from "@/lib/public/cv-status";
+export { type CvStatus, cvShown, parseStatus } from "@/lib/public/cv-status";
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 

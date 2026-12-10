@@ -1,9 +1,9 @@
 // The contact form's behaviour. It is fetched only when the form is near the
 // viewport or takes focus (ContactLoader), together with Turnstile's script,
 // and takes over the markup already on the page. The form also asks for the
-// CV: the option is in the page if requests were on at build time and shows
-// once the API confirms they still are. An empty message is then a CV request
-// only, and a message goes first with the CV request after it.
+// CV: the option is in the page if requests were on at build time. An empty
+// message is then a CV request only, and a message goes first with the CV
+// request after it.
 
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
@@ -27,15 +27,11 @@ import {
 } from "@/lib/public/contact";
 import { requestFailureText, type RequestOutcome, sendCvRequest } from "@/lib/public/cv";
 import { onAskForCv, towardsForm } from "@/lib/public/cv-ask";
-import { type CvStatus, loaded, pageStatus } from "@/lib/public/cv-status";
 
 type Config = { apiOrigin: string; siteKey: string };
 
 /** What the build wrote into the page about the CV option, or null for no option. */
 type Built = { instant: boolean; date: string | null } | null;
-
-/** How long the form waits for the CV status before its button comes on without the option. */
-const STATUS_WAIT_MS = 3000;
 
 const never = () => () => undefined;
 
@@ -43,15 +39,6 @@ function builtOption(root: HTMLElement): Built {
   const block = root.querySelector<HTMLElement>(`#${IDS.cvBlock}`);
   if (!block) return null;
   return { instant: block.dataset.instant === "true", date: block.dataset.date || null };
-}
-
-/** The status, or null if it has not come within the wait after the page has loaded. */
-async function statusInTime(origin: string): Promise<CvStatus | null> {
-  await loaded();
-  return Promise.race<CvStatus | null>([
-    pageStatus(origin),
-    new Promise<null>((done) => setTimeout(() => done(null), STATUS_WAIT_MS)),
-  ]);
 }
 const LINK_MS = 60_000;
 
@@ -85,43 +72,16 @@ function ContactApp({ config, root, built }: { config: Config; root: HTMLElement
   const hydrated = useSyncExternalStore(never, () => true, () => false);
   const [state, setState] = useState<FormState>({ ...INITIAL_STATE, ready: true });
   const [cvChecked, setCvChecked] = useState(false);
-  // The option as written into the page until the API's answer (or the wait) settles it.
-  const [cv, setCv] = useState({
-    settled: built === null,
-    shown: false,
-    instant: built?.instant ?? false,
-    date: built?.date ?? null,
-  });
-  const ready = hydrated && cv.settled;
+  // The option as the build wrote it into the page.
+  const cv = { shown: built !== null, instant: built?.instant ?? false, date: built?.date ?? null };
+  const ready = hydrated;
   const checker = useRef<Promise<Checker> | null>(null);
   const opened = useRef(0);
   const focusSent = useRef(false);
   const focusCv = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sender = useRef<Sender | null>(null);
-  const canAskCv = built !== null && cv.shown;
-
-  // One read of the status, after the page has loaded (shared with the hero's
-  // button). Requests on: the option shows in the place it already holds. Off,
-  // or no answer: it stays invisible in that place, so nothing moves. Its words
-  // follow the answer, and its block never gets shorter for it.
-  useEffect(() => {
-    if (built === null) return;
-    let live = true;
-    void statusInTime(config.apiOrigin).then((status) => {
-      if (!live) return;
-      if (!status?.canRequest) {
-        setCv((now) => ({ ...now, settled: true }));
-        return;
-      }
-      const block = document.getElementById(IDS.cvBlock);
-      if (block) block.style.minHeight = getComputedStyle(block).height;
-      setCv({ settled: true, shown: true, instant: status.instantDownload, date: status.updated });
-    });
-    return () => {
-      live = false;
-    };
-  }, [built, config.apiOrigin]);
+  const canAskCv = cv.shown;
 
   useEffect(() => {
     opened.current = performance.now();

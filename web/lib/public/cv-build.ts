@@ -1,8 +1,10 @@
-// The CV status as the build sees it, so the contact form's CV option is
-// written into the page only while requests are on. A switch changes nothing
-// until the next build; the browser's own read decides whether the option
-// shows (see ContactApp). Fail static: if the API cannot be read, the option
-// is left out and the build goes on.
+// The CV status as the build sees it. The hero's Preview CV button is written
+// into the page only while viewing is on, and the contact form's CV option only
+// while requests are on; the browser does not ask again. The API rebuilds the
+// site when a switch changes or a version goes live, and refuses a view or a
+// request while its switch is off, so a page built before the change only gets
+// a refusal. Fail static: if the API cannot be read, neither is written and the
+// build goes on.
 
 import { apiOrigin } from "@/lib/api-base";
 import { type CvStatus, parseStatus } from "@/lib/public/cv-status";
