@@ -83,6 +83,10 @@ APPEND_SLASH = False
 DATABASES = {}
 if os.environ.get("DATABASE_URL"):
     DATABASES["default"] = database_from_url(os.environ["DATABASE_URL"])
+# Set only for the privileged clean-up job (manage.py run_privileged_cleanup),
+# with a login that is a member of migrator. The web process never has it.
+if os.environ.get("CLEANUP_DATABASE_URL"):
+    DATABASES["cleanup"] = database_from_url(os.environ["CLEANUP_DATABASE_URL"])
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

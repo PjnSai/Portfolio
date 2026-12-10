@@ -84,6 +84,18 @@ RETENTION_VITAL_ACTION_DAYS = 90
 # Revisions kept for each section and for the settings; older ones are deleted.
 REVISIONS_KEPT = 20
 
+# What the privileged clean-up removes (core.privileged_cleanup)
+
+# Daily CV view totals, in calendar months.
+RETENTION_CV_TOTAL_MONTHS = 12
+# Alerts the owner has seen, in days after they were seen.
+RETENTION_ALERT_SEEN_DAYS = 30
+# Alerts never seen, in days after they were made.
+RETENTION_ALERT_UNSEEN_DAYS = 90
+# Audit log entries, in calendar months. Removed only when asked for, and only
+# by the table owner.
+RETENTION_AUDIT_MONTHS = 12
+
 # Request bodies and uploads
 
 # Any admin request body. The upload routes take a larger multipart body.

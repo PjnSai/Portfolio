@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 from pathlib import Path
@@ -123,19 +124,116 @@ def test_stored_text_is_never_interpreted_as_sql(seeded):
     assert_database_intact()
 
 
+SOURCE = Path(__file__).resolve().parent.parent
+CLEANUP = "core/privileged_cleanup.py"
+TRIGGER_OFF = "ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only"
+TRIGGER_ON = "ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only"
+
+# Django cannot switch a trigger, so the privileged clean-up runs these two
+# fixed statements through one helper. Each line is allowed once, there only.
+HAND_WRITTEN_SQL_ALLOWED = {
+    (CLEANUP, "with connections[using].cursor() as cursor:"): 1,
+    (CLEANUP, "cursor.execute(statement)"): 1,
+}
+
+
+def application_sources():
+    for folder in ("core", "config"):
+        for path in sorted((SOURCE / folder).rglob("*.py")):
+            if "migrations" not in path.parts:
+                yield path.relative_to(SOURCE).as_posix(), path.read_text()
+
+
 def test_application_code_has_no_hand_written_sql():
-    source = Path(__file__).resolve().parent.parent
     pattern = re.compile(r"\.(raw|extra|cursor)\(|RawSQL|\.execute\(")
-    offenders = [
-        f"{path.name}:{number}"
-        for folder in ("core", "config")
-        for path in (source / folder).rglob("*.py")
-        if "migrations" not in path.parts
-        for number, line in enumerate(path.read_text().splitlines(), 1)
-        if pattern.search(line)
-    ]
+    offenders = []
+    allowed = dict.fromkeys(HAND_WRITTEN_SQL_ALLOWED, 0)
+    for name, text in application_sources():
+        for number, line in enumerate(text.splitlines(), 1):
+            if not pattern.search(line):
+                continue
+            key = (name, line.strip())
+            if key in allowed:
+                allowed[key] += 1
+            else:
+                offenders.append(f"{name}:{number}")
 
     assert offenders == []
+    assert allowed == HAND_WRITTEN_SQL_ALLOWED
+
+
+def test_the_trigger_statements_are_fixed_and_written_once():
+    tree = ast.parse((SOURCE / CLEANUP).read_text())
+    constants = {
+        node.targets[0].id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in ("TRIGGER_OFF", "TRIGGER_ON")
+    }
+    assert set(constants) == {"TRIGGER_OFF", "TRIGGER_ON"}
+    assert isinstance(constants["TRIGGER_OFF"], ast.Constant)
+    assert isinstance(constants["TRIGGER_ON"], ast.Constant)
+    assert constants["TRIGGER_OFF"].value == TRIGGER_OFF
+    assert constants["TRIGGER_ON"].value == TRIGGER_ON
+
+    executes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "execute"
+    ]
+    assert len(executes) == 1
+    (call,) = executes
+    assert call.keywords == []
+    assert [type(arg) for arg in call.args] == [ast.Name]
+
+    sources = [text for _, text in application_sources()]
+    for statement in (TRIGGER_OFF, TRIGGER_ON):
+        assert sum(text.count(statement) for text in sources) == 1
+    for words in ("DISABLE TRIGGER", "ENABLE TRIGGER"):
+        assert sum(text.upper().count(words) for text in sources) == 1
+
+
+def imports_the_cleanup(text):
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            if any(a.name.startswith("core.privileged_cleanup") for a in node.names):
+                return True
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module.startswith("core.privileged_cleanup"):
+                return True
+            names = {a.name for a in node.names}
+            if module in ("core", "") and "privileged_cleanup" in names:
+                return True
+        elif isinstance(node, ast.Call) and node.args:
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else ast.unparse(func)
+            first = node.args[0]
+            if (
+                name in ("import_module", "__import__")
+                and isinstance(first, ast.Constant)
+                and str(first.value).startswith("core.privileged_cleanup")
+            ):
+                return True
+    return False
+
+
+def test_only_the_command_and_its_tests_import_the_privileged_cleanup():
+    importers = {
+        path.relative_to(SOURCE).as_posix()
+        for path in SOURCE.rglob("*.py")
+        if not {".venv", "node_modules"} & set(path.parts)
+        and imports_the_cleanup(path.read_text(encoding="utf-8"))
+    }
+
+    assert importers == {
+        "core/management/commands/run_privileged_cleanup.py",
+        "tests/test_privileged_cleanup.py",
+        "tests/test_approved_limits.py",
+    }
 
 
 # The public forms and the owner's content: what visitors and the owner type

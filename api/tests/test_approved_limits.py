@@ -6,7 +6,15 @@ import pytest
 from django.conf import settings
 
 from config import limits
-from core import abuse, blocklist, contact_views, content, cv, retention
+from core import (
+    abuse,
+    blocklist,
+    contact_views,
+    content,
+    cv,
+    privileged_cleanup,
+    retention,
+)
 
 APPROVED = {
     # Request rates
@@ -49,6 +57,11 @@ APPROVED = {
     "RETENTION_SESSION_DAYS": 7,
     "RETENTION_VITAL_ACTION_DAYS": 90,
     "REVISIONS_KEPT": 20,
+    # What the privileged clean-up removes
+    "RETENTION_CV_TOTAL_MONTHS": 12,
+    "RETENTION_ALERT_SEEN_DAYS": 30,
+    "RETENTION_ALERT_UNSEEN_DAYS": 90,
+    "RETENTION_AUDIT_MONTHS": 12,
     # Request bodies and uploads
     "MAX_BODY_BYTES": 1_000_000,
     "MEDIA_MAX_BYTES": 8 * 1024 * 1024,
@@ -92,6 +105,10 @@ WIRED_ELSEWHERE = {
     "RETENTION_SESSION_DAYS",
     "RETENTION_VITAL_ACTION_DAYS",
     "REVISIONS_KEPT",
+    "RETENTION_CV_TOTAL_MONTHS",
+    "RETENTION_ALERT_SEEN_DAYS",
+    "RETENTION_ALERT_UNSEEN_DAYS",
+    "RETENTION_AUDIT_MONTHS",
 }
 
 
@@ -134,3 +151,7 @@ def test_the_hard_coded_numbers_come_from_limits_py():
     assert retention.SESSION_DAYS == limits.RETENTION_SESSION_DAYS
     assert retention.VITAL_ACTION_DAYS == limits.RETENTION_VITAL_ACTION_DAYS
     assert retention.REVISIONS_KEPT == limits.REVISIONS_KEPT
+    assert privileged_cleanup.CV_TOTAL_MONTHS == limits.RETENTION_CV_TOTAL_MONTHS
+    assert privileged_cleanup.ALERT_SEEN_DAYS == limits.RETENTION_ALERT_SEEN_DAYS
+    assert privileged_cleanup.ALERT_UNSEEN_DAYS == limits.RETENTION_ALERT_UNSEEN_DAYS
+    assert privileged_cleanup.AUDIT_MONTHS == limits.RETENTION_AUDIT_MONTHS
