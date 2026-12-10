@@ -44,3 +44,15 @@ def test_the_page_states_no_other_period():
             (str(limits.BLOCKLIST_MONTHS), "months"),
         ]
     )
+
+
+def test_each_limit_on_the_page_is_the_one_in_limits_py():
+    expected = (
+        f"The current defaults are {limits.CONTACT_PER_ADDRESS_PER_HOUR} messages "
+        f"an hour and {limits.CONTACT_PER_ADDRESS_PER_DAY} a day from each "
+        f"address, {limits.CONTACT_PER_EMAIL_PER_DAY} a day from each email "
+        f"address, and, for the whole form, {limits.CONTACT_DAILY_CAP} real "
+        f"messages and {limits.CONTACT_SPAM_DAILY_CAP} held-back messages a day"
+    )
+
+    assert expected in privacy_text()

@@ -97,8 +97,8 @@ export function PrivacyPage({ name, email = PRIVACY_EMAIL }: { name: string; ema
       </p>
       <p>
         <strong>Limits and your address.</strong> To limit abuse, the form works to daily and hourly limits that{" "}
-        {name} can change. The current defaults are 5 messages an hour from each address, 3 a day from each email
-        address, and, for the whole form, 25 real messages and 20 held-back messages a day. The server counts them
+        {name} can change. The current defaults are 3 messages an hour and 6 a day from each address, 2 a day from
+        each email address, and, for the whole form, 15 real messages and 10 held-back messages a day. The server counts them
         using a keyed hash of your IP address and of your email address. A hash cannot be turned back into the
         address without a secret key kept on the server. The counts are deleted after an hour or a day. A hash of
         your IP address and a hash of your email address are also kept with your message; the second lets {name}

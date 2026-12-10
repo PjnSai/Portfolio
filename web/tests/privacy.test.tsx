@@ -94,8 +94,8 @@ describe("the Privacy page", () => {
   it("gives the limits as current defaults", () => {
     const t = text(page());
     expect(t).toContain("that Pat Example can change");
-    expect(t).toContain("The current defaults are 5 messages an hour from each address, 3 a day from each email address");
-    expect(t).toContain("25 real messages and 20 held-back messages a day");
+    expect(t).toContain("The current defaults are 3 messages an hour and 6 a day from each address, 2 a day from each email address");
+    expect(t).toContain("15 real messages and 10 held-back messages a day");
   });
 
   it("describes saved contacts as private and kept until deleted", () => {
