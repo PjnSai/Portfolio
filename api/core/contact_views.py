@@ -122,6 +122,7 @@ def accept(
     if left is not None:
         contact.count_dropped(sender, left)
         _logged("held_dropped")
+        abuse.count(abuse.HELD_DROPPED)
         return sent()
     seconds = contact.seconds_open(data.get("elapsed"))
     honeypot = data.get("website", "")

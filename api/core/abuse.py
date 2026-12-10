@@ -43,6 +43,8 @@ GUARD_REFUSED = "guard_refused"
 NOTICE_FAILED = "notice_failed"
 # An email notice skipped because its daily budget was spent.
 NOTICE_SKIPPED = "notice_skipped"
+# A follow-up from a held sender, answered as if stored and dropped.
+HELD_DROPPED = "held_dropped"
 
 KINDS = (
     RATE_LIMITED,
@@ -51,6 +53,7 @@ KINDS = (
     REJECTED_FORM,
     SPAM,
     HONEYPOT_OR_TIMING,
+    HELD_DROPPED,
     LOGIN_FAILED,
     ELEVATION_FAILED,
     GUARD_REFUSED,
