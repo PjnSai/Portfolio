@@ -119,7 +119,22 @@ def clean(data):
     return values, errors
 
 
+PLAIN_TEXT = "Use plain text."
+
+
+def unencodable(value):
+    """True for text that cannot be stored or hashed, such as a lone UTF-16
+    surrogate, which JSON allows but UTF-8 does not."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return True
+    return False
+
+
 def _clean_field(field, value):
+    if unencodable(value):
+        return "", PLAIN_TEXT
     if field == "body":
         value = value.replace("\r\n", "\n")
         value = LINE_BREAKS.sub("\n", value)

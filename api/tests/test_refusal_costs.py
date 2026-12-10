@@ -431,3 +431,40 @@ def test_the_inbox_full_summary_takes_numbers_only():
 
     assert "@" not in text
     assert "0 messages" in text
+
+
+# Refusals by the request guard
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "https://evil.test", "Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {},
+    ],
+)
+def test_a_contact_post_from_another_site_runs_no_query(
+    headers, django_assert_num_queries
+):
+    with django_assert_num_queries(0):
+        response = Client().post(
+            "/api/v1/contact",
+            "{}",
+            content_type="application/json",
+            secure=True,
+            headers={**headers, "Cf-Connecting-Ip": ADDRESS},
+        )
+
+    assert response.status_code == 403
+    assert stored() == []
+
+
+@pytest.mark.parametrize("path", ["/session", "/messages", "/settings"])
+def test_an_admin_request_with_a_bad_access_token_runs_no_query(
+    api, path, django_assert_num_queries
+):
+    with django_assert_num_queries(0):
+        response = api.get(path, headers={"Cf-Access-Jwt-Assertion": "garbage"})
+
+    assert response.status_code == 403

@@ -3,7 +3,7 @@
 // token from GET /csrf (or the one a sign-in returns).
 
 import { API_ORIGIN } from "@/lib/api-base";
-import { waitText } from "@/lib/public/contact";
+import { waitText } from "@/lib/wait-text";
 
 const BASE = `${API_ORIGIN}/api/v1/admin`;
 const SAFE_PATH = /^\/[A-Za-z0-9/_-]*$/;

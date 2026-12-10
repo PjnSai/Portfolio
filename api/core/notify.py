@@ -260,13 +260,14 @@ def _note_cap_reached(event, count):
 
 
 def _tell_many_emails(count):
-    """The alert for a day with many emails. It is a notice that is not
-    required, whatever sent the email that reached the count."""
-    token = _required.set(False)
+    """The alert for a day with many emails. It is a required notice, so the
+    budget for other notices cannot hold it back on a day of required ones; it
+    still counts towards the hard cap. The email that reached the count was
+    already sent, so a failure here is only logged."""
     try:
-        send_if_possible("many_emails", count=count)
-    finally:
-        _required.reset(token)
+        send_required("many_emails", count=count)
+    except Undelivered as error:
+        log.warning("notice many_emails not sent: %s", error)
 
 
 class ResendNotifier:

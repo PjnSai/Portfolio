@@ -37,27 +37,27 @@ describe("checks before sending", () => {
   });
 
   it.each([
-    [{ name: "" }, "name"],
-    [{ name: "   " }, "name"],
-    [{ name: "x".repeat(LIMITS.name + 1) }, "name"],
-    [{ email: "" }, "email"],
-    [{ email: "not-an-email" }, "email"],
-    [{ email: "a@b" }, "email"],
-    [{ email: "a b@example.com" }, "email"],
-    [{ email: "a@example.com,b@example.com" }, "email"],
-    [{ email: "<a@example.com>" }, "email"],
-    [{ email: "a@@example.com" }, "email"],
-    [{ email: "@example.com" }, "email"],
-    [{ email: "a@.example.com" }, "email"],
-    [{ email: "a@example.com." }, "email"],
-    [{ email: `${"x".repeat(250)}@example.com` }, "email"],
-    [{ reason: "spam" }, "reason"],
-    [{ reason: "Hiring" }, "reason"],
-    [{ body: "short" }, "body"],
-    [{ body: "x".repeat(LIMITS.bodyMax + 1) }, "body"],
-  ] as const)("refuses %j in %s", (change, field) => {
+    [{ name: "" }, "name", "Enter your name."],
+    [{ name: "   " }, "name", "Enter your name."],
+    [{ name: "x".repeat(LIMITS.name + 1) }, "name", `Use ${LIMITS.name} characters or fewer.`],
+    [{ email: "" }, "email", "Enter a valid email address."],
+    [{ email: "not-an-email" }, "email", "Enter a valid email address."],
+    [{ email: "a@b" }, "email", "Enter a valid email address."],
+    [{ email: "a b@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "a@example.com,b@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "<a@example.com>" }, "email", "Enter a valid email address."],
+    [{ email: "a@@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "a@.example.com" }, "email", "Enter a valid email address."],
+    [{ email: "a@example.com." }, "email", "Enter a valid email address."],
+    [{ email: `${"x".repeat(250)}@example.com` }, "email", "Enter a valid email address."],
+    [{ reason: "spam" }, "reason", "Choose one of the options."],
+    [{ reason: "Hiring" }, "reason", "Choose one of the options."],
+    [{ body: "short" }, "body", "Write a little more."],
+    [{ body: "x".repeat(LIMITS.bodyMax + 1) }, "body", `Use ${LIMITS.bodyMax} characters or fewer.`],
+  ] as const)("refuses %j in %s", (change, field, message) => {
     const errors = validate({ ...GOOD, ...change });
-    expect(errors[field]).toBeTruthy();
+    expect(errors[field]).toBe(message);
     expect(problems(errors)).toEqual([field]);
   });
 

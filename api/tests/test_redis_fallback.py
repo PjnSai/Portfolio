@@ -354,3 +354,50 @@ def test_an_empty_redis_url_is_refused_even_with_the_breaker_open(clock, setting
 def test_the_public_caps_still_need_redis(redis_down):
     with pytest.raises(redis.RedisError):
         ratelimit.public_post_cap(owner_request())
+
+
+# Redis out of requests: Upstash past its plan answers every command with an
+# error instead of dropping the connection.
+
+QUOTA = "ERR max requests limit exceeded"
+
+
+class OutOfRequests:
+    def __getattr__(self, name):
+        def refuse(*args, **kwargs):
+            raise redis.ResponseError(QUOTA)
+
+        return refuse
+
+
+@pytest.fixture
+def out_of_requests(monkeypatch):
+    monkeypatch.setattr(cache, "client", lambda: OutOfRequests())
+
+
+def test_redis_out_of_requests_is_an_outage_not_a_misconfiguration():
+    assert cache.outage(redis.ResponseError(QUOTA)) is True
+    assert cache.outage(cache.NotConfigured("REDIS_URL is not set")) is False
+
+
+def test_with_redis_out_of_requests_passkey_sign_in_and_desk_still_work(
+    api, passkey, out_of_requests
+):
+    assert api.login(passkey).status_code == 200
+    for path in ("/session", "/sections", "/settings", "/messages"):
+        assert api.get(path).status_code == 200, path
+    assert api.elevate(passkey).status_code == 200
+
+
+def test_with_redis_out_of_requests_public_reads_answer(client, out_of_requests):
+    assert client.get("/api/v1/site").status_code == 200
+    assert client.get("/api/v1/status").status_code == 200
+
+
+def test_with_redis_out_of_requests_the_contact_form_fails_closed(out_of_requests):
+    from tests.test_contact import stored, submit
+
+    response = submit()
+
+    assert response.status_code == 503
+    assert stored() == []

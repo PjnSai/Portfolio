@@ -1,12 +1,25 @@
 """Inbox routes under /api/v1/admin/messages. All need a signed-in owner."""
 
+import logging
 import re
 from datetime import date
 
+import redis
 from django.http import JsonResponse
 
-from core import blocklist, inbox, limits, pages, responses, retention, serializers
+from core import (
+    blocklist,
+    cache,
+    inbox,
+    limits,
+    pages,
+    responses,
+    retention,
+    serializers,
+)
 from core.authz import Level, admin_route
+
+log = logging.getLogger(__name__)
 
 POST = ("POST",)
 READ_EDIT = ("GET", "PATCH")
@@ -67,7 +80,15 @@ def message_list(request):
         size=inbox.PAGE_SIZE,
     )
     if status == "spam":
-        inbox.with_sender_flags(body["results"])
+        # With Redis unreachable the rows are still listed, without whether
+        # each sender is held; an empty REDIS_URL still fails closed.
+        try:
+            inbox.with_sender_flags(body["results"])
+        except redis.RedisError as error:
+            if not cache.outage(error):
+                raise
+            log.warning("sender flags unavailable: %s", type(error).__name__)
+            body["held_unavailable"] = True
     return JsonResponse({**body, "counts": inbox.counts()})
 
 

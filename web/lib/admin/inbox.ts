@@ -63,7 +63,13 @@ export type Filters = {
 export const NO_FILTERS: Filters = { q: "", reason: "", since: "", until: "" };
 
 export type Counts = Record<MessageStatus, number>;
-export type MessageList = Page<MessageSummary> & { counts: Counts };
+export type MessageList = Page<MessageSummary> & {
+  counts: Counts;
+  /** Spam only, and only when the held and dropped details could not be read. */
+  held_unavailable?: true;
+};
+
+export const HELD_UNAVAILABLE = "Held-sender details are unavailable right now.";
 
 export type NoteKind = "note" | "responded_with_details";
 export type Note = {

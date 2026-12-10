@@ -445,8 +445,8 @@ export function inboxTests(getPage: () => Page) {
       const card = page.getByRole("region", { name: "Message retention" });
       const spam = card.getByLabel("Spam: days to keep");
       const other = card.getByLabel("Other messages: days to keep");
-      await expect(spam).toHaveValue("30");
-      await expect(other).toHaveValue("365");
+      await expect(spam).toHaveValue("14");
+      await expect(other).toHaveValue("90");
 
       await spam.fill("6");
       await card.getByRole("button", { name: "Save retention" }).click();

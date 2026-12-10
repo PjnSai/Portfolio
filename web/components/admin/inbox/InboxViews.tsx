@@ -12,6 +12,7 @@ import {
   detailHref,
   type Filters,
   hasFilters,
+  HELD_UNAVAILABLE,
   KIND_LABEL,
   type MessageKind,
   MOVE_LABEL,
@@ -269,6 +270,11 @@ export function MessageRows({
         <p className="mb-4 text-muted">
           These were held back by the spam checks. Open one and choose Not spam
           if it is genuine.
+        </p>
+      )}
+      {tab === "spam" && listing.held_unavailable && (
+        <p data-testid="held-unavailable" className="mb-4 text-sm text-muted">
+          {HELD_UNAVAILABLE}
         </p>
       )}
       <ul className="space-y-3">

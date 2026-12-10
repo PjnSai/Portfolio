@@ -3,6 +3,8 @@ import uuid
 from django.db import models
 from django.utils import timezone
 
+from config import limits
+
 
 class Base(models.Model):
     """Every table gets a random UUID key, never a sequential integer."""
@@ -37,8 +39,12 @@ class SiteSettings(Timestamped):
     deploy_pending = models.BooleanField(default=False)
     # How long contact messages are kept (core.retention). Private: these are not
     # part of the draft or published copies, so they never reach the public site.
-    retention_spam_days = models.PositiveIntegerField(default=30)
-    retention_message_days = models.PositiveIntegerField(default=365)
+    retention_spam_days = models.PositiveIntegerField(
+        default=limits.RETENTION_SPAM_DAYS
+    )
+    retention_message_days = models.PositiveIntegerField(
+        default=limits.RETENTION_MESSAGE_DAYS
+    )
     # Contact form limits (core.limits). Private, like the periods above. Null
     # means the default in settings.py applies.
     contact_human_daily_cap = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -395,6 +401,11 @@ class AuditLog(Base):
     class Meta:
         db_table = "audit_log"
         ordering = ["seq"]
+        # The monthly build count (core.deploy.counted_days) reads by event
+        # and time.
+        indexes = [
+            models.Index(fields=["event", "created_at"], name="audit_event_created_idx")
+        ]
 
 
 class Owner(Base):

@@ -4,7 +4,8 @@
 // Nothing here stores or logs a link: a link is held in a variable for the
 // minute it works and never put in a page address.
 
-import { emailProblem, HIDDEN, INBOX_FULL_DETAIL, isInboxFull, waitText } from "@/lib/public/contact";
+import { emailProblem, HIDDEN, INBOX_FULL_DETAIL, isInboxFull } from "@/lib/public/contact";
+import { waitText } from "@/lib/wait-text";
 
 export { type CvStatus, cvShown, parseStatus } from "@/lib/public/cv-status";
 

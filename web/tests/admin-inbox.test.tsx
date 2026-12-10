@@ -378,6 +378,32 @@ describe("list markup", () => {
       expect(html).not.toContain("Held");
       expect(html).not.toContain("dropped");
     });
+
+    const unavailable = (tab: "spam" | "inbox") =>
+      renderToStaticMarkup(
+        <MessageRows
+          base="/desk/messages"
+          listing={{
+            ...listing({ results: [{ ...listing().results[0], status: "spam" }] }),
+            held_unavailable: true,
+          }}
+          tab={tab}
+          onPage={() => {}}
+        />,
+      );
+
+    it("lists the rows and says the held-sender details are missing", () => {
+      const html = unavailable("spam");
+      expect(html).toContain("Held-sender details are unavailable right now.");
+      expect(html).toContain('data-testid="message-row"');
+      expect(html).not.toContain("Held ·");
+      expect(html).not.toContain("dropped");
+    });
+
+    it("says nothing about the details when they were read", () => {
+      expect(rows({ held: true })).not.toContain("unavailable");
+      expect(unavailable("inbox")).not.toContain("unavailable");
+    });
   });
 
   it("explains a quarantined list and marks each row as spam in words", () => {

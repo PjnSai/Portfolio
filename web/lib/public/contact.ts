@@ -4,6 +4,10 @@
 // Nothing here runs until the form's own code has been fetched, and it holds
 // no copy of the message: the form reads its fields when it sends.
 
+import { waitText } from "@/lib/wait-text";
+
+export { waitText };
+
 export type Reason = "hiring" | "project" | "other";
 export type FieldName = "name" | "email" | "reason" | "body";
 export type Errors = Partial<Record<FieldName, string>>;
@@ -223,15 +227,6 @@ export async function send(fetcher: Fetcher, origin: string, payload: Payload): 
   }
   if (response.status === 503) return { kind: "unavailable" };
   return { kind: "failed" };
-}
-
-/** How long to wait, in words a visitor can use. */
-export function waitText(seconds: number): string {
-  const minutes = Math.ceil(seconds / 60);
-  if (minutes <= 1) return "a minute";
-  if (minutes < 60) return `${minutes} minutes`;
-  const hours = Math.ceil(minutes / 60);
-  return hours === 1 ? "an hour" : `${hours} hours`;
 }
 
 /** The sentence for an outcome that is not a success and not field errors. */

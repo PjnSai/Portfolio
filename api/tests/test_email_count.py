@@ -216,15 +216,47 @@ def test_the_alert_fires_once_a_day_when_the_count_reaches_the_mark(
     assert Alert.objects.filter(kind=alerts.MANY_EMAILS).count() == 2
 
 
-def test_the_alert_email_is_not_a_required_notice(configured, transport, day):
+def test_the_alert_email_is_a_required_notice(configured, transport, day):
     configured.EMAIL_DAILY_ALERT_AT = 2
     configured.NOTICE_EMAIL_DAILY_BUDGET = 0
 
     required_notice(2)
 
     assert Alert.objects.filter(kind=alerts.MANY_EMAILS).count() == 1
+    assert "Portfolio: Many emails sent today" in transport.subjects()
+    assert len(transport.sent) == 3
+
+
+def test_the_alert_goes_out_after_twenty_other_and_thirty_required_emails(
+    configured, transport, day
+):
+    configured.NOTICE_EMAIL_DAILY_BUDGET = 20
+    configured.EMAIL_DAILY_ALERT_AT = 50
+
+    optional_notice(20)
+    required_notice(29)
+    assert not Alert.objects.filter(kind=alerts.MANY_EMAILS).exists()
+    required_notice(1)
+
+    assert Alert.objects.filter(kind=alerts.MANY_EMAILS).count() == 1
+    assert transport.subjects().count("Portfolio: Many emails sent today") == 1
+    assert sent_today() == 51
+    assert skipped() == 0
+
+
+def test_the_alert_is_refused_like_any_email_past_the_hundred(
+    configured, transport, day
+):
+    configured.NOTICE_EMAIL_DAILY_BUDGET = 100
+    configured.EMAIL_DAILY_ALERT_AT = 3
+    cache.client().set(f"all-emails:{DAY.date().isoformat()}", 100)
+
+    notify._tell_many_emails(3)
+
     assert "Portfolio: Many emails sent today" not in transport.subjects()
-    assert len(transport.sent) == 2
+    assert Alert.objects.filter(kind=alerts.MANY_EMAILS).count() == 1
+    entry = AuditLog.objects.get(event="email_cap_reached")
+    assert entry.detail == {"notice": "many_emails", "required": True}
 
 
 def test_the_alert_summary_takes_a_number_only():

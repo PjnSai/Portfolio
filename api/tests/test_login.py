@@ -159,12 +159,12 @@ def statuses(responses):
     return [response.status_code for response in responses]
 
 
-def test_repeated_failures_start_a_cool_down(new_api, passkey):
+def test_wrong_keys_start_a_cool_down_and_failed_passkeys_do_not(new_api, passkey):
     assert statuses(wrong_keys(new_api, 6)) == [401, 401, 401, 401, 401, 429]
     assert statuses(fail(new_api, 6)) == [401] * 6
 
 
-def test_cool_down_refuses_even_the_right_passkey(new_api, db):
+def test_a_cool_down_refuses_even_the_right_recovery_key_not_a_passkey(new_api, db):
     authenticator = SoftAuthenticator()
     key = bootstrap(new_api(), authenticator).json()["recovery_key"]
     wrong_keys(new_api, 5)
@@ -197,7 +197,7 @@ def test_cool_down_ends_so_the_owner_cannot_be_locked_out_for_good(
     assert recover(new_api(), key, SoftAuthenticator()).status_code == 201
 
 
-def test_block_stores_a_keyed_hash_not_the_address(new_api, passkey):
+def test_the_ladder_stores_a_keyed_hash_not_the_address(new_api, passkey):
     wrong_keys(new_api, 5)
 
     client = cache.client()
@@ -217,7 +217,7 @@ def test_successful_sign_in_clears_the_failure_count(new_api, passkey):
     assert statuses(wrong_keys(new_api, 4)) == [401, 401, 401, 401]
 
 
-def test_failures_from_many_addresses_trip_the_global_limit(new_api, passkey):
+def test_failures_from_many_addresses_raise_an_alert_and_refuse_none(new_api, passkey):
     responses = [wrong_keys(new_api, 1, f"10.0.0.{n}")[0] for n in range(8)]
 
     assert statuses(responses) == [401] * 8

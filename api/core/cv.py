@@ -444,6 +444,8 @@ NOTE_MAX = 500
 
 
 def _clean_note(value):
+    if contact.unencodable(value):
+        return "", contact.PLAIN_TEXT
     value = contact.LINE_BREAKS.sub("\n", value.replace("\r\n", "\n"))
     value = contact.HIDDEN.sub("", value.replace("\t", " ")).strip()
     if len(value) > NOTE_MAX:

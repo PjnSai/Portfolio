@@ -138,10 +138,10 @@ describe("contact form checks", () => {
     expect(checkContact({ ...empty, tags }).errors.tags).toMatch(/at most 10/);
     expect(checkContact({ ...empty, tags: "x".repeat(31) }).errors.tags).toMatch(/30 characters/);
     expect(checkContact({ ...empty, notes: "x".repeat(5001) }).errors.notes).toMatch(/5000/);
-    expect(checkContact({ ...empty, followUp: "2026-02-31" }).errors.followUp).toBeTruthy();
-    expect(checkContact({ ...empty, followUp: "1999-12-31" }).errors.followUp).toBeTruthy();
-    expect(checkContact({ ...empty, followUp: "2100-01-01" }).errors.followUp).toBeTruthy();
-    expect(checkContact({ ...empty, followUp: "next week" }).errors.followUp).toBeTruthy();
+    expect(checkContact({ ...empty, followUp: "2026-02-31" }).errors.followUp).toBe("Choose a date from 2000 to 2099.");
+    expect(checkContact({ ...empty, followUp: "1999-12-31" }).errors.followUp).toBe("Choose a date from 2000 to 2099.");
+    expect(checkContact({ ...empty, followUp: "2100-01-01" }).errors.followUp).toBe("Choose a date from 2000 to 2099.");
+    expect(checkContact({ ...empty, followUp: "next week" }).errors.followUp).toBe("Choose a date from 2000 to 2099.");
   });
 
   it("accepts every field at its limit", () => {
@@ -156,7 +156,7 @@ describe("contact form checks", () => {
 
   it("allows line breaks in notes but not other control characters", () => {
     expect(checkContact({ ...empty, notes: "one\r\ntwo\tthree" }).errors.notes).toBeUndefined();
-    expect(checkContact({ ...empty, notes: "bad\u0007" }).errors.notes).toBeTruthy();
+    expect(checkContact({ ...empty, notes: "bad\u0007" }).errors.notes).toBe("Keep the notes to 5000 characters.");
   });
 });
 
