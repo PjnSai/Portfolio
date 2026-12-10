@@ -97,9 +97,9 @@ describe("blocklist checks", () => {
   });
 
   it("wants a full address", () => {
-    expect(checkBlockEmail("")).toBeTruthy();
-    expect(checkBlockEmail("no-at-sign")).toBeTruthy();
-    expect(checkBlockEmail("a b@c.org")).toBeTruthy();
+    expect(checkBlockEmail("")).toBe("Enter the email address to block.");
+    expect(checkBlockEmail("no-at-sign")).toBe("Enter a full email address.");
+    expect(checkBlockEmail("a b@c.org")).toBe("Enter a full email address.");
     expect(checkBlockEmail("a@b.org")).toBe("");
   });
 

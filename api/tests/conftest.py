@@ -53,6 +53,47 @@ def clean_state():
     Recorder.sent.clear()
 
 
+def _empty_abuse_buffer():
+    from core import abuse
+
+    with abuse._lock:
+        abuse._pending.clear()
+        abuse._last_flush = abuse._clock()
+
+
+@pytest.fixture(autouse=True)
+def abuse_buffer():
+    """Each test starts with no abuse counts held and no flush due."""
+    _empty_abuse_buffer()
+    yield
+    _empty_abuse_buffer()
+
+
+def _empty_redis_fallback():
+    from core import ratelimit
+
+    with ratelimit._lock:
+        ratelimit._local_counts.clear()
+        ratelimit._skip_redis_until = 0.0
+
+
+@pytest.fixture(autouse=True)
+def redis_fallback():
+    """Each test starts with Redis tried first and no request counts in memory."""
+    _empty_redis_fallback()
+    yield
+    _empty_redis_fallback()
+
+
+def abuse_count(kind):
+    """Today's written count for a kind, after writing what is held."""
+    from core import abuse
+    from core.models import AbuseCount
+
+    abuse.flush()
+    return AbuseCount.objects.get(day=abuse.today(), kind=kind).count
+
+
 class Api:
     """Test client that sends what the owner's browser would send."""
 

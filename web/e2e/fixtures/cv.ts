@@ -4,13 +4,6 @@ import { API, SITE } from "./contact";
 // Helpers for the public CV tests. Turnstile is replaced by a stand-in (see
 // form.ts); the API is the real one, with a seeded live CV (api/tests/e2e_server.py).
 
-export type StatusBody = {
-  can_view: boolean;
-  can_request: boolean;
-  instant_download?: boolean;
-  updated?: string | null;
-};
-
 const CORS = { "Access-Control-Allow-Origin": SITE, Vary: "Origin" };
 
 let counter = 0;
@@ -29,21 +22,6 @@ export async function withCvAddress(page: Page) {
     }
     return route.continue({
       headers: { ...route.request().headers(), "cf-connecting-ip": address },
-    });
-  });
-}
-
-/** Answer GET /api/v1/cv with a chosen status instead of the API's own. */
-export async function stubStatus(page: Page, body: StatusBody | { status: number }) {
-  await page.route(`${API}/api/v1/cv`, (route) => {
-    if ("status" in body) {
-      return route.fulfill({ status: body.status, headers: CORS, contentType: "application/json", body: "{}" });
-    }
-    return route.fulfill({
-      status: 200,
-      headers: CORS,
-      contentType: "application/json",
-      body: JSON.stringify({ updated: "2026-11-20", ...body }),
     });
   });
 }

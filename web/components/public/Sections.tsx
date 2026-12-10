@@ -26,16 +26,16 @@ import { Showcase } from "./Showcase";
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-export function Hero({ site, model }: { site: PublicSite; model: PageModel }) {
+export function Hero({ site, model, cv = null }: { site: PublicSite; model: PageModel; cv?: CvStatus | null }) {
   const hero = model.hero;
   const role = text(hero?.role);
   const body = text(hero?.body);
   const availability = text(hero?.availability);
   const projects = model.sections.find((entry) => entry.type === "projects");
   const profiles = profileLinks(model.links);
-  // The button needs the API to say the CV is on and Turnstile to check a
-  // visitor, so a build without either has none.
-  const preview = API_ORIGIN !== "" && SITE_KEY !== "";
+  // The button needs the build's read of the API to say the CV can be viewed
+  // and Turnstile to check a visitor, so a build without either has none.
+  const preview = cv?.canView === true && API_ORIGIN !== "" && SITE_KEY !== "";
   return (
     <section className="hero" aria-labelledby="hero-name">
       <div className="hero__inner wrap">

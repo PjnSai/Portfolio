@@ -3,6 +3,7 @@
 // token from GET /csrf (or the one a sign-in returns).
 
 import { API_ORIGIN } from "@/lib/api-base";
+import { waitText } from "@/lib/wait-text";
 
 const BASE = `${API_ORIGIN}/api/v1/admin`;
 const SAFE_PATH = /^\/[A-Za-z0-9/_-]*$/;
@@ -17,14 +18,25 @@ export class ApiError extends Error {
   readonly code?: string;
   readonly fields: Record<string, string[]>;
   readonly body: Body;
+  /** Seconds from the Retry-After header, when the API sent one. */
+  readonly retryAfter?: number;
 
-  constructor(status: number, body: Body) {
+  constructor(status: number, body: Body, retryAfter?: number) {
     super(typeof body.detail === "string" ? body.detail : `HTTP ${status}`);
     this.status = status;
     this.code = typeof body.code === "string" ? body.code : undefined;
     this.fields = flattenErrors(body.errors);
     this.body = body;
+    this.retryAfter = retryAfter;
   }
+}
+
+/** The Retry-After header in seconds, or undefined when it is missing or not a positive number. */
+function retryAfterOf(response: Response): number | undefined {
+  const raw = response.headers.get("Retry-After");
+  if (raw === null || raw.trim() === "") return undefined;
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 function messages(value: unknown, prefix = ""): string[] {
@@ -100,7 +112,9 @@ export function describeError(error: unknown): string {
     case 413:
       return "That file is too large. Use an image under 8 MB.";
     case 429:
-      return "Too many attempts. Wait a few minutes and try again.";
+      return error.retryAfter === undefined
+        ? "Too many attempts. Try again later."
+        : `Too many attempts. Try again in about ${waitText(error.retryAfter)}.`;
     case 503:
       return "The site cannot reach its database. Try again shortly.";
     default:
@@ -146,7 +160,7 @@ export function createClient(fetcher: Fetcher = (u, i) => fetch(u, i)) {
     } catch {
       data = {};
     }
-    if (!response.ok) throw new ApiError(response.status, data);
+    if (!response.ok) throw new ApiError(response.status, data, retryAfterOf(response));
     if (typeof data.csrf_token === "string") csrf = data.csrf_token;
     return data as T;
   }
@@ -157,7 +171,7 @@ export function createClient(fetcher: Fetcher = (u, i) => fetch(u, i)) {
       cache: "no-store",
     });
     const data = (await response.json().catch(() => ({}))) as Body;
-    if (!response.ok) throw new ApiError(response.status, data);
+    if (!response.ok) throw new ApiError(response.status, data, retryAfterOf(response));
     csrf = String(data.csrf_token);
   }
 

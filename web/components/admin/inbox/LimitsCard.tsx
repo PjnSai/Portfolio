@@ -7,7 +7,7 @@ import { api, describeError } from "@/lib/admin/api";
 import {
   checkLimits,
   EDITABLE_LIMITS,
-  FIXED_LABEL,
+  fixedLabel,
   fixedText,
   LIMIT_LABEL,
   type LimitName,
@@ -151,7 +151,7 @@ export function LimitsFormView({
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[1fr_auto]">
           {limits.fixed.map((row) => (
             <Fragment key={row.name}>
-              <dt>{FIXED_LABEL[row.name] ?? row.name.replaceAll("_", " ")}</dt>
+              <dt>{fixedLabel(row.name) ?? row.name.replaceAll("_", " ")}</dt>
               <dd className="font-mono">{fixedText(row)}</dd>
             </Fragment>
           ))}

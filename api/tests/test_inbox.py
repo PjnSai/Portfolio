@@ -28,7 +28,7 @@ def make(status="new", **fields):
         "ip_hash": "f" * 64,
     }
     values.update(fields)
-    days = 30 if status == "spam" else 365
+    days = 14 if status == "spam" else 90
     values.setdefault("expires_at", values["created_at"] + timedelta(days=days))
     return ContactMessage.objects.create(**values)
 
@@ -80,6 +80,7 @@ def test_every_inbox_route_needs_a_signed_in_owner():
             found[text] = pattern.callback.admin_level
     # Blocking a sender needs a confirmed passkey (tests/test_blocklist.py).
     assert found.pop("messages/<uuid:message_id>/block") is Level.ELEVATED
+    assert found.pop("messages/<uuid:message_id>/release") is Level.ELEVATED
     assert len(found) == 8
     assert set(found.values()) == {Level.SESSION}
 
@@ -1052,20 +1053,20 @@ def test_marking_spam_and_not_spam_moves_the_expiry(signed_in):
     signed_in.post(f"/messages/{message.id}/status", {"status": "spam"})
     message.refresh_from_db()
     # The spam period runs from when it was marked (4B-1), not from arrival.
-    assert message.expires_at - message.spam_at == timedelta(days=30)
+    assert message.expires_at - message.spam_at == timedelta(days=14)
 
     signed_in.post(f"/messages/{message.id}/not-spam")
     message.refresh_from_db()
-    assert message.expires_at - message.created_at == timedelta(days=365)
-    assert year == timedelta(days=365)
+    assert message.expires_at - message.created_at == timedelta(days=90)
+    assert year == timedelta(days=90)
 
 
-def test_the_retention_periods_start_at_30_and_365_days(signed_in):
+def test_the_retention_periods_start_at_14_and_90_days(signed_in):
     body = signed_in.get("/retention").json()
 
     assert body == {
-        "spam_days": 30,
-        "message_days": 365,
+        "spam_days": 14,
+        "message_days": 90,
         "min_days": 7,
         "max_days": 3650,
     }
@@ -1115,9 +1116,9 @@ def test_bad_periods_are_refused_and_change_nothing(elevated, body):
     response = elevated.patch("/retention", body)
 
     assert response.status_code == 400
-    assert elevated.get("/retention").json()["spam_days"] == 30
+    assert elevated.get("/retention").json()["spam_days"] == 14
     message.refresh_from_db()
-    assert message.expires_at - message.created_at == timedelta(days=30)
+    assert message.expires_at - message.created_at == timedelta(days=14)
 
 
 def test_the_periods_are_not_in_the_public_site(elevated, client):
@@ -1142,7 +1143,7 @@ def test_saving_the_periods_and_their_audit_entry_stand_or_fall_together(
     with pytest.raises(RuntimeError):
         elevated.patch("/retention", {"spam_days": 7, "message_days": 100})
 
-    assert elevated.get("/retention").json()["spam_days"] == 30
+    assert elevated.get("/retention").json()["spam_days"] == 14
     message.refresh_from_db()
 
 
@@ -1154,9 +1155,9 @@ def test_saving_the_periods_needs_a_confirmed_passkey(signed_in):
 
     assert response.status_code == 403
     assert response.json()["code"] == "elevation_required"
-    assert signed_in.get("/retention").json()["spam_days"] == 30
+    assert signed_in.get("/retention").json()["spam_days"] == 14
     message.refresh_from_db()
-    assert message.expires_at - message.created_at == timedelta(days=30)
+    assert message.expires_at - message.created_at == timedelta(days=14)
     assert AuditLog.objects.count() == before
 
 
@@ -1164,7 +1165,7 @@ def test_reading_the_periods_needs_only_a_session(signed_in):
     response = signed_in.get("/retention")
 
     assert response.status_code == 200
-    assert response.json()["spam_days"] == 30
+    assert response.json()["spam_days"] == 14
 
 
 def test_seven_days_is_the_shortest_period(elevated):

@@ -23,7 +23,8 @@ def batch_size(text):
 class Command(BaseCommand):
     help = (
         "Delete contact messages whose retention period has ended, count "
-        "then remove old CV views, and remove old abuse counts (run daily)."
+        "then remove old CV views, and remove old abuse counts, ended "
+        "sessions, finished vital actions and old revisions (run daily)."
     )
 
     def add_arguments(self, parser):
@@ -36,7 +37,7 @@ class Command(BaseCommand):
             "--batch-size",
             type=batch_size,
             default=retention.BATCH_SIZE,
-            help="Messages deleted per statement.",
+            help="Rows deleted per statement.",
         )
 
     def handle(self, *args, dry_run=False, batch_size=retention.BATCH_SIZE, **opts):
@@ -52,12 +53,16 @@ class Command(BaseCommand):
             raise CommandError("Database error. Nothing was deleted.") from None
         log.info(
             "retention outcome=done deleted=%d exempt=%d batches=%d "
-            "blocklist_deleted=%d cv_views_deleted=%d dry_run=%s",
+            "blocklist_deleted=%d cv_views_deleted=%d sessions_deleted=%d "
+            "vital_actions_deleted=%d revisions_deleted=%d dry_run=%s",
             counts["deleted"],
             counts["exempt"],
             counts["batches"],
             counts["blocklist_deleted"],
             counts["cv_views_deleted"],
+            counts["sessions_deleted"],
+            counts["vital_actions_deleted"],
+            counts["revisions_deleted"],
             counts["dry_run"],
         )
         verb = "Would delete" if dry_run else "Deleted"
@@ -66,5 +71,8 @@ class Command(BaseCommand):
             f"{counts['exempt']} past their date are kept by a rule; "
             f"{counts['blocklist_deleted']} expired blocklist entries; "
             f"{counts['cv_views_deleted']} CV views past "
-            f"{retention.CV_VIEW_DAYS} days counted and removed."
+            f"{retention.CV_VIEW_DAYS} days counted and removed; "
+            f"{counts['sessions_deleted']} ended sessions; "
+            f"{counts['vital_actions_deleted']} finished vital actions; "
+            f"{counts['revisions_deleted']} old revisions."
         )

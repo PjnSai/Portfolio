@@ -10,27 +10,40 @@ path, and never logged, stored, audited or returned.
 
 At most one call per WINDOW. A change inside the window is kept as pending
 and goes out with the next change after it, or with "Deploy now" in the admin.
+
+Builds are also paced across the month (core.build_pacing). They are counted
+from the audit log: one "site_deploy_requested" entry with result "ok" for each
+call the hook accepted. A call that failed, or was refused because no build is
+left, is not counted. When none is left for the day, the change stays saved,
+the cache is not purged and the hook is not called; the attempt is audited as
+"capped" and a build stays pending until the next change or "Deploy now" after
+the allowance returns.
 """
 
 import json
 import logging
 import math
 import re
-from datetime import timedelta
+from collections import namedtuple
+from datetime import UTC, datetime, timedelta
 from urllib.request import Request
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count
+from django.db.models.functions import ExtractDay
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
-from core import audit, content, purge
-from core.models import SiteSettings
+from core import audit, build_pacing, content, purge
+from core.models import AuditLog, SiteSettings
 from core.outbound import urlopen
 
 log = logging.getLogger(__name__)
 
-WINDOW = timedelta(minutes=2)
+WINDOW = timedelta(seconds=settings.BUILD_MIN_GAP_SECONDS)
+CAPPED = "capped"
+BUILD_EVENT = "site_deploy_requested"
 TIMEOUT = 5
 HOOK = re.compile(
     r"https://api\.cloudflare\.com/client/v4/pages/webhooks/deploy_hooks/"
@@ -68,18 +81,62 @@ def _when(value):
     return value.isoformat() if value else None
 
 
+def counted_days(now):
+    """Builds counted on each UTC day of now's month, by day of the month. One
+    query on the audit log, which the app role can read."""
+    first = datetime(now.year, now.month, 1, tzinfo=UTC)
+    after = datetime(now.year + now.month // 12, now.month % 12 + 1, 1, tzinfo=UTC)
+    rows = (
+        AuditLog.objects.filter(
+            event=BUILD_EVENT,
+            detail__result="ok",
+            created_at__gte=first,
+            created_at__lt=after,
+        )
+        .annotate(day=ExtractDay("created_at", tzinfo=UTC))
+        .order_by()
+        .values("day")
+        .annotate(builds=Count("id"))
+    )
+    return {row["day"]: row["builds"] for row in rows}
+
+
+def room(now):
+    now = now.astimezone(UTC)
+    return build_pacing.room(
+        now,
+        counted_days(now),
+        settings.BUILD_MONTHLY_CAP,
+        settings.BUILD_DAILY_CEILING,
+        settings.BUILD_WEEKS_PER_MONTH,
+    )
+
+
 def status(row=None):
     row = row or content.site_settings()
+    now = timezone.now()
     left = 0
     if row.deploy_pending and row.deploy_called_at:
-        left = (row.deploy_called_at + WINDOW - timezone.now()).total_seconds()
+        left = (row.deploy_called_at + WINDOW - now).total_seconds()
+    builds = room(now)
     return {
         "called_at": _when(row.deploy_called_at),
         "result": row.deploy_result or None,
         "pending": row.deploy_pending,
         # Seconds until "Deploy now" will call the hook; 0 means now.
         "retry_after": max(0, math.ceil(left)),
+        "builds_left_today": builds.left_today,
+        "builds_left_month": builds.left_month,
     }
+
+
+def _hold(row, reason):
+    """No build is left today: keep the change, call nothing, remember that a
+    build is waiting. Not counted."""
+    row.deploy_pending = True
+    row.deploy_result = CAPPED
+    row.save(update_fields=["deploy_pending", "deploy_result"])
+    audit.record(BUILD_EVENT, reason=reason, result=CAPPED)
 
 
 def request(reason):
@@ -93,6 +150,9 @@ def request(reason):
             row.save(update_fields=["deploy_pending"])
             audit.record("site_deploy_debounced", reason=reason)
             return status(row)
+        if room(now).left_today <= 0:
+            _hold(row, reason)
+            return status(row)
         row.deploy_called_at = now
         row.deploy_pending = False
         row.save(update_fields=["deploy_called_at", "deploy_pending"])
@@ -104,13 +164,28 @@ def request(reason):
         log.warning("site deploy failed: %s", type(error).__name__)
         detail.update(result="failed", error=type(error).__name__)
     SiteSettings.objects.filter(id=row_id).update(deploy_result=detail["result"])
-    audit.record("site_deploy_requested", **detail)
+    audit.record(BUILD_EVENT, **detail)
     return status(SiteSettings.objects.get(id=row_id))
 
 
-def went_live(reason):
+Live = namedtuple("Live", "purged capped")
+
+
+def go_live(reason):
     """A change is live in the API: clear the edge cache, then rebuild the site.
-    True if the purge worked (the build result is shown separately)."""
+    With no build left today, neither happens and the build stays pending."""
+    if room(timezone.now()).left_today <= 0:
+        with transaction.atomic():
+            row = SiteSettings.objects.select_for_update().get(
+                id=content.site_settings().id
+            )
+            _hold(row, reason)
+        return Live(purged=False, capped=True)
     purged = purge.run(reason)
     request(reason)
-    return purged
+    return Live(purged=purged, capped=False)
+
+
+def went_live(reason):
+    """True if the purge worked (the build result is shown separately)."""
+    return go_live(reason).purged

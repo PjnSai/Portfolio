@@ -109,7 +109,7 @@ export function StatTiles({ stats }: { stats: readonly Stat[] }) {
   );
 }
 
-/** A visible placeholder for content the owner has not added yet (SPEC 17). */
+/** A visible placeholder for content the owner has not added yet. */
 export function Placeholder({ children }: { children: ReactNode }) {
   return <p className="placeholder">{children}</p>;
 }

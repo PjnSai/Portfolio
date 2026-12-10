@@ -46,12 +46,13 @@ export const LIMIT_LABEL: Record<LimitName, string> = {
 };
 
 export const FIXED_LABEL: Record<string, string> = {
-  public_requests_per_minute: "Public requests a minute, per visitor",
+  public_site_per_minute: "Site data reads a minute, per visitor",
+  public_media_per_minute: "Image reads a minute, per visitor",
+  cv_status_per_minute: "CV status reads a minute, per visitor",
+  cv_file_per_minute: "CV file reads a minute, per visitor",
+  contact_per_address_per_day: "Messages a day from one connection",
   admin_requests_per_minute: "Admin requests a minute",
-  sign_in_failures_per_client: "Failed sign-ins before a lock-out, per visitor",
-  sign_in_failures_overall: "Failed sign-ins before a lock-out, all visitors",
-  sign_in_failure_window: "Window for counting failed sign-ins",
-  sign_in_lockout: "Sign-in lock-out",
+  sign_in_ladder_kept: "Failed sign-ins remembered for",
   session_idle_timeout: "Admin session ends after no activity for",
   session_absolute_timeout: "Admin session ends after",
   passkey_confirmation_lasts: "A passkey confirmation lasts",
@@ -59,9 +60,25 @@ export const FIXED_LABEL: Record<string, string> = {
   blocklist_max_entries: "Blocklist size (entries that still block)",
 };
 
+const STEP_NAME = /^sign_in_step_([1-9])_(failures|cool_down)$/;
+
+export function fixedLabel(name: string): string | undefined {
+  const step = STEP_NAME.exec(name);
+  if (step) {
+    return step[2] === "failures"
+      ? `Failed sign-ins before pause ${step[1]}`
+      : `Pause ${step[1]} lasts`;
+  }
+  return FIXED_LABEL[name];
+}
+
 export function fixedText(limit: FixedLimit): string {
   if (limit.unit === "count") return String(limit.value);
   const { value } = limit;
+  if (value >= 10080 && value % 1440 === 0) {
+    const days = value / 1440;
+    return days === 1 ? "1 day" : `${days} days`;
+  }
   if (value >= 60 && value % 60 === 0) {
     const hours = value / 60;
     return hours === 1 ? "1 hour" : `${hours} hours`;

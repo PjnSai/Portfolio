@@ -4,6 +4,10 @@
 // Nothing here runs until the form's own code has been fetched, and it holds
 // no copy of the message: the form reads its fields when it sends.
 
+import { waitText } from "@/lib/wait-text";
+
+export { waitText };
+
 export type Reason = "hiring" | "project" | "other";
 export type FieldName = "name" | "email" | "reason" | "body";
 export type Errors = Partial<Record<FieldName, string>>;
@@ -142,8 +146,17 @@ export type Outcome =
   | { kind: "fields"; errors: Errors }
   | { kind: "check" }
   | { kind: "limited"; seconds: number }
+  | { kind: "full" }
   | { kind: "unavailable" }
   | { kind: "failed" };
+
+/** The API's sentence when the day's inbox has no room left (api/tests/test_refusal_costs.py). */
+export const INBOX_FULL_DETAIL = "The inbox is full for today. Please try again tomorrow.";
+
+/** True when a 429's body is exactly the API's inbox-full answer. */
+export function isInboxFull(body: unknown): boolean {
+  return (body as { detail?: unknown } | null)?.detail === INBOX_FULL_DETAIL;
+}
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -208,20 +221,12 @@ export async function send(fetcher: Fetcher, origin: string, payload: Payload): 
     return errors ? { kind: "fields", errors } : { kind: "failed" };
   }
   if (response.status === 429) {
+    if (isInboxFull(body)) return { kind: "full" };
     const seconds = Number(response.headers.get("Retry-After"));
     return { kind: "limited", seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : 3600 };
   }
   if (response.status === 503) return { kind: "unavailable" };
   return { kind: "failed" };
-}
-
-/** How long to wait, in words a visitor can use. */
-export function waitText(seconds: number): string {
-  const minutes = Math.ceil(seconds / 60);
-  if (minutes <= 1) return "a minute";
-  if (minutes < 60) return `${minutes} minutes`;
-  const hours = Math.ceil(minutes / 60);
-  return hours === 1 ? "an hour" : `${hours} hours`;
 }
 
 /** The sentence for an outcome that is not a success and not field errors. */
@@ -231,6 +236,8 @@ export function outcomeText(outcome: Outcome): string {
       return "The anti-spam check did not pass. Please try again.";
     case "limited":
       return `Too many messages have been sent from here. Please try again in about ${waitText(outcome.seconds)}, or use one of the links below.`;
+    case "full":
+      return "The inbox is full for today. Please try again tomorrow, or use one of the links below.";
     case "unavailable":
       return "The message could not be sent right now. Please try again shortly, or use one of the links below.";
     case "failed":

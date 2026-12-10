@@ -192,7 +192,7 @@ def test_the_first_five_presets_keep_their_colours():
         palette_id: (name, light, dark)
         for palette_id, name, light, dark in migration.PRESETS
     }
-    # 0011 put the Original light primary back to the spec orange.
+    # 0011 put the Original light primary back to the original orange.
     name, light, dark = expected[ORIGINAL]
     expected[ORIGINAL] = (name, {**light, "primary": "#FF5A1F"}, dark)
 

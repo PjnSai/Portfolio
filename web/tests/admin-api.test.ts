@@ -130,10 +130,25 @@ describe("error messages", () => {
   it.each([
     [401, "You are signed out. Sign in again."],
     [409, "That is not possible right now."],
-    [429, "Too many attempts. Wait a few minutes and try again."],
+    [429, "Too many attempts. Try again later."],
     [503, "The site cannot reach its database. Try again shortly."],
   ])("explains a %i in plain words", (status, text) => {
     expect(describeError(new ApiError(status, {}))).toBe(text);
+  });
+
+  it.each([
+    ["900", "Too many attempts. Try again in about 15 minutes."],
+    ["3600", "Too many attempts. Try again in about an hour."],
+    ["21600", "Too many attempts. Try again in about 6 hours."],
+    ["86400", "Too many attempts. Try again in about 24 hours."],
+    ["soon", "Too many attempts. Try again later."],
+    ["0", "Too many attempts. Try again later."],
+    ["", "Too many attempts. Try again later."],
+  ])("words a 429 with Retry-After %j", async (value, text) => {
+    const fetcher = vi.fn(async () => new Response("{}", { status: 429, headers: value ? { "Retry-After": value } : {} }));
+    const failure = await createClient(fetcher).get("/anything").catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(describeError(failure)).toBe(text);
   });
 
   it("explains the passkey limit and what to do about it", () => {

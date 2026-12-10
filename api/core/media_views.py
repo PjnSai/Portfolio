@@ -4,6 +4,7 @@ document and the cache purge status."""
 import hashlib
 import logging
 
+from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.utils.cache import get_conditional_response
 from django.views.decorators.csrf import csrf_exempt
@@ -22,6 +23,8 @@ from core import (
     storage,
 )
 from core.authz import Level, admin_route
+from core.library import FULL as LIBRARY_FULL
+from core.library import Full as LibraryFull
 from core.models import Media
 
 log = logging.getLogger(__name__)
@@ -96,8 +99,10 @@ def library(request):
         return _field_error("file", "Use an image under 8 MB.", status=413)
     except media.Rejected as error:
         return _field_error("file", str(error))
+    except LibraryFull:
+        return _field_error("file", LIBRARY_FULL, status=409)
     except media.OverCap:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(3600))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(3600))
     except STORAGE_ERRORS as error:
         log.error("media storage failed: %s", type(error).__name__)
         return responses.unavailable()
@@ -193,9 +198,9 @@ def cache_purge(request):
 def public_file(request, name):
     """A published image. Anything else, including a valid name for an image
     that is not on the site, is a plain 404."""
-    wait = ratelimit.public_cap(request)
+    wait = ratelimit.public_cap(request, "media", settings.PUBLIC_MEDIA_PER_MINUTE)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     item = media.find_variant(name)
     if item is None or not content.is_published_media(item):
         return responses.not_found()
@@ -207,9 +212,9 @@ def public_file(request, name):
 def public_site(request):
     if request.GET:
         return responses.bad_request()
-    wait = ratelimit.public_cap(request)
+    wait = ratelimit.public_cap(request, "site", settings.PUBLIC_SITE_PER_MINUTE)
     if wait:
-        return abuse.refused(abuse.RATE_LIMITED, responses.too_many_requests(wait))
+        return abuse.refused(abuse.RATE_LIMITED, responses.limited(wait))
     response = JsonResponse(
         content.public_site(), headers={"Cache-Control": SITE_CACHE}
     )

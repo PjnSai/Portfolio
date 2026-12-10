@@ -1,5 +1,4 @@
 import { expect, type Page, test } from "@playwright/test";
-import { API } from "./fixtures/contact";
 import { withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
 
@@ -117,16 +116,6 @@ test.describe("a press as the contact section's reveal runs", () => {
   });
 
   test("never keeps the section paused when the press is never released", async ({ page }) => {
-    // The form's CV status is held until the end, so the form's code is still
-    // waiting for it while the press is down (a slow API).
-    let answer = () => {};
-    const held = new Promise<void>((done) => {
-      answer = done;
-    });
-    await page.route(`${API}/api/v1/cv`, async (route) => {
-      await held;
-      await route.fallback();
-    });
     await stubTurnstile(page);
     await withCvAddress(page);
     await page.goto("/");
@@ -144,9 +133,6 @@ test.describe("a press as the contact section's reveal runs", () => {
     // No release, no key, no change of tab: the reveal still finishes.
     await revealFinished(page);
     await expect(heading).toBeVisible();
-    // The status is still held, so the CV option is still unseen.
-    await expect(option(page)).toBeHidden();
-    answer();
   });
 });
 

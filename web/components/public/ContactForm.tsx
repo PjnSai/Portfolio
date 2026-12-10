@@ -48,15 +48,15 @@ export type FormState = {
 };
 
 /**
- * The CV option. It is written into the page when requests were on at build
- * time, and shown only once the API confirms they still are.
+ * The CV option. It is written into the page, shown, when requests were on at
+ * build time.
  */
 export type CvChoice = {
   checked: boolean;
   instant: boolean;
   /** The live CV's date, YYYY-MM-DD, or null. */
   date: string | null;
-  /** The API has confirmed requests are on. */
+  /** False hides it, keeping its place. */
   shown: boolean;
   onChange?: (checked: boolean) => void;
 };
@@ -256,10 +256,18 @@ export function ContactFormView({
       {cv ? <CvOption cv={cv} /> : null}
 
       {/* A trap for scripts that fill every field. Not for people: off screen,
-          out of the tab order and hidden from screen readers. */}
-      <div className="contact-form__trap" aria-hidden="true">
-        <label htmlFor="contact-website">Leave this field empty</label>
-        <input type="text" id="contact-website" tabIndex={-1} autoComplete="off" />
+          inert, out of the tab order and hidden from screen readers. Password
+          managers are told to skip it as well. */}
+      <div className="contact-form__trap" aria-hidden="true" inert>
+        <label htmlFor="contact-leave-empty">Leave this field empty</label>
+        <input
+          type="text"
+          id="contact-leave-empty"
+          tabIndex={-1}
+          autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+        />
       </div>
 
 

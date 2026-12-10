@@ -9,6 +9,7 @@
 // a placeholder home page, so /desk is built and the owner can publish.
 
 import { apiOrigin } from "./api-base";
+import { type Waiting, withRetries } from "./build-retry";
 import type { PaletteChoice, SitePalette } from "./palettes";
 
 export type Source = { width: number; height: number; url: string };
@@ -34,17 +35,22 @@ const TIMEOUT_MS = 15_000;
 export async function loadSite(
   env: Record<string, string | undefined> = process.env,
   fetcher: typeof fetch = fetch,
+  waiting: Waiting = {},
 ): Promise<PublicSite> {
   const origin = apiOrigin(env.API_BASE_URL);
   if (!origin || env.SKIP_SITE_FETCH === "1") {
     if (env.CF_PAGES) throw new Error("A Pages build must read the site from API_BASE_URL.");
     return EMPTY_SITE;
   }
-  const response = await fetcher(`${origin}/api/v1/site`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    cache: "force-cache",
-  });
+  const response = await withRetries(
+    () =>
+      fetcher(`${origin}/api/v1/site`, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        cache: "force-cache",
+      }),
+    waiting,
+  );
   if (!response.ok) throw new Error(`GET /api/v1/site answered ${response.status}.`);
   const site = (await response.json()) as Partial<PublicSite>;
   if (!Array.isArray(site.sections) || typeof site.media !== "object" || !site.media) {

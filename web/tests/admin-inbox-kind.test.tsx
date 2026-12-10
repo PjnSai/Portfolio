@@ -91,6 +91,7 @@ function view(kind?: "message" | "cv_request") {
       onLogResponse={noop}
       onToggleKept={noop}
       onNotSpam={noop}
+      onLiftHold={noop}
       onAskDelete={noop}
       onCancelDelete={noop}
       onRequestDelete={noop}
@@ -126,6 +127,7 @@ describe("a request with no name", () => {
         onLogResponse={noop}
         onToggleKept={noop}
         onNotSpam={noop}
+        onLiftHold={noop}
         onAskDelete={noop}
         onCancelDelete={noop}
         onRequestDelete={noop}

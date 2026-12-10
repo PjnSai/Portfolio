@@ -1,7 +1,7 @@
-"""How long contact messages, the CV view log and the abuse counts are kept
-(SPEC 5.8a, 6.2).
+"""How long contact messages, the CV view log, the abuse counts, old sessions,
+finished vital actions and old revisions are kept.
 
-Spam goes after 30 days by default, other messages after 12 months. A message
+Spam goes after 14 days by default, other messages after 90 days. A message
 the owner marked kept, has written notes on or linked to a contact is never
 removed by the daily job; only the owner deletes it. Both periods are set by
 the owner in the admin and stored on the settings row, apart from the draft and
@@ -31,7 +31,8 @@ from django.db.models import (
 from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
-from core import abuse, audit, content
+from config import limits
+from core import abuse, audit, content, sessions
 from core.models import (
     AbuseCount,
     BlockedSender,
@@ -40,6 +41,9 @@ from core.models import (
     CvDayCount,
     CvView,
     Owner,
+    PendingAction,
+    Revision,
+    Session,
     SiteSettings,
 )
 
@@ -131,21 +135,36 @@ def _lock():
         raise Busy
 
 
-def _delete_batch(now, size):
+def _one_batch(model, conditions, order, size):
     """One DELETE statement. The inner select picks a batch, skipping any row
-    another transaction holds (such as one getting a note); the outer WHERE
-    checks every rule again on the row as it is when it is deleted.
-    QuerySet.delete() would first select the rows to find their notes, which
-    is the gap this avoids; a message with notes is never deleted, so there is
-    nothing to cascade."""
+    another transaction holds (such as a message getting a note); the outer
+    WHERE checks every rule again on the row as it is when it is deleted."""
     batch = (
-        ContactMessage.objects.filter(*rules(now))
-        .order_by("expires_at", "id")
+        model.objects.filter(*conditions)
+        .order_by(*order)
         .select_for_update(skip_locked=True)
         .values("id")[:size]
     )
-    due = ContactMessage.objects.filter(*rules(now), _InBatch(F("id"), Subquery(batch)))
+    due = model.objects.filter(*conditions, _InBatch(F("id"), Subquery(batch)))
     return due._raw_delete(due.db)
+
+
+def _delete_batch(now, size):
+    """One batch of messages. QuerySet.delete() would first select the rows to
+    find their notes, which is the gap _one_batch avoids; a message with notes
+    is never deleted, so there is nothing to cascade."""
+    return _one_batch(ContactMessage, rules(now), ("expires_at", "id"), size)
+
+
+def _in_batches(model, conditions, order, dry_run, size):
+    if dry_run:
+        return model.objects.filter(*conditions).count()
+    deleted = 0
+    while True:
+        removed = _one_batch(model, conditions, order, size)
+        deleted += removed
+        if removed < size:
+            return deleted
 
 
 def _expired_blocks(now, dry_run):
@@ -155,10 +174,10 @@ def _expired_blocks(now, dry_run):
     return expired.count() if dry_run else expired._raw_delete(expired.db)
 
 
-# CV views keep their raw rows for 90 days (SPEC 5.8a (e)); then only the
-# count for each day is kept. Whole UTC days only, so a day is never split
+# CV views keep their raw rows for CV_VIEW_DAYS; then only
+# the count for each day is kept. Whole UTC days only, so a day is never split
 # between the rows and its total.
-CV_VIEW_DAYS = 90
+CV_VIEW_DAYS = limits.RETENTION_CV_VIEW_DAYS
 
 
 def cv_view_cutoff(now):
@@ -193,12 +212,54 @@ def _old_abuse_counts(now, dry_run):
     return old.count() if dry_run else old._raw_delete(old.db)
 
 
+SESSION_DAYS = limits.RETENTION_SESSION_DAYS
+VITAL_ACTION_DAYS = limits.RETENTION_VITAL_ACTION_DAYS
+REVISIONS_KEPT = limits.REVISIONS_KEPT
+Action = PendingAction.Status
+
+
+def session_rules(now):
+    """A session revoked, idle past its limit or past its absolute limit, more
+    than SESSION_DAYS ago. None of these can be a live session."""
+    cut = now - timedelta(days=SESSION_DAYS)
+    return (
+        Q(revoked_at__lte=cut)
+        | Q(last_seen_at__lte=cut - sessions.IDLE)
+        | Q(authenticated_at__lte=cut - sessions.ABSOLUTE),
+    )
+
+
+def vital_action_rules(now):
+    """A vital action done, cancelled or expired more than VITAL_ACTION_DAYS
+    ago. One still waiting has status pending and is never matched, even past
+    its expiry; nor is one with no time it was resolved."""
+    return (
+        Q(status__in=[Action.EXECUTED, Action.CANCELLED, Action.EXPIRED]),
+        Q(resolved_at__lte=now - timedelta(days=VITAL_ACTION_DAYS)),
+    )
+
+
+def revision_rules():
+    """A revision older than the newest REVISIONS_KEPT of its section or of the
+    settings. With fewer than that there is no such version, the comparison
+    is with NULL, and nothing matches."""
+    newest = (
+        Revision.objects.filter(
+            entity=OuterRef("entity"), entity_id=OuterRef("entity_id")
+        )
+        .order_by("-version")
+        .values("version")[REVISIONS_KEPT - 1 : REVISIONS_KEPT]
+    )
+    return (Q(version__lt=Subquery(newest)),)
+
+
 def run(dry_run=False, batch_size=BATCH_SIZE):
     """Remove every message whose time is up and which no rule keeps, every
     blocklist entry that has expired, CV views past their period once they
-    are counted, and abuse counts past theirs. One transaction: if anything
-    fails, nothing is removed and nothing recorded. Returns counts only; the
-    audit entry holds the same counts."""
+    are counted, abuse counts past theirs, sessions ended more than a week
+    ago, vital actions finished long ago and revisions past the newest kept.
+    One transaction: if anything fails, nothing is removed and nothing
+    recorded. Returns counts only; the audit entry holds the same counts."""
     now = timezone.now()
     with transaction.atomic():
         _lock()
@@ -220,6 +281,19 @@ def run(dry_run=False, batch_size=BATCH_SIZE):
             "blocklist_deleted": _expired_blocks(now, dry_run),
             "cv_views_deleted": _old_cv_views(now, dry_run),
             "abuse_counts_deleted": _old_abuse_counts(now, dry_run),
+            "sessions_deleted": _in_batches(
+                Session, session_rules(now), ("id",), dry_run, batch_size
+            ),
+            "vital_actions_deleted": _in_batches(
+                PendingAction,
+                vital_action_rules(now),
+                ("resolved_at", "id"),
+                dry_run,
+                batch_size,
+            ),
+            "revisions_deleted": _in_batches(
+                Revision, revision_rules(), ("id",), dry_run, batch_size
+            ),
             "dry_run": dry_run,
         }
         audit.record("retention_run", **counts)

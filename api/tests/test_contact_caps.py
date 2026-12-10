@@ -19,7 +19,7 @@ def fresh_stand_in():
 
 
 def ip(n):
-    # Each address may send 5 an hour, so a run past that spreads them out.
+    # Each address may send 3 an hour, so a run past that spreads them out.
     return f"198.51.100.{n}"
 
 
@@ -38,40 +38,40 @@ def kinds():
 def test_the_default_caps():
     from django.conf import settings
 
-    assert settings.CONTACT_DAILY_CAP == 25
-    assert settings.CONTACT_SPAM_DAILY_CAP == 20
+    assert settings.CONTACT_DAILY_CAP == 15
+    assert settings.CONTACT_SPAM_DAILY_CAP == 10
 
 
-def test_twenty_five_messages_a_day_then_the_next_is_refused():
-    assert [human(n).status_code for n in range(25)] == [201] * 25
+def test_fifteen_messages_a_day_then_the_next_is_refused():
+    assert [human(n).status_code for n in range(15)] == [201] * 15
 
     response = human(30)
 
     assert response.status_code == 429
     assert int(response["Retry-After"]) >= 1
     assert response.json()["code"] == "rate_limited"
-    assert len(stored()) == 25
+    assert len(stored()) == 15
 
 
-def test_spam_does_not_use_up_the_twenty_five():
-    assert [spam(n).status_code for n in range(20)] == [201] * 20
+def test_spam_does_not_use_up_the_fifteen():
+    assert [spam(n).status_code for n in range(10)] == [201] * 10
 
-    assert [human(n + 100).status_code for n in range(25)] == [201] * 25
+    assert [human(n + 100).status_code for n in range(15)] == [201] * 15
     assert human(200).status_code == 429
-    assert kinds().count(True) == 20
-    assert kinds().count(False) == 25
+    assert kinds().count(True) == 10
+    assert kinds().count(False) == 15
 
 
 def test_the_spam_cap_stops_storing_but_still_answers_received(caplog):
     caplog.set_level(logging.INFO)
-    for n in range(20):
+    for n in range(10):
         spam(n)
 
     response = spam(50)
 
     assert response.status_code == 201
     assert response.json() == SENT
-    assert len(stored()) == 20
+    assert len(stored()) == 10
     assert "outcome=spam_dropped" in caplog.text
     dropped = [r.getMessage() for r in caplog.records if "spam_dropped" in r.message]
     assert dropped == ["contact outcome=spam_dropped"]
@@ -94,7 +94,7 @@ def test_a_message_that_is_not_spam_is_accepted_after_much_spam():
     response = human(99)
 
     assert response.status_code == 201
-    assert kinds() == [True] * 20 + [False]
+    assert kinds() == [True] * 10 + [False]
 
 
 def test_each_spam_reason_counts_against_the_spam_cap(settings):
@@ -120,7 +120,7 @@ def test_the_spam_cap_can_be_set_to_store_no_spam(settings):
 
 def test_the_address_limit_counts_spam_that_was_not_stored(settings):
     settings.CONTACT_SPAM_DAILY_CAP = 0
-    for _ in range(5):
+    for _ in range(3):
         assert submit(ip=ip(7), website="x").status_code == 201
 
     assert submit(ip=ip(7)).status_code == 429
@@ -129,7 +129,7 @@ def test_the_address_limit_counts_spam_that_was_not_stored(settings):
 
 def test_the_email_limit_counts_spam_that_was_not_stored(settings):
     settings.CONTACT_SPAM_DAILY_CAP = 0
-    for n in range(3):
+    for n in range(2):
         spam(n, email="bot@example.com")
 
     assert human(9, email="bot@example.com").status_code == 429
@@ -137,15 +137,15 @@ def test_the_email_limit_counts_spam_that_was_not_stored(settings):
 
 
 def test_the_address_limit_still_comes_before_the_caps():
-    for _ in range(5):
+    for _ in range(3):
         submit(ip=ip(1))
 
     assert submit(ip=ip(1)).status_code == 429
-    assert len(stored()) == 5
+    assert len(stored()) == 3
 
 
 def test_the_email_limit_still_applies_below_the_caps():
-    for n in range(3):
+    for n in range(2):
         assert human(n, email="same@example.com").status_code == 201
 
     assert human(5, email="same@example.com").status_code == 429

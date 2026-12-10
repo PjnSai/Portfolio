@@ -4,7 +4,7 @@
 
 import { gzipSync } from "node:zlib";
 
-/** The budget in SPEC 4.6, in kB of 1,000 bytes. */
+/** The budget for the initial JavaScript of a public page, in kB of 1,000 bytes. */
 export const INITIAL_JS_BUDGET_KB = 150;
 
 const EXTERNAL = /<script\b[^>]*\ssrc="([^"]+)"[^>]*>/gi;

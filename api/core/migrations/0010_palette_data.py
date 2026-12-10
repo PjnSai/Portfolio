@@ -1,4 +1,4 @@
-"""Seed the five preset palettes and move the phase 2B theme into palettes.
+"""Seed the five preset palettes and move the earlier theme settings into palettes.
 
 The data is written out here rather than imported, so later code changes cannot
 change what this migration did."""

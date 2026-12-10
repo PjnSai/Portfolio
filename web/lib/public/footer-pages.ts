@@ -1,4 +1,4 @@
-// The pages linked from every footer (SPEC 3.10). Their words are in
+// The pages linked from every footer. Their words are in
 // components/public/FooterPages.tsx.
 import type { SeoKey } from "./meta";
 

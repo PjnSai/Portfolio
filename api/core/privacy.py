@@ -1,4 +1,4 @@
-"""Find contact details that should not go on the public site (SPEC 9): email
+"""Find contact details that should not go on the public site: email
 addresses, phone numbers and UK postcodes. This only warns; the owner decides."""
 
 import re

@@ -1,4 +1,4 @@
-"""Preset E's light primary goes back to the spec orange, now that the primary
+"""Preset E's light primary goes back to the original orange, now that the primary
 has no contrast rule against the page, and preset A becomes the default in the
 draft settings. The owner publishes to put it live."""
 

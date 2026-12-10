@@ -278,6 +278,7 @@ def seed_inbox_and_session():
             ContactNote.objects.create(
                 message=message, text="Sent the CV.", kind="responded_with_details"
             )
+    hold_seeded_spam_sender()
     seed_contacts_and_blocks(now)
     token = secrets.token_urlsafe(32)
     Session.objects.create(
@@ -285,6 +286,18 @@ def seed_inbox_and_session():
         token_hash=hashlib.sha256(token.encode()).hexdigest(),
     )
     SESSION_FILE.write_text(token)
+
+
+def hold_seeded_spam_sender():
+    """The sender of the seeded spam row is held and has three dropped
+    follow-ups, as two strikes and three later sends would leave them."""
+    from core import contact
+
+    sender = contact.email_hash("held@matrix.example")
+    contact.strike(sender)
+    assert contact.strike(sender)
+    for _ in range(3):
+        contact.count_dropped(sender, contact.hold_left(sender))
 
 
 def seed_contacts_and_blocks(now):
@@ -470,8 +483,19 @@ def main():
     # seconds, near the per-minute cap of 300. The cap stays on, set higher
     # here only; tests/test_guard.py checks the cap itself.
     settings.ADMIN_REQUESTS_PER_MINUTE = 1200
-    # Every page load fetches the images from the API directly, with no edge.
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 5000
+    # Every page load fetches the site and images from the API directly, with
+    # no edge, and many tests read the CV status and open CV links.
+    settings.PUBLIC_SITE_PER_MINUTE = 5000
+    settings.PUBLIC_MEDIA_PER_MINUTE = 5000
+    settings.CV_STATUS_PER_MINUTE = 5000
+    settings.CV_FILE_PER_MINUTE = 5000
+    # Many tests store messages and open CV links in one run; production is
+    # 15 messages, 10 stored spam and 100 CV views a day.
+    settings.CONTACT_DAILY_CAP = 200
+    settings.CONTACT_SPAM_DAILY_CAP = 200
+    settings.CV_VIEW_DAILY_CAP = 2000
+    # The forms are posted from many tests in a few seconds; production is 6.
+    settings.PUBLIC_POST_PER_MINUTE = 5000
 
     call_command("migrate", verbosity=0)
     cache.client().flushdb()

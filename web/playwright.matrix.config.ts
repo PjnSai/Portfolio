@@ -1,7 +1,7 @@
 import { defineConfig, devices, type Project } from "@playwright/test";
 import e2e from "./playwright.config";
 
-// The responsive and browser matrix (SPEC 12.1): `npm run test:matrix`.
+// The responsive and browser matrix: `npm run test:matrix`.
 // One build and one pair of servers serve every project, the same ones the
 // e2e run uses (playwright.config.ts). MATRIX_SKIP_BUILD=1 serves the build
 // already in out/ (for example straight after `npm run e2e`) and starts the API.

@@ -1,4 +1,4 @@
-"""The public CV (SPEC 3.7, 5.9, as the owner changed them in Phase 4C-1).
+"""The public CV.
 
 Only the public CV, with professional details alone, is stored, as a PDF. The
 owner uploads versions behind a fresh passkey and chooses which one is live.
@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import logging
 import re
+import secrets
 import time
 
 from django.conf import settings
@@ -23,12 +24,13 @@ from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import TruncDate
 
-from core import audit, contact, ratelimit, storage
+from config import limits
+from core import audit, contact, library, ratelimit, storage
 from core.models import CvDayCount, CvVersion, CvView, Owner, SiteSettings
 
 log = logging.getLogger(__name__)
 
-MAX_VERSIONS = 10
+MAX_VERSIONS = limits.CV_MAX_VERSIONS
 CONTENT_TYPE = "application/pdf"
 # %%EOF must sit near the end; some tools add a few bytes after it.
 TAIL = 1024
@@ -154,6 +156,7 @@ def add(data):
             Owner.objects.select_for_update().get()
             if CvVersion.objects.count() >= MAX_VERSIONS:
                 raise Full
+            library.check(len(data))
             store.save(key, data, CONTENT_TYPE)
             saved = True
             item = CvVersion.objects.create(
@@ -310,12 +313,13 @@ def instant_download(on, item):
 # /cv/request to download it. Each is signed for its purpose alone, so one
 # never works as the other, and bound to the live version by a keyed hash of
 # its id, so it names no id and stops working as soon as another version goes
-# live.
+# live. A random part makes every link its own, so each has its own uses.
 
 VIEW = "view"
 DOWNLOAD = "download"
 LINK_SALTS = {VIEW: "core.cv.view-link", DOWNLOAD: "core.cv.download-link"}
 LINK_SECONDS = 60
+LINK_USES = limits.CV_LINK_USES
 TOKEN_MAX = 200
 HOUR = 3600
 DAY = 86400
@@ -356,7 +360,7 @@ def _signer(purpose):
 
 
 def link_token(item, purpose=VIEW):
-    return _signer(purpose).sign(_binding(item))
+    return _signer(purpose).sign(f"{_binding(item)}.{secrets.token_urlsafe(9)}")
 
 
 def link(item, purpose=VIEW):
@@ -373,10 +377,19 @@ def linked(token):
         return None
     for purpose in LINK_SALTS:
         try:
-            return purpose, _signer(purpose).unsign(token, max_age=LINK_SECONDS)
+            value = _signer(purpose).unsign(token, max_age=LINK_SECONDS)
+            return purpose, value.split(".", 1)[0]
         except signing.BadSignature:
             continue
     return None
+
+
+def use_link(token):
+    """Count one use of a link; False once it has been used LINK_USES times.
+    The count is kept under a hash of the token for as long as a link lasts.
+    Raises if Redis is down, so the file is not sent."""
+    key = hashlib.sha256(token.encode()).hexdigest()
+    return ratelimit.hit(f"cv:link-use:{key}", LINK_SECONDS) <= LINK_USES
 
 
 def link_allowed(purpose, on):
@@ -431,6 +444,8 @@ NOTE_MAX = 500
 
 
 def _clean_note(value):
+    if contact.unencodable(value):
+        return "", contact.PLAIN_TEXT
     value = contact.LINE_BREAKS.sub("\n", value.replace("\r\n", "\n"))
     value = contact.HIDDEN.sub("", value.replace("\t", " ")).strip()
     if len(value) > NOTE_MAX:

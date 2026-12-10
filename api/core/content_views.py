@@ -173,7 +173,11 @@ def section_publish(request, section_id):
 
 def _published(version, reason):
     """The publish is saved first, so a failed purge or build cannot undo it."""
-    return JsonResponse({"version": version, "cache_purged": deploy.went_live(reason)})
+    live = deploy.go_live(reason)
+    body = {"version": version, "cache_purged": live.purged}
+    if live.capped:
+        body["build_capped"] = True
+    return JsonResponse(body)
 
 
 def _privacy_check(request, warnings):

@@ -17,7 +17,17 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from core import audit, blocklist, content, cv, erase, notify, passkeys, retention
+from core import (
+    audit,
+    blocklist,
+    content,
+    cv,
+    deploy,
+    erase,
+    notify,
+    passkeys,
+    retention,
+)
 from core.models import (
     AdminCredential,
     ContactMessage,
@@ -259,6 +269,9 @@ def run(action_id, credential=None):
                 return action, Outcome.CONFLICT
         elif action.kind == CV_SWITCHES:
             cv.set_switches(action.payload)
+            # The switches are baked into the built pages. robust: a failed
+            # rebuild is logged and never fails the change already saved.
+            transaction.on_commit(lambda: deploy.went_live("cv_switches"), robust=True)
         elif action.kind == PERMANENT_DELETE:
             entity = action.payload.get("entity")
             model = DELETABLE.get(entity)

@@ -11,6 +11,7 @@ import { PaletteList } from "@/components/admin/palettes/PaletteList";
 import { privacyWarnings, PublishBar, type Warning } from "@/components/admin/PublishBar";
 import { Button, FieldErrors, INPUT, Label, Notice, PageTitle } from "@/components/admin/ui";
 import { api, ApiError, describeError } from "@/lib/admin/api";
+import { publishedText } from "@/lib/admin/build-cap";
 import { type ItemData, SETTINGS_FIELDS } from "@/lib/admin/content-types";
 import { issuesByField, SEO_PAGES, settingsSchema } from "@/lib/admin/schemas";
 import { useLoaded } from "@/lib/admin/use-loaded";
@@ -57,10 +58,10 @@ export default function SettingsPage() {
     setError("");
     setDone("");
     try {
-      const result = await api.post<{ cache_purged: boolean }>("/settings/publish", { confirm });
+      const result = await api.post<{ cache_purged: boolean; build_capped?: boolean }>("/settings/publish", { confirm });
       await reload();
       await refreshCache().catch(() => undefined);
-      setDone(result.cache_purged ? "Settings published." : "Settings published. The cache could not be cleared yet: see the notice above.");
+      setDone(publishedText("Settings published.", result));
       return null;
     } catch (failure) {
       const warnings = privacyWarnings(failure);

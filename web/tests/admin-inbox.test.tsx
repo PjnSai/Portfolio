@@ -1,3 +1,4 @@
+import { isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -65,32 +66,51 @@ function message(over: Partial<MessageDetail> = {}): MessageDetail {
   };
 }
 
-function view(over: Partial<MessageViewProps> = {}) {
+function viewProps(over: Partial<MessageViewProps> = {}): MessageViewProps {
   const noop = () => {};
-  return renderToStaticMarkup(
-    <MessageView
-      message={message()}
-      backHref="/desk/messages"
-      backLabel="Inbox"
-      pendingHref="/desk/pending"
-      busy={false}
-      confirming={false}
-      deletion={null}
-      noteText=""
-      noteError=""
-      onNoteText={noop}
-      onMove={noop}
-      onAddNote={noop}
-      onLogResponse={noop}
-      onToggleKept={noop}
-      onNotSpam={noop}
-      onAskDelete={noop}
-      onCancelDelete={noop}
-      onRequestDelete={noop}
-      onCancelDeletion={noop}
-      {...over}
-    />,
-  );
+  return {
+    message: message(),
+    backHref: "/desk/messages",
+    backLabel: "Inbox",
+    pendingHref: "/desk/pending",
+    busy: false,
+    confirming: false,
+    deletion: null,
+    noteText: "",
+    noteError: "",
+    onNoteText: noop,
+    onMove: noop,
+    onAddNote: noop,
+    onLogResponse: noop,
+    onToggleKept: noop,
+    onNotSpam: noop,
+    onLiftHold: noop,
+    onAskDelete: noop,
+    onCancelDelete: noop,
+    onRequestDelete: noop,
+    onCancelDeletion: noop,
+    ...over,
+  };
+}
+
+function view(over: Partial<MessageViewProps> = {}) {
+  return renderToStaticMarkup(<MessageView {...viewProps(over)} />);
+}
+
+type Found = { props: { disabled?: boolean; onClick?: () => void } };
+
+/** The button element with this text in a rendered tree (MessageView has no hooks, so it can be called). */
+function findButton(node: unknown, label: string): Found | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findButton(child, label);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement<{ children?: unknown; onClick?: () => void }>(node)) return null;
+  if (node.props.children === label && node.props.onClick) return node as unknown as Found;
+  return findButton(node.props.children, label);
 }
 
 function listing(over: Partial<MessageList> = {}): MessageList {
@@ -150,7 +170,7 @@ describe("inbox calls", () => {
   it("sends each action to its route with the CSRF token", async () => {
     const { calls, fetcher } = fakeFetch([
       [200, { csrf_token: "t" }],
-      ...Array.from({ length: 7 }, (): [number, unknown] => [200, {}]),
+      ...Array.from({ length: 8 }, (): [number, unknown] => [200, {}]),
     ]);
     const inbox = inboxApi(createClient(fetcher));
 
@@ -160,6 +180,7 @@ describe("inbox calls", () => {
     await inbox.logResponse(ID, "");
     await inbox.setKept(ID, true);
     await inbox.notSpam(ID);
+    await inbox.release(ID);
     await inbox.requestDelete(ID);
 
     const sent = calls.slice(1).map((c) => [c.url, c.init.body]);
@@ -171,6 +192,7 @@ describe("inbox calls", () => {
       [at("responded"), "{}"],
       [at("keep"), '{"kept":true}'],
       [at("not-spam"), "{}"],
+      [at("release"), "{}"],
       [
         "/api/v1/admin/vital-actions/request",
         `{"kind":"permanent_delete","payload":{"entity":"message","id":"${ID}"}}`,
@@ -325,6 +347,65 @@ describe("list markup", () => {
     expect(spam).toContain("Nothing has been held back.");
   });
 
+  describe("held senders on the Spam tab", () => {
+    const rows = (over: Record<string, unknown>, tab: "spam" | "inbox" = "spam") =>
+      renderToStaticMarkup(
+        <MessageRows
+          base="/desk/messages"
+          listing={listing({ results: [{ ...listing().results[0], status: "spam", ...over }] })}
+          tab={tab}
+          onPage={() => {}}
+        />,
+      );
+
+    it("marks a held sender and counts the follow-ups dropped", () => {
+      expect(rows({ held: true, dropped: 3 })).toContain(" · Held · 3 more messages dropped");
+      expect(rows({ held: true, dropped: 1 })).toContain("1 more message dropped");
+      expect(rows({ held: true, dropped: 1 })).not.toContain("1 more messages");
+    });
+
+    it("says nothing for a sender who is not held and has no dropped follow-ups", () => {
+      for (const html of [rows({}), rows({ held: false, dropped: 0 })]) {
+        expect(html).not.toContain("Held");
+        expect(html).not.toContain("dropped");
+      }
+      expect(rows({ held: true })).not.toContain("dropped");
+      expect(rows({ dropped: 2 })).not.toContain("Held");
+    });
+
+    it("shows the marker on Spam rows only", () => {
+      const html = rows({ held: true, dropped: 2 }, "inbox");
+      expect(html).not.toContain("Held");
+      expect(html).not.toContain("dropped");
+    });
+
+    const unavailable = (tab: "spam" | "inbox") =>
+      renderToStaticMarkup(
+        <MessageRows
+          base="/desk/messages"
+          listing={{
+            ...listing({ results: [{ ...listing().results[0], status: "spam" }] }),
+            held_unavailable: true,
+          }}
+          tab={tab}
+          onPage={() => {}}
+        />,
+      );
+
+    it("lists the rows and says the held-sender details are missing", () => {
+      const html = unavailable("spam");
+      expect(html).toContain("Held-sender details are unavailable right now.");
+      expect(html).toContain('data-testid="message-row"');
+      expect(html).not.toContain("Held ·");
+      expect(html).not.toContain("dropped");
+    });
+
+    it("says nothing about the details when they were read", () => {
+      expect(rows({ held: true })).not.toContain("unavailable");
+      expect(unavailable("inbox")).not.toContain("unavailable");
+    });
+  });
+
   it("explains a quarantined list and marks each row as spam in words", () => {
     const html = renderToStaticMarkup(
       <MessageRows
@@ -411,6 +492,26 @@ describe("detail markup", () => {
     expect(html).not.toContain("mailto:");
     expect(html).not.toContain(">Log response</button>");
     expect(html).not.toContain(">Mark as read</button>");
+  });
+
+  it("offers Lift hold on sender on every spam message, and only there", () => {
+    expect(view({ message: message({ status: "spam" }) })).toContain(">Lift hold on sender</button>");
+    expect(view()).not.toContain("Lift hold on sender");
+  });
+
+  it("calls release on the message when Lift hold on sender is pressed", async () => {
+    const { calls, fetcher } = fakeFetch([
+      [200, { csrf_token: "t" }],
+      [200, {}],
+    ]);
+    const inbox = inboxApi(createClient(fetcher));
+    const tree = MessageView(viewProps({ message: message({ status: "spam" }), onLiftHold: () => void inbox.release(ID) }));
+    const button = findButton(tree, "Lift hold on sender");
+    expect(button?.props.disabled).toBe(false);
+    button?.props.onClick?.();
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1].url).toBe(`/api/v1/admin/messages/${ID}/release`);
+    expect(calls[1].init.method).toBe("POST");
   });
 
   it("does not offer Not spam for a message that is not spam", () => {
@@ -529,7 +630,7 @@ describe("detail markup", () => {
   });
 });
 
-describe("SPEC 5.8 and 5.8a details", () => {
+describe("inbox details", () => {
   it("labels every email as unverified, in the list and the detail", () => {
     const rows = renderToStaticMarkup(
       <MessageRows

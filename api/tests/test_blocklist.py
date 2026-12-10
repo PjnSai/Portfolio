@@ -1,4 +1,4 @@
-"""The sender blocklist (SPEC 5.8a (d), 10.13): what a blocked sender sees,
+"""The sender blocklist: what a blocked sender sees,
 what is stored, the admin routes, the size cap and the lifetime."""
 
 import json
@@ -79,7 +79,10 @@ def test_a_blocked_sender_uses_no_cap(settings):
     for n in range(10):
         submit(email=BLOCKED, ip=f"198.51.100.{n}")
 
-    used = [k for k in redis_keys() if k not in before]
+    new = [k for k in redis_keys() if k not in before]
+    # The guard counts every public POST; the form's own caps are the rest.
+    assert any(k.startswith("post:") for k in new)
+    used = [k for k in new if not k.startswith("post:")]
     assert used and all(k.startswith("contact:address:") for k in used)
     assert not any(k.startswith(("contact:email", "contact:human")) for k in used)
     assert not any(k.startswith(("contact:spam", "contact:body")) for k in used)
@@ -98,7 +101,7 @@ def test_a_blocked_sender_never_reaches_the_daily_cap(settings):
     for n in range(30):
         submit(email=BLOCKED, ip=f"198.51.100.{n}")
 
-    assert [submit(ip=f"198.51.101.{n}").status_code for n in range(25)] == [201] * 25
+    assert [submit(ip=f"198.51.101.{n}").status_code for n in range(15)] == [201] * 15
 
 
 def test_the_block_is_checked_after_turnstile():
@@ -238,7 +241,7 @@ def test_blocking_from_a_message_moves_it_to_spam(elevated):
     message.refresh_from_db()
     assert message.status == ContactMessage.Status.SPAM
     assert message.spam_at is not None
-    assert message.expires_at == message.spam_at + timedelta(days=30)
+    assert message.expires_at == message.spam_at + timedelta(days=14)
     entry = BlockedSender.objects.get()
     assert entry.email_hash == contact.email_hash(BLOCKED)
     assert entry.note == NOTE

@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils import timezone
 
-from core import cache, ratelimit, retention
+from core import alerts, cache, notify, ratelimit, retention
 from core.models import ContactMessage
 
 DAY = 86400
@@ -119,7 +119,22 @@ def clean(data):
     return values, errors
 
 
+PLAIN_TEXT = "Use plain text."
+
+
+def unencodable(value):
+    """True for text that cannot be stored or hashed, such as a lone UTF-16
+    surrogate, which JSON allows but UTF-8 does not."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return True
+    return False
+
+
 def _clean_field(field, value):
+    if unencodable(value):
+        return "", PLAIN_TEXT
     if field == "body":
         value = value.replace("\r\n", "\n")
         value = LINE_BREAKS.sub("\n", value)
@@ -164,6 +179,10 @@ class Limited(Exception):
         self.seconds = seconds
 
 
+class InboxFull(Limited):
+    """Today's cap for messages that are not spam is reached."""
+
+
 def _window(seconds):
     start = int(now() // seconds)
     return start, int(seconds - (now() % seconds)) or 1
@@ -180,7 +199,18 @@ def _over(bucket, seconds, limit):
 
 
 def count_attempt(address, values):
-    _over(f"address:{address_hash(address)}", HOUR, values["per_address_per_hour"])
+    key = address_hash(address)
+    _over(f"address:{key}", HOUR, values["per_address_per_hour"])
+    _over(f"address:day:{key}", DAY, settings.CONTACT_PER_ADDRESS_PER_DAY)
+
+
+def check_inbox(values):
+    """Refuse at once if today's cap for messages that are not spam is
+    already reached: one read, before the human check is paid for."""
+    window, left = _window(DAY)
+    count = cache.client().get(f"contact:human:{window}")
+    if count is not None and int(count) >= values["human_daily_cap"]:
+        raise InboxFull(left)
 
 
 def count_email(email, values):
@@ -196,7 +226,14 @@ def count_daily(spam, values):
         window, _ = _window(DAY)
         count = ratelimit.hit(f"contact:spam:{window}", DAY)
         return count <= values["spam_daily_cap"]
-    _over("human", DAY, values["human_daily_cap"])
+    window, left = _window(DAY)
+    count = ratelimit.hit(f"contact:human:{window}", DAY)
+    cap = values["human_daily_cap"]
+    # The message that fills the inbox tells the owner, once a day.
+    if count == cap:
+        notify.send_if_possible(alerts.INBOX_FULL, count=cap)
+    if count > cap:
+        raise Limited(left)
     return True
 
 
@@ -223,10 +260,13 @@ LINK_POINTS = 20
 HARD = 100
 
 
-def claim_body(text):
-    """True if no stored message had this body in the last day. It takes the
-    body's marker; release_body() gives it back if the message is not stored."""
-    return bool(cache.client().set(_body_key(text), 1, nx=True, ex=DAY))
+def claim_body(text, sender):
+    """None if no stored message had this body in the last day; otherwise the
+    email hash of the sender who sent it first. Taking the body's marker and
+    reading who holds it is one command; release_body() gives the marker back
+    if the message is not stored. sender is an email_hash()."""
+    held_by = cache.client().set(_body_key(text), sender, nx=True, ex=DAY, get=True)
+    return None if held_by is None else held_by.decode()
 
 
 def release_body(text):
@@ -259,6 +299,78 @@ def spam_score(values, honeypot, seconds, repeated, limits):
     if code is None and score >= limits["spam_threshold"]:
         code = "spam_score"
     return score, code
+
+
+def is_strike(values, honeypot, seconds, same_sender, limits):
+    """True if the message fails the spam checks with only a repeat from the
+    same sender counted: a repeat of someone else's text is quarantined but
+    is not held against this sender."""
+    return spam_score(values, honeypot, seconds, same_sender, limits)[1] is not None
+
+
+# Strikes and holds. A sender's second strike within STRIKE_DAYS holds their
+# email for HOLD_DAYS: their messages are answered as if stored and dropped.
+# Keys hold only email hashes and counts.
+
+STRIKE_DAYS = 7
+HOLD_DAYS = 14
+STRIKES_TO_HOLD = 2
+
+
+def _sender_keys(sender):
+    return (
+        f"contact:hold:{sender}",
+        f"contact:strike:{sender}",
+        f"contact:dropped:{sender}",
+    )
+
+
+def strike(sender):
+    """Count a strike against an email hash; the second within STRIKE_DAYS
+    holds the sender. True if they are now held."""
+    hold, strikes, _ = _sender_keys(sender)
+    if ratelimit.hit(strikes, STRIKE_DAYS * DAY) < STRIKES_TO_HOLD:
+        return False
+    cache.client().set(hold, 1, ex=HOLD_DAYS * DAY)
+    return True
+
+
+def hold_left(sender):
+    """Seconds the hold on an email hash has left, or None if it is not held.
+    One command."""
+    left = cache.client().ttl(_sender_keys(sender)[0])
+    if left == -2:
+        return None
+    # A hold always has an expiry; -1 would mean one was lost, so give it the
+    # full length. A hold in its last second reads 0.
+    return HOLD_DAYS * DAY if left == -1 else max(left, 1)
+
+
+def count_dropped(sender, seconds):
+    """Count one message dropped from a held sender. The count lasts as long
+    as the hold."""
+    ratelimit.hit(_sender_keys(sender)[2], seconds)
+
+
+def clear_sender(sender):
+    """Remove the hold, strikes and dropped count for an email hash."""
+    cache.client().delete(*_sender_keys(sender))
+
+
+def sender_flags(senders):
+    """{email hash: (held, dropped count)} for each hash, in one read."""
+    senders = list(dict.fromkeys(senders))
+    if not senders:
+        return {}
+    keys = []
+    for sender in senders:
+        hold, _, dropped = _sender_keys(sender)
+        keys += [hold, dropped]
+    values = cache.client().mget(keys)
+    return {
+        sender: (values[2 * n] is not None, int(values[2 * n + 1] or 0))
+        for n, sender in enumerate(senders)
+    }
 
 
 def store(values, address, score, spam, kind=ContactMessage.Kind.MESSAGE):

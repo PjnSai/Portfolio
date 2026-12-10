@@ -58,6 +58,17 @@ def test_app_role_can_only_append_to_the_audit_log(roles):
         denied(cursor, "TRUNCATE audit_log")
 
 
+def test_app_role_can_count_the_builds_from_the_audit_log(roles):
+    from core import deploy
+
+    with as_app():
+        audit.record(deploy.BUILD_EVENT, reason="test", result="ok")
+        audit.record(deploy.BUILD_EVENT, reason="test", result="capped")
+        today = deploy.timezone.now()
+        assert deploy.counted_days(today) == {today.day: 1}
+        assert deploy.room(today).left_month == 399
+
+
 def test_app_role_cannot_change_the_schema(roles):
     with as_app() as cursor:
         denied(cursor, "CREATE TABLE scratch (id int)")
@@ -364,6 +375,7 @@ def test_app_role_can_count_abuse_but_never_rewrite_a_day(roles):
     with as_app() as cursor:
         abuse.count(abuse.SPAM)
         abuse.count(abuse.SPAM)
+        abuse.flush()
         assert AbuseCount.objects.get(day=abuse.today(), kind="spam").count == 2
         denied(cursor, "UPDATE abuse_counts SET kind = 'other'")
         denied(cursor, "UPDATE abuse_counts SET day = '2020-01-01'")

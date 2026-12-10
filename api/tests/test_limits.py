@@ -10,7 +10,6 @@ from core import (
     audit,
     blocklist,
     limits,
-    ratelimit,
     serializers,
     sessions,
     vital,
@@ -24,11 +23,11 @@ from tests.test_contact_migrations import at_latest  # noqa: F401
 pytestmark = pytest.mark.django_db
 
 DEFAULTS = {
-    "human_daily_cap": 25,
-    "spam_daily_cap": 20,
-    "per_address_per_hour": 5,
-    "per_email_per_day": 3,
-    "min_seconds": 3,
+    "human_daily_cap": 15,
+    "spam_daily_cap": 10,
+    "per_address_per_hour": 3,
+    "per_email_per_day": 2,
+    "min_seconds": 4,
     "max_links": 2,
     "spam_threshold": 100,
     "blocklist_months": 12,
@@ -113,12 +112,21 @@ def test_the_fixed_limits_are_listed_with_their_current_values(signed_in):
     rows = fixed(signed_in)
 
     assert {name: row["value"] for name, row in rows.items()} == {
-        "public_requests_per_minute": settings.PUBLIC_REQUESTS_PER_MINUTE,
+        "public_site_per_minute": settings.PUBLIC_SITE_PER_MINUTE,
+        "public_media_per_minute": settings.PUBLIC_MEDIA_PER_MINUTE,
+        "cv_status_per_minute": settings.CV_STATUS_PER_MINUTE,
+        "cv_file_per_minute": settings.CV_FILE_PER_MINUTE,
+        "contact_per_address_per_day": settings.CONTACT_PER_ADDRESS_PER_DAY,
         "admin_requests_per_minute": settings.ADMIN_REQUESTS_PER_MINUTE,
-        "sign_in_failures_per_client": settings.LOGIN_MAX_FAILURES,
-        "sign_in_failures_overall": settings.LOGIN_GLOBAL_MAX_FAILURES,
-        "sign_in_failure_window": ratelimit.FAILURE_WINDOW // 60,
-        "sign_in_lockout": ratelimit.COOL_DOWN // timedelta(minutes=1),
+        **{
+            f"sign_in_step_{n}_{name}": value
+            for n, step in enumerate(limits.SIGN_IN_LADDER, start=1)
+            for name, value in (
+                ("failures", step.failures),
+                ("cool_down", step.seconds // 60),
+            )
+        },
+        "sign_in_ladder_kept": limits.SIGN_IN_KEEP // timedelta(minutes=1),
         "session_idle_timeout": sessions.IDLE // timedelta(minutes=1),
         "session_absolute_timeout": sessions.ABSOLUTE // timedelta(minutes=1),
         "passkey_confirmation_lasts": sessions.ELEVATION // timedelta(minutes=1),
@@ -135,21 +143,23 @@ def test_the_fixed_limits_are_listed_with_their_current_values(signed_in):
 def test_the_fixed_limits_are_read_from_the_real_settings_not_copied(
     signed_in, settings, monkeypatch
 ):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 77
-    settings.LOGIN_MAX_FAILURES = 9
+    settings.PUBLIC_SITE_PER_MINUTE = 77
+    monkeypatch.setattr(
+        limits, "SIGN_IN_LADDER", (limits.Step(9, 900), *limits.SIGN_IN_LADDER[1:])
+    )
     monkeypatch.setattr(sessions, "ABSOLUTE", timedelta(hours=8, minutes=1))
     monkeypatch.setattr(vital, "DELAY", timedelta(hours=30))
 
     rows = fixed(signed_in)
 
-    assert rows["public_requests_per_minute"]["value"] == 77
-    assert rows["sign_in_failures_per_client"]["value"] == 9
+    assert rows["public_site_per_minute"]["value"] == 77
+    assert rows["sign_in_step_1_failures"]["value"] == 9
     assert rows["session_absolute_timeout"]["value"] == 481
     assert rows["vital_action_wait"]["value"] == 1800
 
 
 def test_fixed_limits_cannot_be_changed(elevated):
-    response = elevated.patch("/limits", {"public_requests_per_minute": 5})
+    response = elevated.patch("/limits", {"public_site_per_minute": 5})
 
     assert response.status_code == 400
     assert limit_events() == []
@@ -263,8 +273,8 @@ def test_one_audit_entry_per_change_with_names_and_numbers_only(elevated):
     (entry,) = limit_events()
     assert entry.detail == {
         "changes": {
-            "per_email_per_day": {"old": 3, "new": 1},
-            "min_seconds": {"old": 3, "new": 5},
+            "per_email_per_day": {"old": 2, "new": 1},
+            "min_seconds": {"old": 4, "new": 5},
         }
     }
     for change in entry.detail["changes"].values():
@@ -273,14 +283,14 @@ def test_one_audit_entry_per_change_with_names_and_numbers_only(elevated):
 
 
 def test_saving_the_same_values_writes_no_audit_entry(elevated):
-    response = elevated.patch("/limits", {"per_email_per_day": 3})
+    response = elevated.patch("/limits", {"per_email_per_day": 2})
 
     assert response.status_code == 200
     assert limit_events() == []
 
 
 def test_the_audit_entry_lists_only_what_changed(elevated):
-    elevated.patch("/limits", {"per_email_per_day": 3, "max_links": 1})
+    elevated.patch("/limits", {"per_email_per_day": 2, "max_links": 1})
 
     (entry,) = limit_events()
     assert entry.detail == {"changes": {"max_links": {"old": 2, "new": 1}}}

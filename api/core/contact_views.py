@@ -10,6 +10,7 @@ from django.conf import settings
 from django.utils.module_loading import import_string
 from django.views.decorators.csrf import csrf_exempt
 
+from config import limits
 from core import abuse, blocklist, contact, ratelimit, responses, turnstile
 from core import limits as contact_limits
 from core.guard import UNAVAILABLE
@@ -18,8 +19,7 @@ from core.models import ContactMessage
 log = logging.getLogger(__name__)
 
 FIELDS = {"name", "email", "reason", "body", "website", "elapsed", "turnstile"}
-# A message at its longest is about 5 kB of JSON.
-MAX_BODY_BYTES = 20_000
+MAX_BODY_BYTES = limits.CONTACT_MAX_BODY_BYTES
 
 
 def _logged(outcome, message=None):
@@ -44,11 +44,16 @@ def submit(request):
         return accept(data, values, ratelimit.client_address(request))
     except contact.Limited as limit:
         _logged("rate_limited")
-        return abuse.refused(
-            abuse.RATE_LIMITED, responses.contact_limited(limit.seconds)
-        )
+        return limited(limit)
     except (*UNAVAILABLE, turnstile.Unavailable) as error:
         return unavailable(error)
+
+
+def limited(limit):
+    """The refusal for a contact.Limited, from this form or a CV request."""
+    full = isinstance(limit, contact.InboxFull)
+    detail = responses.INBOX_FULL if full else responses.TOO_MANY_MESSAGES
+    return abuse.refused(abuse.RATE_LIMITED, responses.limited(limit.seconds, detail))
 
 
 def read_json(request, fields=FIELDS):
@@ -94,10 +99,11 @@ def accept(
     """Every check and limit, then store. repeat is the text whose repeat
     within a day counts as spam; the body unless given. sent makes the answer
     once Turnstile and the limits have passed: the same one whether the
-    message was stored, quarantined, dropped as spam or from a blocked
-    sender."""
+    message was stored, quarantined, dropped as spam or from a blocked or
+    held sender."""
     limits = contact_limits.effective()
     contact.count_attempt(address, limits)
+    contact.check_inbox(limits)
     if not passes_turnstile(data.get("turnstile")):
         _logged("bad_challenge")
         return abuse.refused(abuse.TURNSTILE_FAILED, responses.bad_challenge())
@@ -109,18 +115,37 @@ def accept(
         abuse.count(abuse.BLOCKED_SENDER)
         return sent()
     contact.count_email(values["email"], limits)
+    sender = contact.email_hash(values["email"])
+    # After the per-email limit, so a held sender still uses it; before the
+    # marker and the daily caps, so a dropped message touches neither.
+    left = contact.hold_left(sender)
+    if left is not None:
+        contact.count_dropped(sender, left)
+        _logged("held_dropped")
+        abuse.count(abuse.HELD_DROPPED)
+        return sent()
     seconds = contact.seconds_open(data.get("elapsed"))
+    honeypot = data.get("website", "")
     repeat = values["body"] if repeat is None else repeat
-    repeated = not contact.claim_body(repeat)
+    first_sender = contact.claim_body(repeat, sender)
+    repeated = first_sender is not None
     # From here on, a message that is not stored gives its body's marker back,
     # so sending it again later is not taken for a repeat.
     try:
-        score, outcome = contact.spam_score(
-            values, data.get("website", ""), seconds, repeated, limits
-        )
+        score, outcome = contact.spam_score(values, honeypot, seconds, repeated, limits)
         spam = outcome is not None
         if spam:
             abuse.count(abuse.kind_of_spam(outcome))
+        # Only messages earn strikes, never a request for the CV alone. A
+        # strike counts even if the spam cap then drops the message.
+        if (
+            spam
+            and kind == ContactMessage.Kind.MESSAGE
+            and contact.is_strike(
+                values, honeypot, seconds, first_sender == sender, limits
+            )
+        ):
+            contact.strike(sender)
         if not contact.count_daily(spam, limits):
             _release(repeat, repeated)
             _logged("spam_dropped")

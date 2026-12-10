@@ -3,6 +3,7 @@ data, and a failing database notifier never breaking what caused it."""
 
 import json
 import logging
+import time
 from datetime import timedelta
 
 import pytest
@@ -12,10 +13,10 @@ from django.http import HttpResponse
 from django.test import RequestFactory
 from django.utils import timezone
 
-from core import abuse, alerts, cache, notify
-from core.models import AbuseCount, Alert, AuditLog, PendingAction
+from core import abuse, alerts, cache, notify, ratelimit
+from core.models import Alert, AuditLog, PendingAction
 from tests.authenticator import SoftAuthenticator
-from tests.conftest import mature, new_message
+from tests.conftest import abuse_count, mature, new_message
 from tests.notifiers import Recorder
 from tests.test_contact import ADDRESS, submit
 from tests.test_login import bootstrap
@@ -54,8 +55,6 @@ def few(settings):
     settings.ALERT_SIGN_IN_FAILURES = 3
     settings.ALERT_RATE_LIMITED = 3
     settings.ALERT_SERVER_ERRORS = 3
-    settings.LOGIN_MAX_FAILURES = 100
-    settings.LOGIN_GLOBAL_MAX_FAILURES = 100
     return settings
 
 
@@ -126,26 +125,40 @@ def test_failed_passkey_confirmations_count_with_failed_sign_ins(
     assert kinds() == [alerts.FAILED_SIGN_INS]
 
 
-def test_a_lockout_is_an_alert_of_the_same_kind(api, passkey, settings):
-    settings.LOGIN_MAX_FAILURES = 2
-    settings.ALERT_SIGN_IN_FAILURES = 2
+def climb_to_step_3(new_api, monkeypatch):
+    """Wrong recovery keys up to the ladder's 6-hour cool-down."""
+    clock = [float(int(time.time()))]
+    monkeypatch.setattr(ratelimit, "_clock", lambda: clock[0])
+    for failures, seconds in [(5, 15 * 60), (3, 60 * 60), (1, 0)]:
+        for _ in range(failures):
+            new_api().post("/recovery/options", {"key": "wrong"})
+        clock[0] += seconds
 
-    api.login(passkey, origin=EVIL)
-    api.login(passkey, origin=EVIL)
+
+def test_a_lockout_is_an_alert_of_the_same_kind(
+    new_api, passkey, settings, monkeypatch
+):
+    settings.ALERT_SIGN_IN_FAILURES = 100
+
+    climb_to_step_3(new_api, monkeypatch)
 
     assert kinds() == [alerts.FAILED_SIGN_INS]
-    assert ("lockout", {"scope": "login"}) in Recorder.sent
+    assert ("lockout", {"scope": "sign-in-step-3"}) in Recorder.sent
 
 
-def test_a_lockout_alone_says_sign_in_was_paused(api, passkey, settings):
-    settings.LOGIN_MAX_FAILURES = 2
+def test_a_lockout_alone_says_sign_in_was_paused(
+    new_api, passkey, settings, monkeypatch
+):
+    settings.ALERT_SIGN_IN_FAILURES = 100
 
-    api.login(passkey, origin=EVIL)
-    api.login(passkey, origin=EVIL)
+    climb_to_step_3(new_api, monkeypatch)
 
     alert = Alert.objects.get()
     assert alert.kind == alerts.FAILED_SIGN_INS
-    assert alert.summary == "Sign-in was paused for one client after repeated failures."
+    assert alert.summary == (
+        "Recovery and first sign-in were paused for 6 hours for one client "
+        "after repeated wrong keys or tokens."
+    )
 
 
 def test_a_passkey_added_through_a_vital_action_raises_an_alert(elevated, passkey):
@@ -199,7 +212,7 @@ def test_a_vital_action_request_raises_an_alert(elevated):
 
 
 def test_a_rate_limit_storm_raises_one_alert(client, few):
-    few.PUBLIC_REQUESTS_PER_MINUTE = 0
+    few.PUBLIC_SITE_PER_MINUTE = 0
     for _ in range(2):
         public_read(client)
     assert kinds() == []
@@ -338,7 +351,7 @@ def test_no_alert_or_alert_log_holds_personal_data(
     api, new_api, elevated, passkey, few, caplog
 ):
     caplog.set_level(logging.INFO)
-    few.PUBLIC_REQUESTS_PER_MINUTE = 0
+    few.PUBLIC_SITE_PER_MINUTE = 0
     few.CONTACT_PER_ADDRESS_PER_HOUR = 0
     for _ in range(3):
         new_api().login(passkey, origin=EVIL)
@@ -416,9 +429,7 @@ def test_a_vital_action_goes_ahead_when_its_alert_cannot_be_recorded(
     assert AuditLog.objects.filter(event="vital_action_requested").exists()
     assert "vital_action_requested" in [e for e, _ in Recorder.sent]
     assert "notice vital_action_requested not recorded: DatabaseError" in caplog.text
-    assert (
-        AbuseCount.objects.get(day=abuse.today(), kind=abuse.NOTICE_FAILED).count == 1
-    )
+    assert abuse_count(abuse.NOTICE_FAILED) == 1
 
 
 def test_a_new_passkey_is_kept_when_its_alert_cannot_be_recorded(
@@ -436,9 +447,7 @@ def test_a_new_passkey_is_kept_when_its_alert_cannot_be_recorded(
     )
 
     assert response.status_code == 200
-    assert (
-        AbuseCount.objects.get(day=abuse.today(), kind=abuse.NOTICE_FAILED).count == 1
-    )
+    assert abuse_count(abuse.NOTICE_FAILED) == 1
 
 
 def test_a_failed_sign_in_answers_the_same_when_alerting_fails(

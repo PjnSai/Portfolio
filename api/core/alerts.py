@@ -1,6 +1,7 @@
-"""Alerts to the owner (SPEC 10.15): repeated failed sign-ins or passkey
+"""Alerts to the owner: repeated failed sign-ins or passkey
 confirmations, a new passkey, a vital action requested, a storm of rate-limit
-refusals and a spike of server errors.
+refusals, a spike of server errors, a contact inbox full for the day and many
+emails sent in a day.
 
 The first two of the threshold kinds are counted from the abuse counters
 (core.abuse.count calls observe), server errors by ServerErrorMiddleware. Each
@@ -34,12 +35,16 @@ PASSKEY_ADDED = "passkey_added"
 VITAL_ACTION_REQUESTED = "vital_action_requested"
 RATE_LIMIT_STORM = "rate_limit_storm"
 ERROR_SPIKE = "error_spike"
+INBOX_FULL = "inbox_full"
+MANY_EMAILS = "many_emails"
 KINDS = (
     FAILED_SIGN_INS,
     PASSKEY_ADDED,
     VITAL_ACTION_REQUESTED,
     RATE_LIMIT_STORM,
     ERROR_SPIKE,
+    INBOX_FULL,
+    MANY_EMAILS,
 )
 
 # Threshold kinds: the names of their threshold and window settings.
@@ -65,6 +70,20 @@ EVENTS = {
     PASSKEY_ADDED: PASSKEY_ADDED,
     "recovery_used": PASSKEY_ADDED,
     VITAL_ACTION_REQUESTED: VITAL_ACTION_REQUESTED,
+    INBOX_FULL: INBOX_FULL,
+    MANY_EMAILS: MANY_EMAILS,
+}
+
+# Lockout notices by scope: the sign-in ladder's steps 3 and 4 (core.limits).
+LOCKOUTS = {
+    "sign-in-step-3": (
+        "Recovery and first sign-in were paused for 6 hours for one client "
+        "after repeated wrong keys or tokens."
+    ),
+    "sign-in-step-4": (
+        "Recovery and first sign-in were paused for 24 hours for one client "
+        "after repeated wrong keys or tokens."
+    ),
 }
 
 VITAL_KINDS = {
@@ -103,9 +122,10 @@ def summary(event, context):
         }[event]
         return f"{n} {what} in {minutes} minutes."
     if event == "lockout":
-        if context.get("scope") == "login-global":
-            return "Sign-in was paused for everyone after repeated failures."
-        return "Sign-in was paused for one client after repeated failures."
+        return LOCKOUTS.get(
+            context.get("scope"),
+            "Sign-in was paused for one client after repeated failures.",
+        )
     if event == PASSKEY_ADDED:
         how = VIA.get(context.get("via"))
         return f"A passkey was added {how}." if how else "A passkey was added."
@@ -117,6 +137,18 @@ def summary(event, context):
     if event == VITAL_ACTION_REQUESTED:
         what = VITAL_KINDS.get(context.get("kind"), "a change")
         return f"A vital action was requested: {what}. Cancel it if it was not you."
+    if event == INBOX_FULL:
+        n = _number(context, "count")
+        return (
+            f"The inbox is full for today: {n} messages were taken. New "
+            "messages are refused until midnight UTC."
+        )
+    if event == MANY_EMAILS:
+        n = _number(context, "count")
+        return (
+            f"{n} emails have been sent today. At {settings.EMAIL_DAILY_HARD_CAP} "
+            "no more are sent until midnight UTC."
+        )
     return ""
 
 

@@ -1,4 +1,4 @@
-"""Contacts (SPEC 5.8a (c)): senders the owner keeps a record of.
+"""Contacts: senders the owner keeps a record of.
 
 A contact is made from a message and holds that sender's name and email, so
 there is one per email (the keyed hash is unique). Only messages from the same

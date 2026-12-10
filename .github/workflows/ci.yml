@@ -335,7 +335,9 @@ jobs:
       # A block scalar, so YAML passes the backslashes to grep unchanged.
       - name: No raw SQL
         run: |
-          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core
+          # The one allowed line: the clean-up job's helper that switches the audit
+          # log trigger. A test checks that it is the only one.
+          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core | grep -vE '^core/privileged_cleanup\.py:[0-9]+:    with connections\[using\]\.cursor\(\) as cursor:$'
       - run: pytest -q
       - run: pip-audit --require-hashes -r requirements.txt
 

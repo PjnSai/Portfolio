@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from config import limits
 from core import audit, media, pages, privacy, serializers, site_options, slugs, theme
 from core.models import (
     Media,
@@ -31,9 +32,9 @@ ITEM_TYPES = serializers.ITEM_TYPES
 
 TRASH_DAYS = 30
 ONE_OF_A_KIND = {"hero", "contact"}
-MAX_SECTIONS = 40
-MAX_ITEMS = 200
-MAX_CUSTOM_PALETTES = 12
+MAX_SECTIONS = limits.MAX_SECTIONS
+MAX_ITEMS = limits.MAX_ITEMS
+MAX_CUSTOM_PALETTES = limits.MAX_CUSTOM_PALETTES
 REVISION = "section"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 LABEL_KEYS = ("title", "name", "label", "organisation", "institution", "alt")

@@ -1,9 +1,11 @@
+import ast
+import json
 import re
 from pathlib import Path
 
 import pytest
 
-from core import audit
+from core import audit, notify
 from core.models import AdminCredential, AuditLog, PendingAction, Session
 
 pytestmark = pytest.mark.django_db
@@ -122,16 +124,472 @@ def test_stored_text_is_never_interpreted_as_sql(seeded):
     assert_database_intact()
 
 
+SOURCE = Path(__file__).resolve().parent.parent
+CLEANUP = "core/privileged_cleanup.py"
+TRIGGER_OFF = "ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only"
+TRIGGER_ON = "ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only"
+
+# Django cannot switch a trigger, so the privileged clean-up runs these two
+# fixed statements through one helper. Each line is allowed once, there only.
+HAND_WRITTEN_SQL_ALLOWED = {
+    (CLEANUP, "with connections[using].cursor() as cursor:"): 1,
+    (CLEANUP, "cursor.execute(statement)"): 1,
+}
+
+
+def application_sources():
+    for folder in ("core", "config"):
+        for path in sorted((SOURCE / folder).rglob("*.py")):
+            if "migrations" not in path.parts:
+                yield path.relative_to(SOURCE).as_posix(), path.read_text()
+
+
 def test_application_code_has_no_hand_written_sql():
-    source = Path(__file__).resolve().parent.parent
     pattern = re.compile(r"\.(raw|extra|cursor)\(|RawSQL|\.execute\(")
-    offenders = [
-        f"{path.name}:{number}"
-        for folder in ("core", "config")
-        for path in (source / folder).rglob("*.py")
-        if "migrations" not in path.parts
-        for number, line in enumerate(path.read_text().splitlines(), 1)
-        if pattern.search(line)
-    ]
+    offenders = []
+    allowed = dict.fromkeys(HAND_WRITTEN_SQL_ALLOWED, 0)
+    for name, text in application_sources():
+        for number, line in enumerate(text.splitlines(), 1):
+            if not pattern.search(line):
+                continue
+            key = (name, line.strip())
+            if key in allowed:
+                allowed[key] += 1
+            else:
+                offenders.append(f"{name}:{number}")
 
     assert offenders == []
+    assert allowed == HAND_WRITTEN_SQL_ALLOWED
+
+
+def test_the_trigger_statements_are_fixed_and_written_once():
+    tree = ast.parse((SOURCE / CLEANUP).read_text())
+    constants = {
+        node.targets[0].id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in ("TRIGGER_OFF", "TRIGGER_ON")
+    }
+    assert set(constants) == {"TRIGGER_OFF", "TRIGGER_ON"}
+    assert isinstance(constants["TRIGGER_OFF"], ast.Constant)
+    assert isinstance(constants["TRIGGER_ON"], ast.Constant)
+    assert constants["TRIGGER_OFF"].value == TRIGGER_OFF
+    assert constants["TRIGGER_ON"].value == TRIGGER_ON
+
+    executes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "execute"
+    ]
+    assert len(executes) == 1
+    (call,) = executes
+    assert call.keywords == []
+    assert [type(arg) for arg in call.args] == [ast.Name]
+
+    sources = [text for _, text in application_sources()]
+    for statement in (TRIGGER_OFF, TRIGGER_ON):
+        assert sum(text.count(statement) for text in sources) == 1
+    for words in ("DISABLE TRIGGER", "ENABLE TRIGGER"):
+        assert sum(text.upper().count(words) for text in sources) == 1
+
+
+def imports_the_cleanup(text):
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            if any(a.name.startswith("core.privileged_cleanup") for a in node.names):
+                return True
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module.startswith("core.privileged_cleanup"):
+                return True
+            names = {a.name for a in node.names}
+            if module in ("core", "") and "privileged_cleanup" in names:
+                return True
+        elif isinstance(node, ast.Call) and node.args:
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else ast.unparse(func)
+            first = node.args[0]
+            if (
+                name in ("import_module", "__import__")
+                and isinstance(first, ast.Constant)
+                and str(first.value).startswith("core.privileged_cleanup")
+            ):
+                return True
+    return False
+
+
+def test_only_the_command_and_its_tests_import_the_privileged_cleanup():
+    importers = {
+        path.relative_to(SOURCE).as_posix()
+        for path in SOURCE.rglob("*.py")
+        if not {".venv", "node_modules"} & set(path.parts)
+        and imports_the_cleanup(path.read_text(encoding="utf-8"))
+    }
+
+    assert importers == {
+        "core/management/commands/run_privileged_cleanup.py",
+        "tests/test_privileged_cleanup.py",
+        "tests/test_approved_limits.py",
+    }
+
+
+# The public forms and the owner's content: what visitors and the owner type
+
+DATABASE_ERRORS = (
+    "syntax error",
+    "psycopg",
+    "programmingerror",
+    "dataerror",
+    "integrityerror",
+    "operationalerror",
+    "traceback",
+    "sqlstate",
+)
+SCRIPTS = [
+    "<script>alert(1)</script>",
+    "<img src=x onerror=alert(1)>",
+    '"><svg onload=alert(1)>',
+    "<b>bold</b><iframe src=//example.test></iframe>",
+]
+HEADERS = [
+    "Sam\r\nBcc: someone@example.org",
+    "Sam\nSubject: Hello",
+    "Sam\rX-Injected: yes",
+    "Sam Bcc: someone@example.org",
+    "Sam\u0085Cc: someone@example.org",
+    "Sam%0d%0aBcc:someone@example.org",
+]
+ODD = [
+    "‮evil‬",
+    "Zoë Ångström 名前",
+    "é́́́́́",
+    "​﻿⁠",
+    "x" * 5000,
+    "﷐\U0010ffff",
+]
+FORM_PAYLOADS = PAYLOADS + SCRIPTS + HEADERS + ODD
+EMAIL_PAYLOADS = [
+    "x'+OR+1=1--@example.com",
+    "o'brien@example.com",
+    "sam@example.com\r\nBcc: someone@example.org",
+    "sam@example.com\nBcc: someone@example.org",
+    "sam@example.com%0d%0aBcc:someone@example.org",
+    "sam@example.com,someone@example.org",
+    "<script>@example.com",
+    "‮sam@example.com",
+    "x" * 300 + "@example.com",
+]
+_sent = iter(range(1, 10**6))
+
+
+def assert_no_database_error(response):
+    assert response.status_code < 500, response.content
+    said = response.content.decode().lower()
+    for words in DATABASE_ERRORS:
+        assert words not in said
+
+
+def assert_one_line(value):
+    for mark in ("\r", "\n", "\u0085", " ", " "):
+        assert mark not in value
+
+
+def post_public(url, body):
+    from django.test import Client
+
+    from tests.conftest import ORIGIN
+
+    return Client(enforce_csrf_checks=True).post(
+        url,
+        json.dumps(body),
+        content_type="application/json",
+        secure=True,
+        headers={
+            "Origin": ORIGIN,
+            "Sec-Fetch-Site": "same-site",
+            "Cf-Connecting-Ip": "203.0.113.9",
+        },
+    )
+
+
+def contact_form(**fields):
+    from tests.turnstile import PASSES
+
+    n = next(_sent)
+    body = {
+        "name": "Sam Recruiter",
+        "email": f"sam{n}@example.com",
+        "body": f"Hello, I would like to talk about a role. Reference {n}.",
+        "website": "",
+        "elapsed": 30_000,
+        "turnstile": f"{PASSES}#inject{n}",
+    }
+    body.update(fields)
+    return post_public("/api/v1/contact", body)
+
+
+def cv_request(**fields):
+    from tests.turnstile import PASSES
+
+    n = next(_sent)
+    body = {
+        "name": "Sam Recruiter",
+        "email": f"sam{n}@example.com",
+        "note": f"For the graduate role, reference {n}.",
+        "website": "",
+        "elapsed": 30_000,
+        "turnstile": f"{PASSES}#inject{n}",
+    }
+    body.update(fields)
+    return post_public("/api/v1/cv/request", body)
+
+
+def stored_or_refused(response, field, payload):
+    """A payload is either refused with a field error that does not echo it,
+    or stored as one message whose single-line fields hold no line break."""
+    from core.models import ContactMessage
+
+    assert_no_database_error(response)
+    assert response.status_code in (201, 400), response.content
+    if response.status_code == 400:
+        assert set(response.json()["errors"]) == {field}
+        assert payload not in response.content.decode()
+        assert ContactMessage.objects.count() == 0
+        return None
+    (message,) = ContactMessage.objects.all()
+    assert_one_line(message.name)
+    assert_one_line(message.email)
+    return message
+
+
+def owner_reads_it_back(api, message):
+    read = api.get(f"/messages/{message.id}")
+
+    assert read.status_code == 200
+    assert read["Content-Type"] == "application/json"
+    data = read.json()
+    assert (data["name"], data["body"]) == (message.name, message.body)
+
+
+@pytest.mark.parametrize("payload", FORM_PAYLOADS)
+@pytest.mark.parametrize("field", ["name", "body"])
+def test_contact_form_text_fields_take_payloads_as_plain_text(seeded, field, payload):
+    response = contact_form(**{field: payload})
+
+    message = stored_or_refused(response, field, payload)
+    if message is not None:
+        owner_reads_it_back(seeded, message)
+    assert_database_intact()
+
+
+@pytest.mark.parametrize("payload", EMAIL_PAYLOADS + PAYLOADS + HEADERS)
+def test_contact_form_email_takes_payloads_as_plain_text(seeded, payload):
+    response = contact_form(email=payload)
+
+    message = stored_or_refused(response, "email", payload)
+    if message is not None:
+        assert message.email == payload.replace(chr(0x202E), "")
+        owner_reads_it_back(seeded, message)
+    assert_database_intact()
+
+
+@pytest.mark.parametrize("payload", FORM_PAYLOADS)
+@pytest.mark.parametrize("field", ["name", "note"])
+def test_cv_request_text_fields_take_payloads_as_plain_text(seeded, field, payload):
+    response = cv_request(**{field: payload})
+
+    message = stored_or_refused(response, field, payload)
+    if message is not None:
+        owner_reads_it_back(seeded, message)
+    assert_database_intact()
+
+
+@pytest.mark.parametrize("payload", EMAIL_PAYLOADS + HEADERS)
+def test_cv_request_email_takes_payloads_as_plain_text(seeded, payload):
+    response = cv_request(email=payload)
+
+    message = stored_or_refused(response, "email", payload)
+    if message is not None:
+        assert message.email == payload.replace(chr(0x202E), "")
+    assert_database_intact()
+
+
+# A lone surrogate is valid JSON but cannot be stored; the forms refuse it with
+# a field error.
+SURROGATES = [chr(0xD800), "Sam " + chr(0xDFFF)]
+NULS = [chr(0), "Sam" + chr(0) + "Bcc"]
+
+
+def unstorable(fields):
+    """(field, payload) for every field."""
+    return [(field, payload) for field in fields for payload in SURROGATES + NULS]
+
+
+@pytest.mark.parametrize(("field", "payload"), unstorable(["name", "email", "body"]))
+def test_contact_form_survives_text_the_database_cannot_hold(seeded, field, payload):
+    if field == "body":
+        payload = f"A message long enough to keep: {payload}"
+
+    response = contact_form(**{field: payload})
+
+    stored_or_refused(response, field, payload)
+    assert_database_intact()
+
+
+@pytest.mark.parametrize(("field", "payload"), unstorable(["name", "email", "note"]))
+def test_cv_request_survives_text_the_database_cannot_hold(seeded, field, payload):
+    response = cv_request(**{field: payload})
+
+    stored_or_refused(response, field, payload)
+    assert_database_intact()
+
+
+def test_the_inbox_full_notice_carries_none_of_the_form_text(seeded, monkeypatch):
+    from core import limits as contact_limits
+    from tests.notifiers import Recorder
+
+    capped = {**contact_limits.effective(), "human_daily_cap": 2}
+    monkeypatch.setattr(contact_limits, "effective", lambda: capped)
+    typed = [
+        "Sam\r\nBcc: someone@example.org",
+        "'; DROP TABLE audit_log;--",
+        "<script>alert(1)</script>",
+    ]
+
+    for payload in typed[1:]:
+        assert (
+            contact_form(name=payload, body=f"{typed[0]} {payload}").status_code < 500
+        )
+        assert contact_form(body=f"Hello again, {payload}").status_code < 500
+
+    notices = [(event, context) for event, context in Recorder.sent]
+    assert ("inbox_full", {"count": 2}) in notices
+    for event, context in notices:
+        text = notify.email_text(event, context)
+        if text is None:
+            continue
+        subject, body = text
+        assert_one_line(subject)
+        for payload in typed:
+            assert payload not in subject + body
+        for line in body.splitlines()[1:]:
+            assert ":" not in line or line.split(":")[0] in ("Event", "Time")
+
+
+@pytest.mark.parametrize("payload", PAYLOADS[:-1] + SCRIPTS + HEADERS + ODD)
+@pytest.mark.parametrize("event", sorted(notify.EMAIL_TEXT))
+def test_notice_emails_never_carry_a_typed_value_or_a_new_header(event, payload):
+    context = {
+        key: payload
+        for key in ("name", "kind", "via", "scope", "count", "minutes", "note")
+    }
+
+    subject, body = notify.email_text(event, context)
+
+    assert_one_line(subject)
+    assert subject.startswith("Portfolio: ")
+    assert payload not in subject + body
+    assert [line.split(":")[0] for line in body.splitlines() if ": " in line[:12]] == [
+        "Event",
+        "Time",
+    ]
+
+
+def stored_as_typed_or_refused(response):
+    assert_no_database_error(response)
+    assert response.status_code in (200, 201, 400), response.content
+    assert response["Content-Type"] == "application/json"
+    if response.status_code == 400:
+        assert "errors" in response.json()
+        return False
+    return True
+
+
+OWNER_PAYLOADS = PAYLOADS[:-1] + SCRIPTS + HEADERS + ODD + ["\x00", "\ud800"]
+
+
+def filler(payload):
+    """Each text field gets as much of the payload as it takes, except the
+    very long one, which must be refused whole."""
+    if len(payload) > 1000:
+        return lambda field: payload
+    return lambda field: payload[: field.max_length].rstrip()
+
+
+@pytest.mark.parametrize("payload", OWNER_PAYLOADS)
+def test_section_text_takes_payloads_as_plain_text(seeded, payload):
+    from core import serializers as s
+    from core.models import Section
+    from tests.shapes import sample
+
+    section = seeded.post("/sections", {"type": "about", "title": "T"}).json()
+    body = sample(s.SECTION_SHAPES["about"], filler(payload))
+
+    saved = seeded.patch(f"/sections/{section['id']}", body)
+
+    if stored_as_typed_or_refused(saved):
+        assert seeded.get(f"/sections/{section['id']}").json()["draft"] == body
+        assert Section.objects.get(id=section["id"]).draft == body
+    else:
+        assert Section.objects.get(id=section["id"]).draft["title"] == "T"
+    assert_database_intact()
+
+
+@pytest.mark.parametrize("payload", OWNER_PAYLOADS)
+def test_item_text_takes_payloads_as_plain_text(seeded, payload):
+    from core import serializers as s
+    from core.models import SectionItem
+    from tests.shapes import sample
+
+    section = seeded.post("/sections", {"type": "projects", "title": "P"}).json()
+    data = sample(s.ITEM_TYPES["projects"], filler(payload))
+
+    added = seeded.post(f"/sections/{section['id']}/items", {"data": data})
+
+    if stored_as_typed_or_refused(added):
+        assert SectionItem.objects.get(id=added.json()["id"]).draft == data
+        assert seeded.get(f"/items/{added.json()['id']}").json()["data"] == data
+    else:
+        assert SectionItem.objects.count() == 0
+    assert_database_intact()
+
+
+@pytest.mark.parametrize("payload", OWNER_PAYLOADS)
+def test_settings_text_takes_payloads_as_plain_text(seeded, payload):
+    from core import serializers as s
+    from core.models import SiteSettings
+    from tests.shapes import sample
+
+    before = seeded.get("/settings").json()["draft"]
+    body = sample(s.Settings, filler(payload))
+
+    saved = seeded.patch("/settings", body)
+
+    if stored_as_typed_or_refused(saved):
+        assert seeded.get("/settings").json()["draft"] == body
+    else:
+        assert seeded.get("/settings").json()["draft"] == before
+    assert SiteSettings.objects.count() == 1
+    assert_database_intact()
+
+
+@pytest.mark.parametrize("payload", OWNER_PAYLOADS)
+@pytest.mark.parametrize("field", ["organisation", "notes"])
+def test_contact_record_fields_take_payloads_as_plain_text(seeded, field, payload):
+    from core.models import Contact
+    from tests.conftest import new_message
+
+    message = new_message(name="Rowan Ashdown", email="rowan@example.org")
+
+    made = seeded.post("/contacts", {"message": str(message.id), field: payload})
+
+    if stored_as_typed_or_refused(made):
+        assert getattr(Contact.objects.get(), field) == payload
+        read = seeded.get(f"/contacts/{made.json()['id']}").json()
+        assert read[field] == payload
+    else:
+        assert Contact.objects.count() == 0
+    assert_database_intact()

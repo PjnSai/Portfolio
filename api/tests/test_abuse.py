@@ -4,15 +4,15 @@ only."""
 
 import json
 import logging
+import time
 from datetime import timedelta
 
 import pytest
 from django.db import DatabaseError, connection
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 
-from core import abuse, blocklist, ratelimit
-from core.models import AbuseCount, RateLimitBlock
+from core import abuse, blocklist, cache, ratelimit
+from core.models import AbuseCount
 from tests.conftest import ORIGIN
 from tests.test_contact import ADDRESS, good, send, submit, visitor
 
@@ -22,7 +22,13 @@ ADMIN = "/api/v1/admin"
 
 
 def counts():
+    abuse.flush()
     return {row.kind: row.count for row in AbuseCount.objects.filter(day=abuse.today())}
+
+
+def clear_counts():
+    abuse.flush()
+    AbuseCount.objects.all().delete()
 
 
 def only(kind, n=1):
@@ -51,17 +57,20 @@ def public_get(client, path):
 # Counting itself
 
 
-def test_one_count_adds_one_in_one_statement_once_the_day_exists():
+def test_one_flush_adds_each_kind_in_one_statement_once_the_day_exists():
+    abuse.count(abuse.SPAM)
+    abuse.flush()
+    abuse.count(abuse.SPAM)
     abuse.count(abuse.SPAM)
 
     with CaptureQueriesContext(connection) as queries:
-        abuse.count(abuse.SPAM)
+        abuse.flush()
 
     writes = [q["sql"] for q in queries.captured_queries if "abuse_counts" in q["sql"]]
     assert len(writes) == 1
     assert writes[0].startswith("UPDATE")
-    assert '"count" + 1' in writes[0]
-    only(abuse.SPAM, 2)
+    assert '"count" + 2' in writes[0]
+    only(abuse.SPAM, 3)
 
 
 def test_the_first_count_of_a_day_makes_every_kind_at_zero():
@@ -97,17 +106,224 @@ def test_a_count_that_cannot_be_taken_is_logged_and_does_not_raise(monkeypatch, 
     caplog.set_level(logging.WARNING, logger="core.abuse")
 
     abuse.count(abuse.SPAM)
+    abuse.flush()
 
-    assert "abuse count failed kind=spam error=DatabaseError" in caplog.text
+    assert "abuse flush failed error=DatabaseError" in caplog.text
+    assert abuse._pending == {(abuse.today(), abuse.SPAM): 1}
+
+
+# Buffered counts
+
+
+def written(kind):
+    """Today's count in the table, without flushing first."""
+    row = AbuseCount.objects.filter(day=abuse.today(), kind=kind).first()
+    return row.count if row else 0
+
+
+def test_a_count_is_not_written_until_a_flush():
+    abuse.count(abuse.SPAM)
+    abuse.count(abuse.SPAM)
+
+    assert AbuseCount.objects.count() == 0
+
+    abuse.flush()
+
+    assert written(abuse.SPAM) == 2
+
+
+def test_a_flush_writes_one_update_per_kind():
+    abuse.count(abuse.SPAM)
+    abuse.flush()
+    for _ in range(3):
+        abuse.count(abuse.SPAM)
+    abuse.count(abuse.RATE_LIMITED)
+    abuse.count(abuse.RATE_LIMITED)
+
+    with CaptureQueriesContext(connection) as queries:
+        abuse.flush()
+
+    writes = [q["sql"] for q in queries.captured_queries if "abuse_counts" in q["sql"]]
+    assert len(writes) == 2
+    assert all(sql.startswith("UPDATE") for sql in writes)
+    assert any('"count" + 3' in sql for sql in writes)
+    assert any('"count" + 2' in sql for sql in writes)
+    assert counts() == {
+        kind: {abuse.SPAM: 4, abuse.RATE_LIMITED: 2}.get(kind, 0)
+        for kind in abuse.KINDS
+    }
+
+
+def test_a_flush_with_nothing_held_runs_no_query(django_assert_num_queries):
+    with django_assert_num_queries(0):
+        abuse.flush()
+
+
+@pytest.mark.parametrize("path", ["/api/v1/site", "/api/v1/cv"])
+def test_a_refused_public_read_runs_no_query(
+    client, settings, path, django_assert_num_queries
+):
+    settings.PUBLIC_SITE_PER_MINUTE = 0
+    settings.CV_STATUS_PER_MINUTE = 0
+
+    with django_assert_num_queries(0):
+        response = public_get(client, path)
+
+    assert response.status_code == 429
+    assert abuse._pending == {(abuse.today(), abuse.RATE_LIMITED): 1}
+
+
+def test_the_guard_flushes_on_the_first_request_after_a_minute(
+    client, settings, monkeypatch
+):
+    settings.CV_STATUS_PER_MINUTE = 0
+    now = [1000.0]
+    monkeypatch.setattr(abuse, "_clock", lambda: now[0])
+    abuse._last_flush = now[0]
+
+    public_get(client, "/api/v1/cv")
+    now[0] += abuse.FLUSH_EVERY - 1
+    public_get(client, "/api/v1/cv")
+
+    assert written(abuse.RATE_LIMITED) == 0
+
+    now[0] += 1
+    public_get(client, "/api/v1/cv")
+
+    assert written(abuse.RATE_LIMITED) == 3
+    assert abuse._pending == {}
+
+    now[0] += 1
+    public_get(client, "/api/v1/cv")
+
+    assert written(abuse.RATE_LIMITED) == 3
+
+
+def test_the_guard_does_not_flush_when_nothing_is_held(client, monkeypatch):
+    monkeypatch.setattr(abuse, "_clock", lambda: abuse._last_flush + 3600)
+    called = []
+    monkeypatch.setattr(abuse, "flush", lambda: called.append(1))
+
+    client.get("/api/v1/status", secure=True)
+
+    assert called == []
+
+
+def test_a_worker_that_exits_flushes(monkeypatch):
+    import runpy
+    from pathlib import Path
+
+    config = runpy.run_path(str(Path(__file__).parents[1] / "gunicorn.conf.py"))
+    called = []
+    monkeypatch.setattr(abuse, "flush", lambda: called.append(1))
+
+    config["worker_exit"](None, None)
+
+    assert called == [1]
+    assert config["graceful_timeout"] == 8
+
+
+def test_a_failed_flush_is_logged_without_personal_data_and_keeps_the_counts(
+    monkeypatch, caplog
+):
+    def down(*args, **kwargs):
+        raise DatabaseError("someone@example.com from 203.0.113.7")
+
+    abuse.count(abuse.SPAM)
+    abuse.count(abuse.LOGIN_FAILED)
+    monkeypatch.setattr(abuse, "_add", down)
+    caplog.set_level(logging.WARNING, logger="core.abuse")
+
+    abuse.flush()
+
+    assert "abuse flush failed error=DatabaseError" in caplog.text
+    assert "someone@example.com" not in caplog.text
+    assert "203.0.113.7" not in caplog.text
+    assert AbuseCount.objects.count() == 0
+    monkeypatch.undo()
+    abuse.count(abuse.SPAM)
+
+    abuse.flush()
+
+    assert written(abuse.SPAM) == 2
+    assert written(abuse.LOGIN_FAILED) == 1
+    assert abuse._pending == {}
+
+
+def test_two_threads_counting_at_once_lose_nothing():
+    import threading
+
+    start = threading.Barrier(2)
+
+    def many():
+        start.wait()
+        for _ in range(2000):
+            abuse.count(abuse.SPAM)
+
+    threads = [threading.Thread(target=many) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert abuse._pending == {(abuse.today(), abuse.SPAM): 4000}
+    only(abuse.SPAM, 4000)
+
+
+def test_a_count_during_a_flush_goes_to_the_next_flush(monkeypatch):
+    real = abuse._add
+
+    def counting_meanwhile(kind, day, n):
+        abuse.count(abuse.SPAM)
+        real(kind, day, n)
+
+    abuse.count(abuse.SPAM)
+    monkeypatch.setattr(abuse, "_add", counting_meanwhile)
+    abuse.flush()
+    monkeypatch.undo()
+
+    assert written(abuse.SPAM) == 1
+    assert abuse._pending == {(abuse.today(), abuse.SPAM): 1}
+    only(abuse.SPAM, 2)
+
+
+def test_the_utc_day_boundary_starts_a_new_count(monkeypatch):
+    from datetime import UTC, datetime
+    from datetime import timezone as tz
+    from types import SimpleNamespace
+
+    late = datetime(2026, 3, 1, 23, 59, 59, tzinfo=UTC)
+    # Already 2 March in UTC+1, still 1 March in UTC.
+    ahead = datetime(2026, 3, 2, 0, 30, tzinfo=tz(timedelta(hours=1)))
+    midnight = datetime(2026, 3, 2, 0, 0, tzinfo=UTC)
+    for moment in (late, ahead, midnight):
+        monkeypatch.setattr(abuse, "timezone", SimpleNamespace(now=lambda m=moment: m))
+        abuse.count(abuse.SPAM)
+
+    first, second = datetime(2026, 3, 1).date(), datetime(2026, 3, 2).date()
+    assert abuse._pending == {(first, abuse.SPAM): 2, (second, abuse.SPAM): 1}
+    abuse.flush()
+    assert AbuseCount.objects.get(day=first, kind=abuse.SPAM).count == 2
+    assert AbuseCount.objects.get(day=second, kind=abuse.SPAM).count == 1
+
+
+def test_the_admin_summary_flushes_this_process_first(signed_in):
+    abuse.count(abuse.SPAM)
+    abuse.count(abuse.SPAM)
+
+    body = signed_in.get("/abuse").json()
+
+    assert body["totals"][abuse.SPAM] == 2
+    assert abuse._pending == {}
 
 
 # Each place that refuses or flags adds exactly one
 
 
 def test_contact_rate_limit_counts_once(settings):
-    for _ in range(5):
+    for _ in range(3):
         assert submit().status_code == 201
-    AbuseCount.objects.all().delete()
+    clear_counts()
 
     response = submit()
 
@@ -165,7 +381,7 @@ def test_spam_past_its_daily_cap_still_counts_once(settings):
 
     SiteSettings.objects.create(contact_spam_daily_cap=1)
     submit(website="x")
-    AbuseCount.objects.all().delete()
+    clear_counts()
 
     response = submit(website="x")
 
@@ -197,9 +413,9 @@ def test_a_good_message_counts_nothing():
 
 
 def test_public_read_cap_counts_once(client, settings):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 1
+    settings.PUBLIC_SITE_PER_MINUTE = 1
     public_get(client, "/api/v1/site")
-    AbuseCount.objects.all().delete()
+    clear_counts()
 
     response = public_get(client, "/api/v1/site")
 
@@ -209,7 +425,8 @@ def test_public_read_cap_counts_once(client, settings):
 
 @pytest.mark.parametrize("path", ["/api/v1/cv", "/api/v1/media/" + "0" * 32 + ".webp"])
 def test_other_public_read_caps_count_once(client, settings, path):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.CV_STATUS_PER_MINUTE = 0
+    settings.PUBLIC_MEDIA_PER_MINUTE = 0
 
     response = public_get(client, path)
 
@@ -235,7 +452,7 @@ def test_admin_request_without_access_counts_once(api):
 
 def test_admin_request_cap_counts_once(signed_in, settings):
     settings.ADMIN_REQUESTS_PER_MINUTE = 3
-    AbuseCount.objects.all().delete()
+    clear_counts()
 
     statuses = [signed_in.get("/session").status_code for _ in range(2)]
 
@@ -276,8 +493,6 @@ def test_failed_recovery_counts_once(api, passkey):
 @pytest.mark.parametrize(
     "path,body",
     [
-        ("/login/options", {}),
-        ("/login/verify", {"credential": {}}),
         ("/bootstrap/options", {"token": "x"}),
         ("/bootstrap/verify", {"token": "x"}),
         ("/recovery/options", {"key": "x"}),
@@ -285,10 +500,9 @@ def test_failed_recovery_counts_once(api, passkey):
     ],
 )
 def test_a_sign_in_during_a_cool_down_counts_once(api, passkey, path, body):
-    RateLimitBlock.objects.create(
-        key_hash=ratelimit.keyed("ip:127.0.0.1"),
-        scope="login",
-        expires_at=timezone.now() + timedelta(minutes=5),
+    cache.client().hset(
+        f"signin:{ratelimit.keyed('ip:127.0.0.1')}",
+        mapping={"step": 2, "failures": 0, "until": int(time.time()) + 300},
     )
 
     response = api.post(path, body)
@@ -298,7 +512,7 @@ def test_a_sign_in_during_a_cool_down_counts_once(api, passkey, path, body):
 
 
 def test_failed_elevation_counts_once(signed_in, passkey):
-    AbuseCount.objects.all().delete()
+    clear_counts()
 
     response = signed_in.elevate(passkey, origin="https://evil.test")
 
@@ -310,7 +524,7 @@ def test_upload_cap_counts_once(signed_in, settings):
     from tests.test_media import upload
 
     settings.MEDIA_DAILY_UPLOADS = 0
-    AbuseCount.objects.all().delete()
+    clear_counts()
 
     response = upload(signed_in, b"not read")
 
@@ -376,7 +590,7 @@ def test_guard_answer_is_the_same_when_counting_fails(api, monkeypatch):
 def test_rate_limit_answer_is_the_same_when_counting_fails(
     client, settings, monkeypatch
 ):
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.PUBLIC_SITE_PER_MINUTE = 0
     _counting_down(monkeypatch)
 
     response = public_get(client, "/api/v1/site")
@@ -392,16 +606,18 @@ def test_a_failed_count_inside_a_transaction_leaves_it_usable(monkeypatch):
 
     real = abuse._add
 
-    def broken(kind, day):
-        real(kind, day)
+    def broken(kind, day, n):
+        real(kind, day, n)
         raise DatabaseError("after the write")
 
     monkeypatch.setattr(abuse, "_add", broken)
     with transaction.atomic():
         abuse.count(abuse.SPAM)
+        abuse.flush()
         assert Owner.objects.count() >= 0
 
     assert AbuseCount.objects.count() == 0
+    assert abuse._pending == {(abuse.today(), abuse.SPAM): 1}
 
 
 # The summary route
@@ -481,7 +697,7 @@ def test_summary_holds_no_address_email_or_text(signed_in, settings):
     submit(email="blocked@example.com", body="Secret words in the message body.")
     submit(website="x", body="Other secret words in a body.", ip="198.51.100.9")
     submit(turnstile="fails")
-    settings.PUBLIC_REQUESTS_PER_MINUTE = 0
+    settings.PUBLIC_SITE_PER_MINUTE = 0
     visitor().get("/api/v1/site", secure=True, headers={"Cf-Connecting-Ip": ADDRESS})
 
     text = signed_in.get("/abuse").content.decode()

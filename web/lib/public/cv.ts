@@ -4,9 +4,10 @@
 // Nothing here stores or logs a link: a link is held in a variable for the
 // minute it works and never put in a page address.
 
-import { emailProblem, HIDDEN, waitText } from "@/lib/public/contact";
+import { emailProblem, HIDDEN, INBOX_FULL_DETAIL, isInboxFull } from "@/lib/public/contact";
+import { waitText } from "@/lib/wait-text";
 
-export { type CvStatus, cvShown, fetchStatus, parseStatus } from "@/lib/public/cv-status";
+export { type CvStatus, cvShown, parseStatus } from "@/lib/public/cv-status";
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -162,6 +163,7 @@ export type RequestPayload = RequestValues & { website: string; elapsed: number;
 export type RequestOutcome =
   | { kind: "sent"; download: string | null }
   | { kind: "fields"; errors: RequestErrors }
+  | { kind: "full" }
   | Failure;
 
 function fieldErrors(body: unknown): RequestErrors | null {
@@ -206,6 +208,7 @@ export async function sendCvRequest(
     const errors = fieldErrors(body);
     return errors ? { kind: "fields", errors } : { kind: "failed" };
   }
+  if (response.status === 429 && isInboxFull(body)) return { kind: "full" };
   return failureOf(response, body);
 }
 
@@ -233,8 +236,10 @@ export function viewFailureText(failure: Failure | { kind: "expired" }): string 
   }
 }
 
-export function requestFailureText(failure: Failure): string {
+export function requestFailureText(failure: Failure | { kind: "full" }): string {
   switch (failure.kind) {
+    case "full":
+      return INBOX_FULL_DETAIL;
     case "check":
       return "The anti-spam check did not pass. Please try again.";
     case "forbidden":

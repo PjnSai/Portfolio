@@ -34,10 +34,13 @@ If the database or Redis is down, steps 2 to 5 cannot be trusted, so every admin
 
 ## Sign-in limits
 
-- Five failures from one client in 15 minutes start a 15-minute cool-down for that client. During it even the right passkey is refused.
-- Twenty failures from all clients together start a global cool-down. It closes bootstrap and answers every failed sign-in with 429. **A valid passkey still signs in**, so a flood of failures cannot lock the owner out.
-- Each cool-down is written to the audit log and sent to the notifier as `lockout`.
-- Cool-downs always end by themselves. To clear one early, delete its row from `rate_limit_blocks`.
+- Wrong recovery keys and wrong one-time bootstrap tokens from one client (an IPv6 client is its /64) climb a ladder: 5 failures start a 15-minute cool-down, then 3 more start 1 hour, then 1 more starts 6 hours, then each further failure starts 24 hours. 24 hours is the most, and it repeats; there is no permanent block. The steps are listed in the fixed limits.
+- During a cool-down `/recovery/*` and `/bootstrap/*` answer 429 with the real `Retry-After` before any key or token is looked at. A refused attempt does not make the cool-down longer.
+- A client is forgotten 7 days after its last failure. A passkey sign-in or a recovery from that client starts it again from the first step.
+- **Passkey sign-in is not on the ladder.** It is never refused and never counted by it. Failed passkey sign-ins still count towards the failed sign-ins alert, and the admin cap of 300 requests a minute still applies.
+- Every cool-down is written to the audit log as `lockout` with its step. The 6-hour and 24-hour cool-downs are also sent to the notifier as `lockout`. Neither holds the address.
+- The ladder lives in Redis only, as one hash per client under `signin:<client key>`, where the client key is a keyed hash of the address. If Redis is down, recovery and bootstrap answer 503.
+- Cool-downs always end by themselves. To clear one early, delete the Redis key `signin:<client key>`.
 
 ## Vital actions
 
@@ -73,7 +76,7 @@ The Pages deploy hook URL (`PAGES_DEPLOY_HOOK_URL`) lets anyone holding it start
 
 **Database logins.** Run `api/db/roles.sql` once and `api/db/grants.sql` after every migration that adds a table. The running API connects as a member of `app_rw`; migrations run as a member of `migrator`.
 
-**Lost passkey.** There is no reset link by design. Behind Cloudflare Access, `POST /recovery/options` with `{"key"}` and then `POST /recovery/verify` with `{"key", "name", "credential"}` enrol a new passkey and remove every other one, end every session and cancel pending vital actions. The key works once; the response holds its replacement. Wrong keys count as failed sign-ins and hit the same cool-down. Recovery is refused (503) if the `recovery_used` notice cannot be sent. Enrol a second passkey early so this is rarely needed.
+**Lost passkey.** There is no reset link by design. Behind Cloudflare Access, `POST /recovery/options` with `{"key"}` and then `POST /recovery/verify` with `{"key", "name", "credential"}` enrol a new passkey and remove every other one, end every session and cancel pending vital actions. The key works once; the response holds its replacement. Wrong keys count as failed sign-ins and climb the sign-in ladder. Recovery is refused (503) if the `recovery_used` notice cannot be sent. Enrol a second passkey early so this is rarely needed.
 
 **Keys.** Changing `DJANGO_SECRET_KEY` ends all CSRF tokens and rate-limit keys (harmless). Changing `AUDIT_CHAIN_KEY` makes the existing chain fail verification; do not change it without archiving the log first.
 
@@ -83,7 +86,7 @@ The Pages deploy hook URL (`PAGES_DEPLOY_HOOK_URL`) lets anyone holding it start
 |------|-----------------|---------|
 | Only `LogNotifier` exists; no email notice yet. | The 24-hour notice depends on someone watching the log or the admin banner. | Phase 5 |
 | The newest audit entries could be removed without breaking the chain. | Someone with table-owner rights could hide their latest actions. | Phase 7 (anchor kept with backups) |
-| Client address comes from `Cf-Connecting-Ip`, which is only trustworthy if traffic cannot bypass Cloudflare. | Without the origin lock, a caller holding a valid Access token could spread failures across made-up addresses. The global cool-down still applies. | Phase 7 (origin lock) |
+| Client address comes from `Cf-Connecting-Ip`, which is only trustworthy if traffic cannot bypass Cloudflare. | Without the origin lock, a caller holding a valid Access token could spread failures across made-up addresses. Recovery and bootstrap guesses are still limited per made-up address, and Cloudflare Access must be passed first. | Phase 7 (origin lock) |
 | `_headers` rules (detaching the default policy per page) are checked against a local server that follows the Pages rules, not against Pages itself. | A page could get two policies, which would block its scripts (fails closed). | Phase 7 (smoke test of live headers) |
 | Permanent delete does not cover media or CV files. | None; they simply cannot be permanently deleted yet. | Phases 2, 4 |
 | Base images pinned by tag, not digest. | A re-tagged image would be picked up. | Phase 6 |

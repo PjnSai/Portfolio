@@ -72,20 +72,30 @@ describe("the Privacy page", () => {
 
   it("states the retention periods and what keeps a message longer", () => {
     const t = text(page());
-    expect(t).toContain("12 months by default");
+    expect(t).toContain("90 days by default");
     expect(t).toContain("held back by the checks");
-    expect(t).toContain("kept for 30 days");
+    expect(t).toContain("kept for 14 days");
     expect(t).toContain("can change both periods");
     expect(t).toContain("if it has notes on it");
     expect(t).toContain("marked it to keep");
     expect(t).toContain("linked to a saved contact");
   });
 
+  it("says where images and the CV file are stored", () => {
+    expect(text(page())).toContain("The images and the CV file are stored with Google Cloud Storage in the United States.");
+  });
+
+  it("states how long held-back messages and CV view rows are kept", () => {
+    const t = text(page());
+    expect(t).toContain("deleted after 14 days unless it is moved to the inbox");
+    expect(t).toContain("After 30 days these rows are counted into a total for each day and removed");
+  });
+
   it("gives the limits as current defaults", () => {
     const t = text(page());
     expect(t).toContain("that Pat Example can change");
-    expect(t).toContain("The current defaults are 5 messages an hour from each address, 3 a day from each email address");
-    expect(t).toContain("25 real messages and 20 held-back messages a day");
+    expect(t).toContain("The current defaults are 3 messages an hour and 6 a day from each address, 2 a day from each email address");
+    expect(t).toContain("15 real messages and 10 held-back messages a day");
   });
 
   it("describes saved contacts as private and kept until deleted", () => {

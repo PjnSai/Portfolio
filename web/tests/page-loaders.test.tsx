@@ -8,6 +8,9 @@ import type { PublicSite } from "@/lib/site";
 
 const SET = { NEXT_PUBLIC_API_BASE_URL: "http://localhost:8100", NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000BB" };
 
+// The build read viewing as on.
+const VIEWABLE = { canView: true, canRequest: true, instantDownload: true, updated: null };
+
 const SITE: PublicSite = {
   settings: {},
   palettes: [],
@@ -27,7 +30,7 @@ async function render(env: Record<string, string>) {
   const { pageModel } = await import("@/lib/public/content");
   return {
     loaders: renderToStaticMarkup(<PageLoaders />),
-    hero: renderToStaticMarkup(<Hero site={SITE} model={pageModel(SITE)} />),
+    hero: renderToStaticMarkup(<Hero site={SITE} model={pageModel(SITE)} cv={VIEWABLE} />),
     contact: renderToStaticMarkup(<ContactBlock site={SITE} />),
   };
 }

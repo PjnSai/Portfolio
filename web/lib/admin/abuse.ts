@@ -13,6 +13,7 @@ export const KINDS = [
   "rejected_form",
   "spam",
   "honeypot_or_timing",
+  "held_dropped",
   "login_failed",
   "elevation_failed",
   "guard_refused",
@@ -46,6 +47,10 @@ export const KIND_WORDS: Record<AbuseKind, { label: string; help: string }> = {
   honeypot_or_timing: {
     label: "Hidden field or too quick",
     help: "A form filled in the hidden field or was sent faster than a person could.",
+  },
+  held_dropped: {
+    label: "Held sender, message dropped",
+    help: "A sender held after two spam strikes sent another message, which was dropped without being stored.",
   },
   login_failed: {
     label: "Failed sign-in",

@@ -390,6 +390,13 @@ function Detail({
             "heading",
           )
         }
+        onLiftHold={() =>
+          run(
+            () => vital(() => inbox.release(id)),
+            (updated) => applyDetail(updated, "Hold lifted."),
+            "heading",
+          )
+        }
         onAskDelete={() => {
           setConfirming(true);
           setFocus("cancel");

@@ -244,6 +244,8 @@ def test_no_link_when_no_version_is_live():
 
 
 def test_links_are_limited_per_client_per_hour(live, settings):
+    # Every ask is a public POST from one address inside one minute.
+    settings.PUBLIC_POST_PER_MINUTE = 100
     for _ in range(settings.CV_VIEW_PER_ADDRESS_PER_HOUR):
         assert ask_link().status_code == 200
 
@@ -275,8 +277,8 @@ def test_failed_checks_do_not_use_up_the_daily_cap(live, settings):
 def test_the_limits_have_their_defaults():
     from django.conf import settings
 
-    assert settings.CV_VIEW_PER_ADDRESS_PER_HOUR == 10
-    assert settings.CV_VIEW_DAILY_CAP == 200
+    assert settings.CV_VIEW_PER_ADDRESS_PER_HOUR == 5
+    assert settings.CV_VIEW_DAILY_CAP == 100
 
 
 def test_a_link_needs_the_site_origin(live):

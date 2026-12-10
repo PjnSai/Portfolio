@@ -85,6 +85,7 @@ urlpatterns = [
     path("messages/<uuid:message_id>/keep", inbox.message_keep),
     path("messages/<uuid:message_id>/not-spam", inbox.message_not_spam),
     path("messages/<uuid:message_id>/block", inbox.message_block),
+    path("messages/<uuid:message_id>/release", inbox.message_release),
     path("contacts", contacts.contact_list),
     path("contacts/<uuid:contact_id>", contacts.contact),
     path("contacts/<uuid:contact_id>/link", contacts.contact_link),

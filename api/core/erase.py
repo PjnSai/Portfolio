@@ -1,4 +1,4 @@
-"""Delete everything about one email (SPEC 5.8a (e)): a vital action the owner
+"""Delete everything about one email: a vital action the owner
 starts from a message or a contact, for a deletion request.
 
 The pending action holds the keyed hash of the email and counts, never the
@@ -15,7 +15,7 @@ import re
 from django.db import transaction
 from django.db.models import F, Q, Subquery
 
-from core import blocklist, retention
+from core import blocklist, contact, retention
 from core.models import BlockedSender, Contact, ContactMessage, ContactNote
 
 KIND = "erase_sender"
@@ -111,8 +111,10 @@ def run(payload, batch_size=None):
         notes = _batched(ContactNote, _notes(email_hash), batch_size)
         messages = _batched(ContactMessage, Q(email_hash=email_hash), batch_size)
         # Only the sender's own messages can be linked to it, and they are gone.
-        contact = Contact.objects.filter(email_hash=email_hash)
-        contacts = contact._raw_delete(contact.db)
+        saved = Contact.objects.filter(email_hash=email_hash)
+        contacts = saved._raw_delete(saved.db)
+        # Last, so a failure here leaves the rows as they were.
+        contact.clear_sender(email_hash)
     return {
         "messages": messages,
         "notes": notes,

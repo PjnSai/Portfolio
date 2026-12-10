@@ -8,7 +8,7 @@ verified token. With no secret key set it is unavailable too, so a deployment
 that forgot the key does not run without the check.
 
 Cloudflare publishes dummy keys for development and tests; the settings and
-docker-compose use them (see DECISIONS, Phase 4A). The token is single use:
+docker-compose use them (see docs/DECISIONS.md). The token is single use:
 Cloudflare refuses one it has already verified.
 """
 

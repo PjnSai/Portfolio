@@ -1,4 +1,4 @@
-"""Senders the owner has blocked (SPEC 5.8a (d), 10.13).
+"""Senders the owner has blocked.
 
 An entry is found by the keyed hash of an email, the same one the form counts
 by (core.contact.email_hash). By default only the hash is stored, so the list
@@ -17,10 +17,11 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from config import limits
 from core import audit, contact, retention
 from core.models import BlockedSender, ContactMessage, SiteSettings
 
-MAX_ENTRIES = 500
+MAX_ENTRIES = limits.BLOCKLIST_MAX_ENTRIES
 Status = ContactMessage.Status
 
 
@@ -168,6 +169,9 @@ def block_message(message_id, note="", keep_address=False):
                 "message_status", id=str(message.id), to=Status.SPAM, **{"from": old}
             )
         audit.record("message_sender_blocked", id=str(message.id), entry=str(entry.id))
+        # The block now answers for this sender; a hold or strikes would only
+        # come back into force when it ends.
+        contact.clear_sender(contact.email_hash(message.email))
         return entry, message
 
 

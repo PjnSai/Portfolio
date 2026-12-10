@@ -1,5 +1,5 @@
 """manage.py run_retention: the daily job that removes contact messages whose
-retention period has ended (SPEC 5.8a (e), 6.2)."""
+retention period has ended."""
 
 import json
 from datetime import timedelta
@@ -183,6 +183,9 @@ def test_a_dry_run_deletes_nothing_and_counts():
         "blocklist_deleted": 0,
         "cv_views_deleted": 0,
         "abuse_counts_deleted": 0,
+        "sessions_deleted": 0,
+        "vital_actions_deleted": 0,
+        "revisions_deleted": 0,
         "dry_run": True,
     }
 
@@ -203,6 +206,9 @@ def test_batches_remove_everything_due():
         "blocklist_deleted": 0,
         "cv_views_deleted": 0,
         "abuse_counts_deleted": 0,
+        "sessions_deleted": 0,
+        "vital_actions_deleted": 0,
+        "revisions_deleted": 0,
         "dry_run": False,
     }
 
@@ -268,6 +274,9 @@ def test_nothing_due_still_records_the_run():
         "blocklist_deleted": 0,
         "cv_views_deleted": 0,
         "abuse_counts_deleted": 0,
+        "sessions_deleted": 0,
+        "vital_actions_deleted": 0,
+        "revisions_deleted": 0,
         "dry_run": False,
     }
 
@@ -292,6 +301,9 @@ def test_one_audit_entry_per_run_with_counts_only():
             "blocklist_deleted",
             "cv_views_deleted",
             "abuse_counts_deleted",
+            "sessions_deleted",
+            "vital_actions_deleted",
+            "revisions_deleted",
             "dry_run",
         }
         assert all(

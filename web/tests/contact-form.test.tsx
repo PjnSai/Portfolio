@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readForm } from "@/components/public/ContactApp";
 import { ContactFormView, type FormState, INITIAL_STATE } from "@/components/public/ContactForm";
 import { contrast } from "@/lib/admin/contrast";
-import { validate } from "@/lib/public/contact";
+import { send, tidy, validate } from "@/lib/public/contact";
 import type { PublicSite } from "@/lib/site";
 
 const ready: FormState = { ...INITIAL_STATE, ready: true };
@@ -48,18 +49,44 @@ describe("the form's markup", () => {
   });
 
   it("has a honeypot that is out of the way for people: hidden from readers, out of the tab order, no autofill", () => {
-    const trap = /<div class="contact-form__trap" aria-hidden="true">([^]*?)<\/div>/.exec(html())?.[1] ?? "";
-    expect(trap).toContain('id="contact-website"');
+    const trap = /<div class="contact-form__trap" aria-hidden="true" inert="">([^]*?)<\/div>/.exec(html())?.[1] ?? "";
+    expect(trap).toContain('id="contact-leave-empty"');
     expect(trap).toContain('tabindex="-1"');
     expect(trap).toContain('autoComplete="off"');
     expect(trap).toContain("Leave this field empty");
+  });
+
+  it("keeps the honeypot inert and tells password managers to leave it alone", () => {
+    expect(html()).toContain(`aria-hidden="true" inert=""`);
+    const trap = /<input[^>]*id="contact-leave-empty"[^>]*>/.exec(html())?.[0] ?? "";
+    expect(trap).toContain(`data-1p-ignore="true"`);
+    expect(trap).toContain(`data-lpignore="true"`);
+    expect(trap).not.toContain("name=");
+  });
+
+  it("sends what is in the honeypot as website in the request body", async () => {
+    const values: Record<string, string> = {
+      "#contact-name": "Ada Lovelace",
+      "#contact-email": "ada@example.test",
+      "#contact-reason": "",
+      "#contact-body": "A message that is long enough to send.",
+      "#contact-leave-empty": "https://spam.example",
+    };
+    const form = { querySelector: (selector: string) => (selector in values ? { value: values[selector] } : null) };
+    const { values: typed, website } = readForm(form as unknown as HTMLFormElement);
+    expect(website).toBe("https://spam.example");
+
+    const fetcher = vi.fn(async () => new Response("{}", { status: 201 }));
+    await send(fetcher, "https://api.example.test", { ...tidy(typed), website, elapsed: 5000, turnstile: "token" });
+    const init = (fetcher.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(JSON.parse(String(init.body)).website).toBe("https://spam.example");
   });
 
   it("posts natively and names no field, so a submit before its code arrives sends no values", () => {
     const markup = html();
     expect(markup).toMatch(/<form id="contact-form"[^>]* method="post"/);
     expect(markup).not.toContain(" name=");
-    for (const id of ["name", "email", "reason", "body", "website"]) {
+    for (const id of ["name", "email", "reason", "body", "leave-empty"]) {
       expect(markup).toContain(`id="contact-${id}"`);
     }
   });

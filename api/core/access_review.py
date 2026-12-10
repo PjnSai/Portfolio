@@ -1,4 +1,4 @@
-"""The access review (SPEC 5.11, 10.6): every principal that can touch the
+"""The access review: every principal that can touch the
 system, what it can and cannot do, its credential, expiry and last use.
 
 The two database roles are described from the database's own answer, not from

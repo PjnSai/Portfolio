@@ -47,7 +47,7 @@ if (existsSync("out/_headers")) {
   }
 }
 
-// SPEC 8.2: one title on every page; a page open to search has one canonical
+// One title on every page; a page open to search has one canonical
 // on this site's origin pointing at itself, one description and preview tags,
 // and is in the sitemap; a page kept out of search has no canonical and is not.
 const origin = siteOrigin(process.env);
@@ -116,7 +116,7 @@ if (indexable.size > 0) {
   }
 }
 
-// SPEC 4.6: initial JavaScript on each public page, gzipped.
+// Initial JavaScript on each public page, gzipped, against the budget.
 const budget = INITIAL_JS_BUDGET_KB * 1000;
 let homeBytes = 0;
 for (const file of htmlFiles) {

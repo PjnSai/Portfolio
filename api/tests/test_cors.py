@@ -314,3 +314,22 @@ def test_nothing_is_exposed_to_another_origin(client):
     )
 
     assert "Access-Control-Expose-Headers" not in response
+
+
+def test_the_admin_pages_may_read_how_long_to_wait_after_a_refusal(signed_in):
+    response = signed_in.get("/session", headers={"Sec-Fetch-Site": "same-site"})
+
+    assert response["Access-Control-Expose-Headers"] == "Retry-After"
+
+
+@pytest.mark.parametrize("origin", OTHER_ORIGINS)
+def test_nothing_is_exposed_to_another_origin_on_admin_routes(signed_in, origin):
+    response = signed_in.get("/session", headers={"Origin": origin})
+
+    assert "Access-Control-Expose-Headers" not in response
+
+
+def test_nothing_is_exposed_on_admin_routes_without_an_origin(signed_in):
+    response = signed_in.get("/session", headers={"Origin": None})
+
+    assert "Access-Control-Expose-Headers" not in response

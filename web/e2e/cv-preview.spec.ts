@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { API } from "./fixtures/contact";
-import { consoleProblems, stubHeldTurnstile, stubPost, stubStatus, withCvAddress } from "./fixtures/cv";
+import { consoleProblems, stubHeldTurnstile, stubPost, withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
 
 // The public CV viewer, opened from the hero's Preview CV button, and the
@@ -21,10 +21,7 @@ async function open(page: Page, options: { held?: boolean; fail?: boolean } = {}
 
 const previewButton = (page: Page) => page.getByRole("button", { name: "Preview CV" });
 
-/**
- * Bring the contact form's code in and wait until its button is on, which is
- * once the CV status has been read: then what it shows about the CV is final.
- */
+/** Bring the contact form's code in and wait until its button is on. */
 async function reachForm(page: Page) {
   await page.locator("[data-contact-root]").scrollIntoViewIfNeeded();
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
@@ -231,86 +228,38 @@ test.describe("the viewer", () => {
   });
 });
 
-test.describe("the switches", () => {
-  // was: show nothing about a CV when viewing and requests are both off
-  test("show nothing about a CV when viewing and requests are both off", async ({ page }) => {
-    await stubStatus(page, { can_view: false, can_request: false });
+test.describe("a page built before a switch went off (new)", () => {
+  // The switches are written into the page at build time. A page built while
+  // one was on keeps its button or option until the rebuild; the API refuses.
+  test("a stale Preview CV button gets the refusal in plain words", async ({ page }) => {
     await open(page);
-    await reachForm(page);
-    await page.waitForLoadState("networkidle");
-    // The option was written at build time (requests were on then); it keeps its place, unseen.
-    await expect(page.locator("#cv-request")).toBeHidden();
-    await expect(page.locator("[data-cv-check]")).toBeEmpty();
-    await expect(page.getByRole("button", { name: "Preview CV" })).toHaveCount(0);
-    const main = await page.locator("main").innerText();
-    expect(main).not.toMatch(/\bCV\b/);
+    await stubPost(page, "link", 403, { detail: "Forbidden." });
+    await previewButton(page).click();
+    const dialog = page.locator(DIALOG);
+    await expect(dialog.getByRole("alert")).toContainText("The CV cannot be shown at the moment.");
+    await expect(dialog).not.toContainText("Forbidden");
   });
 
-  // was: show nothing when the status cannot be read
-  test("show nothing when the status cannot be read", async ({ page }) => {
-    await stubStatus(page, { status: 503 });
+  test("a stale CV option gets the refusal in plain words", async ({ page }) => {
     await open(page);
+    await stubPost(page, "request", 403, { detail: "Forbidden." });
     await reachForm(page);
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("#cv-request")).toBeHidden();
-    await expect(previewButton(page)).toHaveCount(0);
-  });
-
-  // was: show only the view button when requests are off
-  test("show only the view button when requests are off", async ({ page }) => {
-    await stubStatus(page, { can_view: true, can_request: false });
-    await open(page);
-    await expect(previewButton(page)).toBeVisible();
-    await reachForm(page);
-    await expect(page.locator("#cv-request")).toBeHidden();
-  });
-
-  // was: show no view button when only requests are on
-  test("show no view button when only requests are on", async ({ page }) => {
-    await stubStatus(page, { can_view: false, can_request: true });
-    await open(page);
-    await reachForm(page);
-    await expect(page.locator("#cv-request")).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    await expect(previewButton(page)).toHaveCount(0);
-  });
-
-  // was: hold no check widget and no viewer code when nothing is on
-  test("hold no check widget and no viewer code when nothing is on", async ({ page }) => {
-    const requests: string[] = [];
-    page.on("request", (request) => requests.push(request.url()));
-    await stubStatus(page, { can_view: false, can_request: false });
-    await open(page);
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("[data-cv-check] *")).toHaveCount(0);
-    expect(requests.some((url) => /pdf\.worker/.test(url))).toBe(false);
+    await page.getByRole("checkbox", { name: "Send me your CV as well" }).check();
+    await page.getByLabel(/^Name/).fill("Taylor Tester");
+    await page.getByLabel(/^Email/).fill(`stale.${Date.now().toString(36)}@example.com`);
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Requests for the CV are not available at the moment." }),
+    ).toBeVisible();
+    await expect(page.locator("[data-contact-form]")).not.toContainText("Forbidden");
   });
 });
 
 test.describe("the status read (new)", () => {
-  test("a switched-off option keeps its place unseen, so nothing below it moves", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await stubStatus(page, { can_view: true, can_request: false });
-    await open(page);
-    await page.locator("[data-contact-root]").scrollIntoViewIfNeeded();
-    const send = page.getByRole("button", { name: "Send message" });
-    const where = () => send.evaluate((el) => el.getBoundingClientRect().top - el.closest("form")!.getBoundingClientRect().top);
-    const before = await where();
-    await expect(send).toBeEnabled();
-    expect(await where()).toBe(before);
-    await expect(page.locator("#cv-request")).toBeHidden();
-    await expect(page.locator("#contact-cv")).not.toBeFocused();
-    expect(await page.locator("#cv-request").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(44);
-  });
-
-  test("is asked for once, after the page has loaded, and the button keeps its place", async ({ page }) => {
-    const reads: number[] = [];
-    let loaded = 0;
+  test("the page never asks for the CV status, and the button keeps its place", async ({ page }) => {
+    const reads: string[] = [];
     page.on("request", (request) => {
-      if (request.url() === `${API}/api/v1/cv` && request.method() === "GET") reads.push(Date.now());
-    });
-    page.on("load", () => {
-      loaded = Date.now();
+      if (request.url() === `${API}/api/v1/cv` && request.method() === "GET") reads.push(request.url());
     });
     await open(page);
     const box = await page.locator("[data-cv-preview]").boundingBox();
@@ -318,9 +267,7 @@ test.describe("the status read (new)", () => {
     expect(await page.locator("[data-cv-preview]").boundingBox()).toEqual(box);
     await reachForm(page);
     await page.waitForLoadState("networkidle");
-    expect(reads).toHaveLength(1);
-    expect(loaded).toBeGreaterThan(0);
-    expect(reads[0]).toBeGreaterThanOrEqual(loaded);
+    expect(reads).toEqual([]);
   });
 
   test("the button is a real button with a 44 px target, beside See projects", async ({ page }) => {

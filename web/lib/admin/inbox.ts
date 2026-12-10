@@ -20,6 +20,10 @@ export type MessageSummary = {
   snippet: string;
   /** Always sent by the API; a missing one is read as an ordinary message. */
   kind?: MessageKind;
+  /** Spam only: the sender is held, so their new messages are dropped. */
+  held?: boolean;
+  /** Spam only: how many follow-ups from a held sender were dropped. */
+  dropped?: number;
 };
 
 export type Reason = "hiring" | "project" | "other";
@@ -59,7 +63,13 @@ export type Filters = {
 export const NO_FILTERS: Filters = { q: "", reason: "", since: "", until: "" };
 
 export type Counts = Record<MessageStatus, number>;
-export type MessageList = Page<MessageSummary> & { counts: Counts };
+export type MessageList = Page<MessageSummary> & {
+  counts: Counts;
+  /** Spam only, and only when the held and dropped details could not be read. */
+  held_unavailable?: true;
+};
+
+export const HELD_UNAVAILABLE = "Held-sender details are unavailable right now.";
 
 export type NoteKind = "note" | "responded_with_details";
 export type Note = {
@@ -287,6 +297,8 @@ export function inboxApi(client: AdminApi) {
       client.post<MessageDetail>(`/messages/${id}/keep`, { kept }),
     notSpam: (id: string) =>
       client.post<MessageDetail>(`/messages/${id}/not-spam`),
+    release: (id: string) =>
+      client.post<MessageDetail>(`/messages/${id}/release`),
     /** Deletion is a vital action: it needs a fresh passkey and waits 24 hours. */
     requestDelete: (id: string) =>
       client.post("/vital-actions/request", {

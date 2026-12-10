@@ -145,8 +145,8 @@ def test_an_oversize_file_is_refused(elevated, cv_root, settings):
 
 
 def test_the_body_limit_for_the_upload_path_follows_the_cv_limit(elevated, settings):
-    settings.CV_MAX_BYTES = 5 * 1024 * 1024
-    big = pdfs.pdf(stream=b"0" * (5 * 1024 * 1024 + 70_000))
+    settings.CV_MAX_BYTES = 2 * 1024 * 1024
+    big = pdfs.pdf(stream=b"0" * (2 * 1024 * 1024 + 70_000))
 
     response = upload(elevated, big)
 
@@ -154,10 +154,10 @@ def test_the_body_limit_for_the_upload_path_follows_the_cv_limit(elevated, setti
     assert CvVersion.objects.count() == 0
 
 
-def test_the_default_limit_is_five_megabytes():
+def test_the_default_limit_is_two_megabytes():
     import config.settings
 
-    assert config.settings.CV_MAX_BYTES == 5 * 1024 * 1024
+    assert config.settings.CV_MAX_BYTES == 2 * 1024 * 1024
 
 
 def test_script_like_bytes_inside_page_content_are_not_mistaken(elevated):
@@ -288,6 +288,67 @@ def test_setting_an_unknown_version_live_is_not_found(elevated):
     response = elevated.post(f"{URL}/00000000-0000-4000-8000-000000000000/live")
 
     assert response.status_code == 404
+
+
+def recording_went_live(monkeypatch, result=True):
+    calls = []
+
+    def went_live(reason):
+        calls.append(reason)
+        return result
+
+    monkeypatch.setattr("core.deploy.went_live", went_live)
+    return calls
+
+
+def test_setting_a_version_live_rebuilds_the_site_once_after_the_commit(
+    elevated, monkeypatch, django_capture_on_commit_callbacks
+):
+    version = uploaded(elevated)
+    calls = recording_went_live(monkeypatch)
+
+    with django_capture_on_commit_callbacks() as callbacks:
+        response = elevated.post(f"{URL}/{version}/live")
+        assert calls == []
+
+    assert response.status_code == 200
+    for callback in callbacks:
+        callback()
+    assert calls == ["cv_version_live"]
+
+
+def test_an_unknown_version_does_not_rebuild(
+    elevated, monkeypatch, django_capture_on_commit_callbacks
+):
+    calls = recording_went_live(monkeypatch)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = elevated.post(f"{URL}/00000000-0000-4000-8000-000000000000/live")
+
+    assert response.status_code == 404
+    assert calls == []
+
+
+@pytest.mark.parametrize("fails", ["raises", "returns_false"])
+def test_a_failed_rebuild_keeps_the_live_version(
+    elevated, monkeypatch, django_capture_on_commit_callbacks, fails
+):
+    version = uploaded(elevated)
+
+    def broken(reason):
+        if fails == "raises":
+            raise RuntimeError("purge and deploy both down")
+        return False
+
+    monkeypatch.setattr("core.deploy.went_live", broken)
+
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        response = elevated.post(f"{URL}/{version}/live")
+
+    assert len(callbacks) == 1
+    assert response.status_code == 200
+    assert response.json()["is_live"] is True
+    assert str(CvVersion.objects.get(is_live=True).id) == version
 
 
 # The owner's download

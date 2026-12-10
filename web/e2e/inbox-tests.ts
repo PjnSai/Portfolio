@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { sendMessage } from "./fixtures/contact";
 import { runTag } from "./fixtures/run-tag";
 
@@ -54,6 +54,16 @@ async function folderCount(page: Page, folder: string) {
     const response = await fetch(url, { credentials: "include" });
     return ((await response.json()) as { count: number }).count;
   }, `http://localhost:8100/api/v1/admin/messages?q=${run}${status}`);
+}
+
+// Lifting a hold is a vital action: it asks for the passkey unless it was just used.
+async function confirmed(page: Page, done: Locator) {
+  const dialog = page.getByRole("dialog", { name: "Confirm with your passkey" });
+  await expect(dialog.or(done)).toBeVisible();
+  if (await dialog.isVisible()) {
+    await dialog.getByRole("button", { name: "Use passkey" }).click();
+  }
+  await expect(done).toBeVisible();
 }
 
 async function noHorizontalScroll(page: Page, width: number) {
@@ -406,6 +416,28 @@ export function inboxTests(getPage: () => Page) {
       expect(await folderCount(page, "Spam")).toBe(1);
     });
 
+    test("a held sender is marked on the Spam tab with the follow-ups dropped, and the hold can be lifted", async () => {
+      // The e2e API holds the sender of its seeded spam message and counts three dropped follow-ups.
+      const page = getPage();
+      await page.goto("/desk/messages?status=spam&q=held@matrix.example");
+      const rows = page.getByTestId("message-row");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("Matrix Held Back");
+      await expect(rows.first()).toContainText("· Held");
+      await expect(rows.first()).toContainText("3 more messages dropped");
+
+      await rows.first().getByRole("link", { name: "Matrix Held Back" }).click();
+      await expect(page.getByRole("heading", { name: "Message from Matrix Held Back" })).toBeFocused();
+      await page.getByRole("button", { name: "Lift hold on sender" }).click();
+      await confirmed(page, page.getByRole("status").filter({ hasText: "Hold lifted." }));
+      await expect(page.getByRole("button", { name: "Not spam" })).toBeVisible();
+
+      await page.getByRole("link", { name: /^Back to/ }).click();
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).not.toContainText("· Held");
+      await expect(rows.first()).not.toContainText("dropped");
+    });
+
     test("message retention is edited in settings, checked, saved and kept after a reload", async () => {
       const page = getPage();
       await page.setViewportSize({ width: 1280, height: 800 });
@@ -413,8 +445,8 @@ export function inboxTests(getPage: () => Page) {
       const card = page.getByRole("region", { name: "Message retention" });
       const spam = card.getByLabel("Spam: days to keep");
       const other = card.getByLabel("Other messages: days to keep");
-      await expect(spam).toHaveValue("30");
-      await expect(other).toHaveValue("365");
+      await expect(spam).toHaveValue("14");
+      await expect(other).toHaveValue("90");
 
       await spam.fill("6");
       await card.getByRole("button", { name: "Save retention" }).click();

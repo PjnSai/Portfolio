@@ -7,6 +7,7 @@ not set is the default from settings.py. The form reads the values in force at
 the time of each submission.
 """
 
+from datetime import timedelta
 from typing import NamedTuple
 
 from django.conf import settings
@@ -41,6 +42,26 @@ EDITABLE = {
     "blocklist_months": Limit("blocklist_months", "BLOCKLIST_MONTHS", 1, 36),
 }
 FIELDS = [limit.field for limit in EDITABLE.values()]
+
+
+class Step(NamedTuple):
+    failures: int
+    seconds: int
+
+
+# Failed recovery-key and one-time bootstrap-token attempts from one address
+# (core.ratelimit). Each step's failures start its cool-down, then the next
+# step counts; the last step repeats. Passkey sign-in is not on the ladder.
+SIGN_IN_LADDER = (
+    Step(5, 15 * 60),
+    Step(3, 60 * 60),
+    Step(1, 6 * 60 * 60),
+    Step(1, 24 * 60 * 60),
+)
+# An address is forgotten this long after its last failure.
+SIGN_IN_KEEP = timedelta(days=7)
+# Steps whose cool-down raises a lockout alert, numbered from 1.
+SIGN_IN_ALERT_STEPS = (3, 4)
 
 
 def defaults():
@@ -84,18 +105,20 @@ def save(changes):
 def fixed():
     """Limits set in code, read where they are defined so the list cannot drift
     from what is enforced. Shown to the owner, not editable."""
-    from core import blocklist, ratelimit, sessions, vital
+    from core import blocklist, sessions, vital
 
     def minutes(delta):
         return int(delta.total_seconds() // 60)
 
     rows = [
-        ("public_requests_per_minute", settings.PUBLIC_REQUESTS_PER_MINUTE, "count"),
+        ("public_site_per_minute", settings.PUBLIC_SITE_PER_MINUTE, "count"),
+        ("public_media_per_minute", settings.PUBLIC_MEDIA_PER_MINUTE, "count"),
+        ("cv_status_per_minute", settings.CV_STATUS_PER_MINUTE, "count"),
+        ("cv_file_per_minute", settings.CV_FILE_PER_MINUTE, "count"),
+        ("contact_per_address_per_day", settings.CONTACT_PER_ADDRESS_PER_DAY, "count"),
         ("admin_requests_per_minute", settings.ADMIN_REQUESTS_PER_MINUTE, "count"),
-        ("sign_in_failures_per_client", settings.LOGIN_MAX_FAILURES, "count"),
-        ("sign_in_failures_overall", settings.LOGIN_GLOBAL_MAX_FAILURES, "count"),
-        ("sign_in_failure_window", ratelimit.FAILURE_WINDOW // 60, "minutes"),
-        ("sign_in_lockout", minutes(ratelimit.COOL_DOWN), "minutes"),
+        *_ladder_rows(),
+        ("sign_in_ladder_kept", minutes(SIGN_IN_KEEP), "minutes"),
         ("session_idle_timeout", minutes(sessions.IDLE), "minutes"),
         ("session_absolute_timeout", minutes(sessions.ABSOLUTE), "minutes"),
         ("passkey_confirmation_lasts", minutes(sessions.ELEVATION), "minutes"),
@@ -103,6 +126,12 @@ def fixed():
         ("blocklist_max_entries", blocklist.MAX_ENTRIES, "count"),
     ]
     return [{"name": name, "value": value, "unit": unit} for name, value, unit in rows]
+
+
+def _ladder_rows():
+    for n, step in enumerate(SIGN_IN_LADDER, start=1):
+        yield (f"sign_in_step_{n}_failures", step.failures, "count")
+        yield (f"sign_in_step_{n}_cool_down", step.seconds // 60, "minutes")
 
 
 def describe():

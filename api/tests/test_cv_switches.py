@@ -171,3 +171,94 @@ def test_instant_download_can_be_turned_off_alone(elevated, passkey):
     assert cv.switches() == payload
     assert SiteSettings.objects.get().cv_instant_download_enabled is False
     assert AuditLog.objects.get(event="cv_switches_changed").detail == payload
+
+
+# Rebuild: the switches are baked into the built pages.
+
+
+def matured_change(api, passkey, payload):
+    action = request_change(api, payload).json()
+    mature(PendingAction.objects.get(), hours=24, seconds=1)
+    reconfirm(api, passkey)
+    return action
+
+
+def recording_went_live(monkeypatch, result=True):
+    calls = []
+
+    def went_live(reason):
+        calls.append(reason)
+        return result
+
+    monkeypatch.setattr("core.deploy.went_live", went_live)
+    return calls
+
+
+def test_a_change_rebuilds_the_site_once_after_the_commit(
+    elevated, passkey, monkeypatch, django_capture_on_commit_callbacks
+):
+    off = {"view": False, "request": True, "instant_download": True}
+    action = matured_change(elevated, passkey, off)
+    calls = recording_went_live(monkeypatch)
+
+    with django_capture_on_commit_callbacks() as callbacks:
+        response = elevated.post(f"/vital-actions/{action['id']}/execute")
+        assert calls == []
+
+    assert response.status_code == 200
+    assert calls == []
+    for callback in callbacks:
+        callback()
+    assert calls == ["cv_switches"]
+
+
+def test_a_refused_change_does_not_rebuild(
+    elevated, passkey, monkeypatch, django_capture_on_commit_callbacks
+):
+    action = request_change(
+        elevated, {"view": False, "request": True, "instant_download": True}
+    ).json()
+    mature(PendingAction.objects.get(), hours=23, minutes=59)
+    reconfirm(elevated, passkey)
+    calls = recording_went_live(monkeypatch)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = elevated.post(f"/vital-actions/{action['id']}/execute")
+
+    assert response.status_code == 409
+    assert calls == []
+
+
+def test_a_failed_rebuild_keeps_the_change(
+    elevated, passkey, monkeypatch, django_capture_on_commit_callbacks
+):
+    off = {"view": False, "request": False, "instant_download": True}
+    action = matured_change(elevated, passkey, off)
+
+    def broken(reason):
+        raise RuntimeError("purge and deploy both down")
+
+    monkeypatch.setattr("core.deploy.went_live", broken)
+
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        response = elevated.post(f"/vital-actions/{action['id']}/execute")
+
+    assert len(callbacks) == 1
+    assert response.status_code == 200
+    assert response.json()["state"] == "done"
+    assert cv.switches() == off
+
+
+def test_a_rebuild_that_reports_failure_keeps_the_change(
+    elevated, passkey, monkeypatch, django_capture_on_commit_callbacks
+):
+    off = {"view": True, "request": False, "instant_download": True}
+    action = matured_change(elevated, passkey, off)
+    calls = recording_went_live(monkeypatch, result=False)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = elevated.post(f"/vital-actions/{action['id']}/execute")
+
+    assert response.status_code == 200
+    assert calls == ["cv_switches"]
+    assert cv.switches() == off

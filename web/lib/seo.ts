@@ -109,7 +109,7 @@ export function sitemapRoutes(input: SitemapInput): string[] {
   ];
 }
 
-// SPEC 8.5: search engines are welcome; AI training crawlers and bulk
+// Search engines are welcome; AI training crawlers and bulk
 // scrapers are asked to stay away. This is a request, not enforcement:
 // Cloudflare's bot protection and rate limits do the enforcing.
 export const BLOCKED_AGENTS: readonly string[] = [

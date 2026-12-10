@@ -1,4 +1,4 @@
-"""Contacts (SPEC 5.8a (c)): a record the owner keeps of a sender, separate from
+"""Contacts: a record the owner keeps of a sender, separate from
 the messages, and the retention rule that keeps linked messages."""
 
 from datetime import timedelta

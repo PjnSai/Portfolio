@@ -26,10 +26,10 @@ function whenIdle(run: () => void): () => void {
   };
 }
 
-// Renders nothing. The hero's Preview CV button is in the page but hidden. When
-// the browser is idle this asks the API (once, shared with the contact form)
-// whether the CV can be viewed, and only then shows the button. A click fetches
-// the human check and the viewer (CvPreview); pdf.js follows only after the check.
+// Renders nothing. The hero's Preview CV button is in the page, hidden, only if
+// the build read viewing as on. When the browser is idle this shows it and
+// listens for a click, which fetches the human check and the viewer
+// (CvPreview); pdf.js follows only after the check.
 export function CvPreviewLoader() {
   useEffect(() => {
     const button = document.querySelector<HTMLButtonElement>("[data-cv-preview]");
@@ -43,20 +43,11 @@ export function CvPreviewLoader() {
           note.textContent = OPEN_FAILED_TEXT;
         });
     };
-    let live = true;
-    // The status code is fetched at idle too, so the first load carries none of it.
     const cancel = whenIdle(() => {
-      void import("@/lib/public/cv-status")
-        .then(({ pageStatus }) => pageStatus(API_ORIGIN))
-        .then((status) => {
-          if (!live || !status?.canView) return;
-          button.dataset.ready = "";
-          button.addEventListener("click", open);
-        })
-        .catch(() => undefined);
+      button.dataset.ready = "";
+      button.addEventListener("click", open);
     });
     return () => {
-      live = false;
       cancel();
       button.removeEventListener("click", open);
     };

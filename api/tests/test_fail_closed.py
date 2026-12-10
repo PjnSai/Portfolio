@@ -2,7 +2,9 @@ from unittest import mock
 
 import pytest
 from django.db import OperationalError, connections
+from webauthn.helpers import base64url_to_bytes
 
+from core import passkeys
 from core.models import PendingAction
 from tests.conftest import COOKIE, new_message
 
@@ -62,17 +64,26 @@ def test_vital_action_is_refused_when_the_database_is_down(elevated):
     assert PendingAction.objects.count() == 0
 
 
-def test_sign_in_is_refused_when_redis_is_down(api, passkey, redis_down):
-    assert_closed(api.post("/login/options"))
-    assert_closed(api.post("/login/verify", {"credential": {"id": "x"}}))
+def test_sign_in_falls_back_but_stays_closed_to_junk_when_redis_is_down(
+    api, passkey, redis_down
+):
+    options = api.post("/login/options")
+    assert options.status_code == 200
+    challenge = base64url_to_bytes(options.json()["challenge"])
+    assert len(challenge) == passkeys.SIGNED_LENGTH
+
+    response = api.post("/login/verify", {"credential": {"id": "x"}})
+    assert response.status_code == 401
+    assert COOKIE not in response.cookies
 
 
-def test_signed_in_admin_is_refused_when_redis_is_down(signed_in, settings):
+def test_signed_in_admin_keeps_working_when_redis_is_down(signed_in, settings):
     settings.REDIS_URL = "redis://127.0.0.1:1/0"
 
-    assert_closed(signed_in.get("/session"))
-    assert_closed(signed_in.post("/elevate/options"))
-    assert_closed(signed_in.post("/sessions/revoke-all"))
+    assert signed_in.get("/session").status_code == 200
+    assert signed_in.post("/elevate/options").status_code == 200
+    # Not elevated: the level check answers as it would with Redis up.
+    assert signed_in.post("/sessions/revoke-all").status_code == 403
 
 
 def test_admin_is_refused_when_redis_is_not_configured(signed_in, settings):

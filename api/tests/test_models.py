@@ -31,7 +31,7 @@ TABLES = {
 }
 
 
-# Content lives in section_items; these phase 1 tables were never used.
+# Content lives in section_items; these tables were never used.
 DROPPED = {
     "projects",
     "project_images",

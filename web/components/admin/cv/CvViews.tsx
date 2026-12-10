@@ -135,7 +135,7 @@ export function UploadCard({
         {full ? " Delete one before uploading another." : ""}
       </p>
       <label className="block">
-        <Label>Choose a PDF (up to 5 MB)</Label>
+        <Label>Choose a PDF (up to 2 MB)</Label>
         <input
           type="file"
           id="cv-file"

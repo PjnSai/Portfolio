@@ -37,27 +37,27 @@ describe("checks before sending", () => {
   });
 
   it.each([
-    [{ name: "" }, "name"],
-    [{ name: "   " }, "name"],
-    [{ name: "x".repeat(LIMITS.name + 1) }, "name"],
-    [{ email: "" }, "email"],
-    [{ email: "not-an-email" }, "email"],
-    [{ email: "a@b" }, "email"],
-    [{ email: "a b@example.com" }, "email"],
-    [{ email: "a@example.com,b@example.com" }, "email"],
-    [{ email: "<a@example.com>" }, "email"],
-    [{ email: "a@@example.com" }, "email"],
-    [{ email: "@example.com" }, "email"],
-    [{ email: "a@.example.com" }, "email"],
-    [{ email: "a@example.com." }, "email"],
-    [{ email: `${"x".repeat(250)}@example.com` }, "email"],
-    [{ reason: "spam" }, "reason"],
-    [{ reason: "Hiring" }, "reason"],
-    [{ body: "short" }, "body"],
-    [{ body: "x".repeat(LIMITS.bodyMax + 1) }, "body"],
-  ] as const)("refuses %j in %s", (change, field) => {
+    [{ name: "" }, "name", "Enter your name."],
+    [{ name: "   " }, "name", "Enter your name."],
+    [{ name: "x".repeat(LIMITS.name + 1) }, "name", `Use ${LIMITS.name} characters or fewer.`],
+    [{ email: "" }, "email", "Enter a valid email address."],
+    [{ email: "not-an-email" }, "email", "Enter a valid email address."],
+    [{ email: "a@b" }, "email", "Enter a valid email address."],
+    [{ email: "a b@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "a@example.com,b@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "<a@example.com>" }, "email", "Enter a valid email address."],
+    [{ email: "a@@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "@example.com" }, "email", "Enter a valid email address."],
+    [{ email: "a@.example.com" }, "email", "Enter a valid email address."],
+    [{ email: "a@example.com." }, "email", "Enter a valid email address."],
+    [{ email: `${"x".repeat(250)}@example.com` }, "email", "Enter a valid email address."],
+    [{ reason: "spam" }, "reason", "Choose one of the options."],
+    [{ reason: "Hiring" }, "reason", "Choose one of the options."],
+    [{ body: "short" }, "body", "Write a little more."],
+    [{ body: "x".repeat(LIMITS.bodyMax + 1) }, "body", `Use ${LIMITS.bodyMax} characters or fewer.`],
+  ] as const)("refuses %j in %s", (change, field, message) => {
     const errors = validate({ ...GOOD, ...change });
-    expect(errors[field]).toBeTruthy();
+    expect(errors[field]).toBe(message);
     expect(problems(errors)).toEqual([field]);
   });
 
@@ -146,6 +146,15 @@ describe("sending", () => {
     const outcome = await send(reply(429, {}, { "Retry-After": "1800" }), "", PAYLOAD);
     expect(outcome).toEqual({ kind: "limited", seconds: 1800 });
     expect(await send(reply(429, {}, { "Retry-After": "soon" }), "", PAYLOAD)).toEqual({ kind: "limited", seconds: 3600 });
+  });
+
+  it("tells a full inbox from any other 429, and only on the API's exact sentence", async () => {
+    const full = { detail: "The inbox is full for today. Please try again tomorrow.", code: "rate_limited" };
+    expect(await send(reply(429, full, { "Retry-After": "600" }), "", PAYLOAD)).toEqual({ kind: "full" });
+    expect(await send(reply(429, { ...full, detail: "The inbox is full for today." }, { "Retry-After": "600" }), "", PAYLOAD)).toEqual({ kind: "limited", seconds: 600 });
+    const empty = async () => new Response("", { status: 429, headers: { "Retry-After": "120" } });
+    expect(await send(empty, "", PAYLOAD)).toEqual({ kind: "limited", seconds: 120 });
+    expect(outcomeText({ kind: "full" })).toBe("The inbox is full for today. Please try again tomorrow, or use one of the links below.");
   });
 
   it("treats a network error or an answer that is not JSON as a failure", async () => {

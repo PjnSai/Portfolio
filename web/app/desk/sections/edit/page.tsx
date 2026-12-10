@@ -9,6 +9,7 @@ import { ContentForm, type SaveResult } from "@/components/admin/ContentForm";
 import { privacyWarnings, PublishBar, type Warning } from "@/components/admin/PublishBar";
 import { Button, Card, Notice, PageTitle, Pager } from "@/components/admin/ui";
 import { allPages, api, ApiError, describeError, type Page } from "@/lib/admin/api";
+import { publishedText } from "@/lib/admin/build-cap";
 import {
   type Field,
   ITEM_FIELDS,
@@ -103,10 +104,10 @@ function SectionEditor({ id }: { id: string }) {
     setError("");
     setDone("");
     try {
-      const result = await api.post<{ cache_purged: boolean }>(`/sections/${id}/publish`, { confirm });
+      const result = await api.post<{ cache_purged: boolean; build_capped?: boolean }>(`/sections/${id}/publish`, { confirm });
       await reload();
       await refreshCache().catch(() => undefined);
-      setDone(result.cache_purged ? "Published." : "Published. The cache could not be cleared yet: see the notice above.");
+      setDone(publishedText("Published.", result));
       return null;
     } catch (failure) {
       const warnings = privacyWarnings(failure);

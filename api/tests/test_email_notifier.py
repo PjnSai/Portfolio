@@ -300,6 +300,7 @@ def spend_budget(settings):
 
 
 def skipped_today():
+    abuse.flush()
     row = AbuseCount.objects.filter(day=abuse.today(), kind=abuse.NOTICE_SKIPPED)
     return row.first().count if row.exists() else 0
 
