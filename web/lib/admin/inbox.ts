@@ -20,6 +20,10 @@ export type MessageSummary = {
   snippet: string;
   /** Always sent by the API; a missing one is read as an ordinary message. */
   kind?: MessageKind;
+  /** Spam only: the sender is held, so their new messages are dropped. */
+  held?: boolean;
+  /** Spam only: how many follow-ups from a held sender were dropped. */
+  dropped?: number;
 };
 
 export type Reason = "hiring" | "project" | "other";
@@ -287,6 +291,8 @@ export function inboxApi(client: AdminApi) {
       client.post<MessageDetail>(`/messages/${id}/keep`, { kept }),
     notSpam: (id: string) =>
       client.post<MessageDetail>(`/messages/${id}/not-spam`),
+    release: (id: string) =>
+      client.post<MessageDetail>(`/messages/${id}/release`),
     /** Deletion is a vital action: it needs a fresh passkey and waits 24 hours. */
     requestDelete: (id: string) =>
       client.post("/vital-actions/request", {

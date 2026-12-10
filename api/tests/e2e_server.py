@@ -278,6 +278,7 @@ def seed_inbox_and_session():
             ContactNote.objects.create(
                 message=message, text="Sent the CV.", kind="responded_with_details"
             )
+    hold_seeded_spam_sender()
     seed_contacts_and_blocks(now)
     token = secrets.token_urlsafe(32)
     Session.objects.create(
@@ -285,6 +286,18 @@ def seed_inbox_and_session():
         token_hash=hashlib.sha256(token.encode()).hexdigest(),
     )
     SESSION_FILE.write_text(token)
+
+
+def hold_seeded_spam_sender():
+    """The sender of the seeded spam row is held and has three dropped
+    follow-ups, as two strikes and three later sends would leave them."""
+    from core import contact
+
+    sender = contact.email_hash("held@matrix.example")
+    contact.strike(sender)
+    assert contact.strike(sender)
+    for _ in range(3):
+        contact.count_dropped(sender, contact.hold_left(sender))
 
 
 def seed_contacts_and_blocks(now):

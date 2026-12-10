@@ -299,6 +299,8 @@ export function MessageRows({
               {" · "}
               {scoreLabel(message.spam_score)}
               {message.kept ? " · Kept" : ""}
+              {tab === "spam" && message.held ? " · Held" : ""}
+              {tab === "spam" && message.dropped ? ` · ${droppedText(message.dropped)}` : ""}
             </p>
             <p className="mt-2 text-ink [overflow-wrap:anywhere]">{message.snippet}</p>
           </li>
@@ -307,6 +309,11 @@ export function MessageRows({
       <Pager page={listing.page} pages={listing.pages} onPage={onPage} />
     </>
   );
+}
+
+/** "1 more message dropped", "3 more messages dropped". */
+function droppedText(count: number): string {
+  return `${count} more ${count === 1 ? "message" : "messages"} dropped`;
 }
 
 /** A deletion waiting out its 24 hours. */
@@ -333,6 +340,7 @@ export type MessageViewProps = {
   onLogResponse: () => void;
   onToggleKept: () => void;
   onNotSpam: () => void;
+  onLiftHold: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onRequestDelete: () => void;
@@ -463,6 +471,11 @@ export function MessageView(props: MessageViewProps) {
           {spam && (
             <Button variant="primary" disabled={busy} onClick={props.onNotSpam}>
               Not spam
+            </Button>
+          )}
+          {spam && (
+            <Button disabled={busy} onClick={props.onLiftHold}>
+              Lift hold on sender
             </Button>
           )}
           {movesFrom(message.status).map((status) => (
