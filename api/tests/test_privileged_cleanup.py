@@ -35,6 +35,14 @@ def fixed_now(monkeypatch):
     monkeypatch.setattr(privileged_cleanup, "_now", lambda: NOW)
 
 
+@pytest.fixture(autouse=True)
+def migrator_role_exists():
+    """The owner check asks for the migrator role by name, as it will in
+    production, where db/roles.sql has made it. A fresh test database has none."""
+    with connection.cursor() as cursor:
+        cursor.execute((SQL / "roles.sql").read_text())
+
+
 def run(*args):
     out = StringIO()
     call_command("run_privileged_cleanup", *args, stdout=out)
