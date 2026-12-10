@@ -55,13 +55,13 @@ async function statusInTime(origin: string): Promise<CvStatus | null> {
 }
 const LINK_MS = 60_000;
 
-function read(form: HTMLFormElement) {
+export function readForm(form: HTMLFormElement) {
   // The fields have no names (see ContactForm), so they are read by id.
   const text = (name: string) =>
     form.querySelector<HTMLInputElement>(`#contact-${name}`)?.value ?? "";
   return {
     values: { name: text("name"), email: text("email"), reason: text("reason"), body: text("body") },
-    website: text("website"),
+    website: text("leave-empty"),
   };
 }
 
@@ -223,7 +223,7 @@ function ContactApp({ config, root, built }: { config: Config; root: HTMLElement
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state.status === "sending") return;
-    const { values, website } = read(event.currentTarget);
+    const { values, website } = readForm(event.currentTarget);
     const cv = canAskCv && cvChecked;
     const plan = sendsOf(cv, tidy(values).body);
     const errors = cv ? validateWithCv(values) : validate(values);

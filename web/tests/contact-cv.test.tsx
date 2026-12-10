@@ -65,8 +65,8 @@ describe("the CV option's markup (was the request form's markup)", () => {
 
   // was: has the honeypot, hidden from readers and out of the tab order
   it("keeps the honeypot, hidden from readers and out of the tab order", () => {
-    const trap = /<div class="contact-form__trap" aria-hidden="true">([^]*?)<\/div>/.exec(html())?.[1] ?? "";
-    expect(trap).toContain('id="contact-website"');
+    const trap = /<div class="contact-form__trap" aria-hidden="true" inert="">([^]*?)<\/div>/.exec(html())?.[1] ?? "";
+    expect(trap).toContain('id="contact-leave-empty"');
     expect(trap).toContain('tabindex="-1"');
     expect(trap).toContain('autoComplete="off"');
   });

@@ -245,7 +245,11 @@ test.describe("asking for the CV with the option ticked", () => {
   test("a bot that fills the trap field is answered like anyone else", async ({ page }) => {
     await open(page);
     await fill(page);
-    await page.locator("#contact-website").fill("https://spam.example", { force: true });
+    // The field is inert, so it cannot be typed into: set it from script, as a bot would.
+    await page.locator("#contact-leave-empty").evaluate((field: HTMLInputElement) => {
+      field.value = "https://spam.example";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await sendButton(page).click();
     await expect(sentPanel(page)).toContainText(RECEIVED);
   });

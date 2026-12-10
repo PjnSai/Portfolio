@@ -401,7 +401,7 @@ test("a message can be written and sent with the keyboard alone, and the trap fi
     await page.evaluate(
       () => (document.activeElement as HTMLInputElement | null)?.id,
     ),
-  ).not.toBe("contact-website");
+  ).not.toBe("contact-leave-empty");
   await page.keyboard.press("Enter");
 
   await expect(page.locator("#contact-sent")).toBeFocused();

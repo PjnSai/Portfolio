@@ -142,8 +142,17 @@ export type Outcome =
   | { kind: "fields"; errors: Errors }
   | { kind: "check" }
   | { kind: "limited"; seconds: number }
+  | { kind: "full" }
   | { kind: "unavailable" }
   | { kind: "failed" };
+
+/** The API's sentence when the day's inbox has no room left (api/tests/test_refusal_costs.py). */
+export const INBOX_FULL_DETAIL = "The inbox is full for today. Please try again tomorrow.";
+
+/** True when a 429's body is exactly the API's inbox-full answer. */
+export function isInboxFull(body: unknown): boolean {
+  return (body as { detail?: unknown } | null)?.detail === INBOX_FULL_DETAIL;
+}
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -208,6 +217,7 @@ export async function send(fetcher: Fetcher, origin: string, payload: Payload): 
     return errors ? { kind: "fields", errors } : { kind: "failed" };
   }
   if (response.status === 429) {
+    if (isInboxFull(body)) return { kind: "full" };
     const seconds = Number(response.headers.get("Retry-After"));
     return { kind: "limited", seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : 3600 };
   }
@@ -231,6 +241,8 @@ export function outcomeText(outcome: Outcome): string {
       return "The anti-spam check did not pass. Please try again.";
     case "limited":
       return `Too many messages have been sent from here. Please try again in about ${waitText(outcome.seconds)}, or use one of the links below.`;
+    case "full":
+      return "The inbox is full for today. Please try again tomorrow, or use one of the links below.";
     case "unavailable":
       return "The message could not be sent right now. Please try again shortly, or use one of the links below.";
     case "failed":

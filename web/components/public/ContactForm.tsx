@@ -256,10 +256,18 @@ export function ContactFormView({
       {cv ? <CvOption cv={cv} /> : null}
 
       {/* A trap for scripts that fill every field. Not for people: off screen,
-          out of the tab order and hidden from screen readers. */}
-      <div className="contact-form__trap" aria-hidden="true">
-        <label htmlFor="contact-website">Leave this field empty</label>
-        <input type="text" id="contact-website" tabIndex={-1} autoComplete="off" />
+          inert, out of the tab order and hidden from screen readers. Password
+          managers are told to skip it as well. */}
+      <div className="contact-form__trap" aria-hidden="true" inert>
+        <label htmlFor="contact-leave-empty">Leave this field empty</label>
+        <input
+          type="text"
+          id="contact-leave-empty"
+          tabIndex={-1}
+          autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+        />
       </div>
 
 

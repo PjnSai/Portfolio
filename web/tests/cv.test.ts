@@ -264,6 +264,14 @@ describe("sending the request", () => {
     expect(outcome).toEqual({ kind: "limited", seconds: 600 });
   });
 
+  it("says the inbox is full in the API's own words, only for the request", async () => {
+    const full = { detail: "The inbox is full for today. Please try again tomorrow.", code: "rate_limited" };
+    const outcome = await sendCvRequest(fetcherOf(json(429, full, { "Retry-After": "600" })).fetcher, ORIGIN, PAYLOAD);
+    expect(outcome).toEqual({ kind: "full" });
+    expect(requestFailureText({ kind: "full" })).toBe("The inbox is full for today. Please try again tomorrow.");
+    expect(await requestViewLink(fetcherOf(json(429, full, { "Retry-After": "120" })).fetcher, ORIGIN, "t")).toEqual({ kind: "limited", seconds: 120 });
+  });
+
   it("fails on a network error", async () => {
     expect((await sendCvRequest(fetcherOf(new Error("x")).fetcher, ORIGIN, PAYLOAD)).kind).toBe("failed");
   });
