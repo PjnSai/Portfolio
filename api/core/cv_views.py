@@ -21,6 +21,7 @@ from core import (
     contact,
     cv,
     deploy,
+    library,
     media,
     pages,
     ratelimit,
@@ -101,6 +102,8 @@ def _upload(request):
         return _field_error(cv.NOT_A_PDF)
     except cv.Full:
         return JsonResponse({"detail": cv.FULL, "code": "cv_versions_full"}, status=409)
+    except library.Full:
+        return _field_error(library.FULL, status=409)
     except media.OverCap:
         return abuse.refused(abuse.RATE_LIMITED, responses.limited(3600))
     except STORAGE_ERRORS as error:

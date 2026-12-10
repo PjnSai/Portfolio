@@ -131,7 +131,7 @@ describe("the upload card", () => {
     const html = card();
     expect(html).toMatch(/<label[^>]*>[^<]*<span[^>]*>Choose a PDF/);
     expect(html).toContain('accept=".pdf,application/pdf"');
-    expect(html).toContain("5 MB");
+    expect(html).toContain("2 MB");
     expect(html).toContain("no password");
     expect(html).toContain("not made live until you choose");
     expect(html).toContain("2 of 10 versions");

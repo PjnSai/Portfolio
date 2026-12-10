@@ -1264,3 +1264,15 @@ Refused requests must cost little on the free tiers (Upstash Redis counts comman
 **Fails closed.** With Redis down the ladder cannot be read, so recovery and bootstrap answer 503. There is no fallback in memory yet.
 
 **`rate_limit_blocks` is left in place, unused.** Nothing reads or writes it now. The table, model and grants stay so this change needs no migration; they are removed later in a change of their own.
+
+## One file for the fixed limits, a storage ceiling and smaller uploads (audit C1)
+
+**One file.** Every fixed number that limits a visitor or the owner is now in `api/config/limits.py`, each with a short comment. `settings.py` reads from it, so a setting can still be changed in a test. The numbers that were written inside `core/cv.py`, `core/content.py`, `core/blocklist.py` and `core/contact_views.py` are there too. `tests/test_approved_limits.py` writes each one out as a plain number, so none can change by accident. The owner's own bounds and the sign-in ladder stay in `core/limits.py`.
+
+**Smaller uploads.** A CV is at most 2 MB (was 5 MB), uploads are at most 20 a day (was 50), and a PNG or WebP image is at most 24 megapixels (was 40). These are far more than the site needs, and a smaller limit costs less to store and to decode. This replaces the older figures in the media and CV entries above.
+
+**JPEG has its own pixel limit.** `MEDIA_MAX_PIXELS_JPEG` starts at 24 megapixels, so nothing changes by default. It is a setting so the owner can be given a choice later, and it can never pass a fixed ceiling of 50 megapixels. The size is read from the file header before anything is decoded. A JPEG is then read at half, a quarter or an eighth of its size, never narrower than the widest stored width (1600), so a large photo does not fill the server's memory. PNG and WebP always use the 24 megapixel limit.
+
+**A storage ceiling of 1 GB** for images and CV versions together (`LIBRARY_MAX_BYTES`). It counts every stored size of every image and every CV version, and the trash counts until it is purged. An upload that would pass it is refused with 409 and "The library is full. Empty the trash or delete something." Nothing is deleted for the owner and nothing is stored when it refuses. There is no migration; the total is added up when an upload arrives, and the library is small. Two uploads at the same moment could together pass the ceiling by one file at most.
+
+**Not changed.** A refused image or CV still uses one of the day's uploads, because the count is made before the checks. The admin request cap stays at 300 a minute for now.

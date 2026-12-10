@@ -23,6 +23,8 @@ from core import (
     storage,
 )
 from core.authz import Level, admin_route
+from core.library import FULL as LIBRARY_FULL
+from core.library import Full as LibraryFull
 from core.models import Media
 
 log = logging.getLogger(__name__)
@@ -97,6 +99,8 @@ def library(request):
         return _field_error("file", "Use an image under 8 MB.", status=413)
     except media.Rejected as error:
         return _field_error("file", str(error))
+    except LibraryFull:
+        return _field_error("file", LIBRARY_FULL, status=409)
     except media.OverCap:
         return abuse.refused(abuse.RATE_LIMITED, responses.limited(3600))
     except STORAGE_ERRORS as error:

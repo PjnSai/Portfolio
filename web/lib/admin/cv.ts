@@ -46,7 +46,7 @@ export type DayCounts = { days: DayCount[]; total: number };
 
 export const SWITCHES_KIND = "cv_switches";
 export const CV_ENTITY = "cv_version";
-export const CV_MAX_BYTES = 5 * 1024 * 1024;
+export const CV_MAX_BYTES = 2 * 1024 * 1024;
 
 export const SWITCH_NAMES: readonly SwitchName[] = ["view", "request", "instant_download"];
 
@@ -119,7 +119,7 @@ export function versionFileHref(id: string): string {
   return UUID.test(id) ? `${API_ORIGIN}/api/v1/admin/cv/versions/${id}/file` : "";
 }
 
-export const UPLOAD_HINT = "A PDF, up to 5 MB, with no password and no scripts. It is not made live until you choose.";
+export const UPLOAD_HINT = "A PDF, up to 2 MB, with no password and no scripts. It is not made live until you choose.";
 
 /** A quick check before sending. The API checks the file properly. */
 export function checkFile(file: { name: string; size: number; type: string }): string {
@@ -127,7 +127,7 @@ export function checkFile(file: { name: string; size: number; type: string }): s
     return "Choose a PDF file.";
   }
   if (file.size === 0) return "That file is empty.";
-  if (file.size > CV_MAX_BYTES) return "Use a PDF under 5 MB.";
+  if (file.size > CV_MAX_BYTES) return "Use a PDF under 2 MB.";
   return "";
 }
 

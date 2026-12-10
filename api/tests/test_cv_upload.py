@@ -145,8 +145,8 @@ def test_an_oversize_file_is_refused(elevated, cv_root, settings):
 
 
 def test_the_body_limit_for_the_upload_path_follows_the_cv_limit(elevated, settings):
-    settings.CV_MAX_BYTES = 5 * 1024 * 1024
-    big = pdfs.pdf(stream=b"0" * (5 * 1024 * 1024 + 70_000))
+    settings.CV_MAX_BYTES = 2 * 1024 * 1024
+    big = pdfs.pdf(stream=b"0" * (2 * 1024 * 1024 + 70_000))
 
     response = upload(elevated, big)
 
@@ -154,10 +154,10 @@ def test_the_body_limit_for_the_upload_path_follows_the_cv_limit(elevated, setti
     assert CvVersion.objects.count() == 0
 
 
-def test_the_default_limit_is_five_megabytes():
+def test_the_default_limit_is_two_megabytes():
     import config.settings
 
-    assert config.settings.CV_MAX_BYTES == 5 * 1024 * 1024
+    assert config.settings.CV_MAX_BYTES == 2 * 1024 * 1024
 
 
 def test_script_like_bytes_inside_page_content_are_not_mistaken(elevated):

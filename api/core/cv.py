@@ -24,12 +24,13 @@ from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import TruncDate
 
-from core import audit, contact, ratelimit, storage
+from config import limits
+from core import audit, contact, library, ratelimit, storage
 from core.models import CvDayCount, CvVersion, CvView, Owner, SiteSettings
 
 log = logging.getLogger(__name__)
 
-MAX_VERSIONS = 10
+MAX_VERSIONS = limits.CV_MAX_VERSIONS
 CONTENT_TYPE = "application/pdf"
 # %%EOF must sit near the end; some tools add a few bytes after it.
 TAIL = 1024
@@ -155,6 +156,7 @@ def add(data):
             Owner.objects.select_for_update().get()
             if CvVersion.objects.count() >= MAX_VERSIONS:
                 raise Full
+            library.check(len(data))
             store.save(key, data, CONTENT_TYPE)
             saved = True
             item = CvVersion.objects.create(
@@ -317,7 +319,7 @@ VIEW = "view"
 DOWNLOAD = "download"
 LINK_SALTS = {VIEW: "core.cv.view-link", DOWNLOAD: "core.cv.download-link"}
 LINK_SECONDS = 60
-LINK_USES = 3
+LINK_USES = limits.CV_LINK_USES
 TOKEN_MAX = 200
 HOUR = 3600
 DAY = 86400

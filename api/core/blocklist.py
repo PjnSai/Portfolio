@@ -17,10 +17,11 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from config import limits
 from core import audit, contact, retention
 from core.models import BlockedSender, ContactMessage, SiteSettings
 
-MAX_ENTRIES = 500
+MAX_ENTRIES = limits.BLOCKLIST_MAX_ENTRIES
 Status = ContactMessage.Status
 
 

@@ -13,14 +13,28 @@ from django.db import transaction
 from django.utils import timezone
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from core import audit, cache, storage
+from config import limits
+from core import audit, cache, library, storage
 from core.models import Media
 
 ACCEPTED = ("JPEG", "PNG", "WEBP")
 WIDTHS = (480, 960, 1600)
 QUALITY = 82
 NOT_AN_IMAGE = "Choose a JPEG, PNG or WebP image."
-TOO_BIG = "That image has too many pixels. Use one under 40 megapixels."
+EXIF_ORIENTATION = 0x0112
+
+
+def too_big_message(pixels):
+    megapixels = pixels // 1_000_000
+    return f"That image has too many pixels. Use one under {megapixels} megapixels."
+
+
+def max_pixels(kind):
+    """The most pixels an image of this format may hold. JPEG has its own
+    setting, which can never pass the fixed ceiling."""
+    if kind == "JPEG":
+        return min(settings.MEDIA_MAX_PIXELS_JPEG, limits.JPEG_PIXELS_CEILING)
+    return settings.MEDIA_MAX_PIXELS
 
 
 class Rejected(ValueError):
@@ -35,13 +49,31 @@ class OverCap(Exception):
     pass
 
 
+def _draft(image):
+    """Ask the JPEG decoder for a picture at 1/2, 1/4 or 1/8 of its size that is
+    still as wide as the widest size kept, so a large photo is never held in
+    memory at full size. The request is in the file's own orientation."""
+    width, height = image.size
+    turned = image.getexif().get(EXIF_ORIENTATION, 1) in (5, 6, 7, 8)
+    upright_width, upright_height = (height, width) if turned else (width, height)
+    want_width = min(upright_width, WIDTHS[-1])
+    want_height = -(-upright_height * want_width // upright_width)
+    image.draft(
+        None, (want_height, want_width) if turned else (want_width, want_height)
+    )
+
+
 def _decode(data):
     if len(data) > settings.MEDIA_MAX_BYTES:
         raise TooLarge
     try:
         with Image.open(io.BytesIO(data), formats=ACCEPTED) as image:
-            if image.width * image.height > settings.MEDIA_MAX_PIXELS:
-                raise Rejected(TOO_BIG)
+            # The header gives the size; nothing is decoded before this check.
+            allowed = max_pixels(image.format)
+            if image.width * image.height > allowed:
+                raise Rejected(too_big_message(allowed))
+            if image.format == "JPEG":
+                _draft(image)
             image.seek(0)  # First frame only of an animated PNG or WebP.
             image.load()
             upright = ImageOps.exif_transpose(image)
@@ -96,6 +128,7 @@ def add(data, alt):
     """Store an image under new random names and record it. Fails closed: if
     any size cannot be stored, the ones already stored are removed again."""
     variants = sizes(data)
+    library.check(sum(len(body) for _, _, body in variants))
     base = storage.new_key()
     store = storage.backend()
     saved = []

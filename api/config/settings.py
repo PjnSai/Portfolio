@@ -5,6 +5,8 @@ from urllib.parse import unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
+from config import limits
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -109,39 +111,33 @@ CSRF_FAILURE_VIEW = "core.responses.csrf_failure"
 # SHA-256 of the one-time token that enrols the first passkey. Empty closes it.
 BOOTSTRAP_TOKEN_SHA256 = os.environ.get("BOOTSTRAP_TOKEN_SHA256", "")
 
-ADMIN_REQUESTS_PER_MINUTE = 300
-# Per client, each public read with its own counter. The edge serves nearly
-# all of these; this catches what gets past it.
-PUBLIC_SITE_PER_MINUTE = 20
-PUBLIC_MEDIA_PER_MINUTE = 60
-CV_STATUS_PER_MINUTE = 10
-CV_FILE_PER_MINUTE = 20
-# Per client, every POST to a public route, counted before any other check.
-PUBLIC_POST_PER_MINUTE = 6
+# The numbers below come from config/limits.py, which says what each is for.
+ADMIN_REQUESTS_PER_MINUTE = limits.ADMIN_REQUESTS_PER_MINUTE
+PUBLIC_SITE_PER_MINUTE = limits.PUBLIC_SITE_PER_MINUTE
+PUBLIC_MEDIA_PER_MINUTE = limits.PUBLIC_MEDIA_PER_MINUTE
+CV_STATUS_PER_MINUTE = limits.CV_STATUS_PER_MINUTE
+CV_FILE_PER_MINUTE = limits.CV_FILE_PER_MINUTE
+PUBLIC_POST_PER_MINUTE = limits.PUBLIC_POST_PER_MINUTE
 # Passkeys the owner may hold at once. Adding one more is refused before its
 # 24-hour wait starts; revoking one frees a place.
-ADMIN_MAX_PASSKEYS = 5
+ADMIN_MAX_PASSKEYS = limits.ADMIN_MAX_PASSKEYS
 
 # Contact form (core.contact). Its limits have their own Redis buckets, apart
 # from the public read limits. The address is the client address from
 # Cf-Connecting-Ip; see ratelimit.client_address for how far that is trusted.
 # Used until the owner saves their own in the admin (core.retention).
-RETENTION_SPAM_DAYS = 30
-RETENTION_MESSAGE_DAYS = 365
-# A message scoring this many (0 to 100) from the bot checks is quarantined.
-CONTACT_SPAM_THRESHOLD = 100
-CONTACT_PER_ADDRESS_PER_HOUR = 3
+RETENTION_SPAM_DAYS = limits.RETENTION_SPAM_DAYS
+RETENTION_MESSAGE_DAYS = limits.RETENTION_MESSAGE_DAYS
+CONTACT_SPAM_THRESHOLD = limits.CONTACT_SPAM_THRESHOLD
+CONTACT_PER_ADDRESS_PER_HOUR = limits.CONTACT_PER_ADDRESS_PER_HOUR
 # Fixed, not editable by the owner.
-CONTACT_PER_ADDRESS_PER_DAY = 6
-CONTACT_PER_EMAIL_PER_DAY = 2
-# Messages that are not spam, a day. Spam that is stored has its own cap; past
-# it, spam is answered as received but not stored.
-CONTACT_DAILY_CAP = 15
-CONTACT_SPAM_DAILY_CAP = 10
-CONTACT_MIN_SECONDS = 4
-CONTACT_MAX_LINKS = 2
-# How long a blocked sender stays blocked unless the owner renews it.
-BLOCKLIST_MONTHS = 12
+CONTACT_PER_ADDRESS_PER_DAY = limits.CONTACT_PER_ADDRESS_PER_DAY
+CONTACT_PER_EMAIL_PER_DAY = limits.CONTACT_PER_EMAIL_PER_DAY
+CONTACT_DAILY_CAP = limits.CONTACT_DAILY_CAP
+CONTACT_SPAM_DAILY_CAP = limits.CONTACT_SPAM_DAILY_CAP
+CONTACT_MIN_SECONDS = limits.CONTACT_MIN_SECONDS
+CONTACT_MAX_LINKS = limits.CONTACT_MAX_LINKS
+BLOCKLIST_MONTHS = limits.BLOCKLIST_MONTHS
 # Cloudflare Turnstile (core.turnstile). With no secret key the form is
 # refused (503), never open, and production does not start. Development and tests use
 # Cloudflare's published dummy keys (see tests/settings.py and docker-compose).
@@ -186,35 +182,38 @@ NOTIFIERS = [
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 NOTICE_EMAIL_FROM = os.environ.get("NOTICE_EMAIL_FROM", "")
 NOTICE_EMAIL_TO = os.environ.get("NOTICE_EMAIL_TO", "")
-# Emails a UTC day for notices that are not required (alerts, lockouts, revoked
-# sessions). Required ones are never counted. Resend's free plan allows 100 a
-# day, so this leaves room for every required notice.
-NOTICE_EMAIL_DAILY_BUDGET = 20
+# Not required: alerts, lockouts, revoked sessions. Required ones are never
+# counted.
+NOTICE_EMAIL_DAILY_BUDGET = limits.NOTICE_EMAIL_DAILY_BUDGET
 
 # Alerts (core.alerts). Each threshold is a count inside a window in seconds;
 # reaching it raises one alert, and the same kind does not alert again inside
 # its window. No kind raises more than ALERT_DAILY_CAP alerts a UTC day.
-ALERT_SIGN_IN_FAILURES = 5
-ALERT_SIGN_IN_WINDOW = 15 * 60
-ALERT_RATE_LIMITED = 100
-ALERT_RATE_LIMITED_WINDOW = 10 * 60
-ALERT_SERVER_ERRORS = 20
-ALERT_SERVER_ERRORS_WINDOW = 5 * 60
-ALERT_DAILY_CAP = 5
+ALERT_SIGN_IN_FAILURES = limits.ALERT_SIGN_IN_FAILURES
+ALERT_SIGN_IN_WINDOW = limits.ALERT_SIGN_IN_WINDOW
+ALERT_RATE_LIMITED = limits.ALERT_RATE_LIMITED
+ALERT_RATE_LIMITED_WINDOW = limits.ALERT_RATE_LIMITED_WINDOW
+ALERT_SERVER_ERRORS = limits.ALERT_SERVER_ERRORS
+ALERT_SERVER_ERRORS_WINDOW = limits.ALERT_SERVER_ERRORS_WINDOW
+ALERT_DAILY_CAP = limits.ALERT_DAILY_CAP
 
 # Request bodies. The media upload route alone takes a larger multipart body,
 # held in memory only (nothing is written to a temporary file).
-MAX_BODY_BYTES = 1_000_000
-MEDIA_MAX_BYTES = 8 * 1024 * 1024
-MEDIA_MAX_PIXELS = 40_000_000
-MEDIA_DAILY_UPLOADS = 50
+MAX_BODY_BYTES = limits.MAX_BODY_BYTES
+MEDIA_MAX_BYTES = limits.MEDIA_MAX_BYTES
+# PNG and WebP; JPEG has its own, read through core.media.max_pixels.
+MEDIA_MAX_PIXELS = limits.MEDIA_MAX_PIXELS
+MEDIA_MAX_PIXELS_JPEG = limits.MEDIA_MAX_PIXELS_JPEG
+MEDIA_DAILY_UPLOADS = limits.MEDIA_DAILY_UPLOADS
+# Images and CV versions together (core.library).
+LIBRARY_MAX_BYTES = limits.LIBRARY_MAX_BYTES
 # The public CV, a PDF (core.cv). Uploads count against MEDIA_DAILY_UPLOADS.
-CV_MAX_BYTES = 5 * 1024 * 1024
+CV_MAX_BYTES = limits.CV_MAX_BYTES
 # View links: per client an hour (before the human check), and for the whole
 # site a day (only visitors who passed it). Copy requests share the contact
 # form's limits.
-CV_VIEW_PER_ADDRESS_PER_HOUR = 5
-CV_VIEW_DAILY_CAP = 100
+CV_VIEW_PER_ADDRESS_PER_HOUR = limits.CV_VIEW_PER_ADDRESS_PER_HOUR
+CV_VIEW_DAILY_CAP = limits.CV_VIEW_DAILY_CAP
 FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.MemoryFileUploadHandler"]
 FILE_UPLOAD_MAX_MEMORY_SIZE = MEDIA_MAX_BYTES + 65_536
 DATA_UPLOAD_MAX_NUMBER_FILES = 1

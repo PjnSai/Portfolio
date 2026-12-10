@@ -10,6 +10,7 @@ from django.conf import settings
 from django.utils.module_loading import import_string
 from django.views.decorators.csrf import csrf_exempt
 
+from config import limits
 from core import abuse, blocklist, contact, ratelimit, responses, turnstile
 from core import limits as contact_limits
 from core.guard import UNAVAILABLE
@@ -18,8 +19,7 @@ from core.models import ContactMessage
 log = logging.getLogger(__name__)
 
 FIELDS = {"name", "email", "reason", "body", "website", "elapsed", "turnstile"}
-# A message at its longest is about 5 kB of JSON.
-MAX_BODY_BYTES = 20_000
+MAX_BODY_BYTES = limits.CONTACT_MAX_BODY_BYTES
 
 
 def _logged(outcome, message=None):
