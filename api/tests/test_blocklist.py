@@ -241,7 +241,7 @@ def test_blocking_from_a_message_moves_it_to_spam(elevated):
     message.refresh_from_db()
     assert message.status == ContactMessage.Status.SPAM
     assert message.spam_at is not None
-    assert message.expires_at == message.spam_at + timedelta(days=30)
+    assert message.expires_at == message.spam_at + timedelta(days=14)
     entry = BlockedSender.objects.get()
     assert entry.email_hash == contact.email_hash(BLOCKED)
     assert entry.note == NOTE

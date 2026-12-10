@@ -68,8 +68,21 @@ BLOCKLIST_MAX_ENTRIES = 500
 # How long a blocked sender stays blocked unless the owner renews it, in months.
 BLOCKLIST_MONTHS = 12
 # Used until the owner saves their own in the admin (core.retention).
-RETENTION_SPAM_DAYS = 30
-RETENTION_MESSAGE_DAYS = 365
+RETENTION_SPAM_DAYS = 14
+RETENTION_MESSAGE_DAYS = 90
+
+# What the daily job removes (core.retention)
+
+# Raw CV view rows, in days; after that only each day's total is kept.
+RETENTION_CV_VIEW_DAYS = 30
+# Abuse counts (core.abuse), in days.
+RETENTION_ABUSE_DAYS = 90
+# Days after a session was revoked or expired before its row is deleted.
+RETENTION_SESSION_DAYS = 7
+# Days after a vital action was done, cancelled or expired before it is deleted.
+RETENTION_VITAL_ACTION_DAYS = 90
+# Revisions kept for each section and for the settings; older ones are deleted.
+REVISIONS_KEPT = 20
 
 # Request bodies and uploads
 

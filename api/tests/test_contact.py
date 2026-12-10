@@ -131,19 +131,19 @@ def test_the_address_is_stored_only_as_a_keyed_hash():
     assert message.ip_hash != contact.address_hash("203.0.113.8")
 
 
-def test_a_message_is_kept_for_twelve_months_by_default():
+def test_a_message_is_kept_for_ninety_days_by_default():
     submit()
 
     (message,) = stored()
-    assert message.expires_at - message.created_at == timedelta(days=365)
+    assert message.expires_at - message.created_at == timedelta(days=90)
 
 
-def test_spam_is_kept_for_thirty_days_by_default():
+def test_spam_is_kept_for_fourteen_days_by_default():
     submit(website="x")
 
     (message,) = stored()
     assert message.status == "spam"
-    assert message.expires_at - message.created_at == timedelta(days=30)
+    assert message.expires_at - message.created_at == timedelta(days=14)
 
 
 def test_the_owners_saved_periods_are_used():
@@ -700,8 +700,8 @@ def test_the_default_limits():
     assert settings.CONTACT_PER_ADDRESS_PER_HOUR == 3
     assert settings.CONTACT_PER_EMAIL_PER_DAY == 2
     assert settings.CONTACT_MIN_SECONDS == 4
-    assert settings.RETENTION_SPAM_DAYS == 30
-    assert settings.RETENTION_MESSAGE_DAYS == 365
+    assert settings.RETENTION_SPAM_DAYS == 14
+    assert settings.RETENTION_MESSAGE_DAYS == 90
     assert settings.CONTACT_SPAM_THRESHOLD == 100
 
 

@@ -26,7 +26,7 @@ def test_a_message_that_arrives_as_spam_is_spam_from_its_arrival():
     (message,) = stored()
     assert message.status == "spam"
     assert message.spam_at == message.created_at
-    assert message.expires_at == message.spam_at + timedelta(days=30)
+    assert message.expires_at == message.spam_at + timedelta(days=14)
 
 
 def test_a_message_that_arrives_clean_has_no_spam_time():
@@ -36,7 +36,7 @@ def test_a_message_that_arrives_clean_has_no_spam_time():
     assert message.spam_at is None
 
 
-def test_an_old_message_marked_spam_today_expires_thirty_days_from_today(signed_in):
+def test_an_old_message_marked_spam_today_expires_fourteen_days_from_today(signed_in):
     old = make("read", created_at=timezone.now() - 300 * DAY)
 
     response = signed_in.post(f"/messages/{old.id}/status", {"status": "spam"})
@@ -44,8 +44,8 @@ def test_an_old_message_marked_spam_today_expires_thirty_days_from_today(signed_
     assert response.status_code == 200
     old.refresh_from_db()
     assert close(old.spam_at, timezone.now())
-    assert old.expires_at == old.spam_at + timedelta(days=30)
-    assert old.expires_at > timezone.now() + 29 * DAY
+    assert old.expires_at == old.spam_at + timedelta(days=14)
+    assert old.expires_at > timezone.now() + 13 * DAY
 
 
 def test_marking_spam_uses_the_owners_spam_period(signed_in):
@@ -58,7 +58,7 @@ def test_marking_spam_uses_the_owners_spam_period(signed_in):
     assert old.expires_at == old.spam_at + timedelta(days=9)
 
 
-def test_not_spam_clears_the_spam_time_and_restores_twelve_months(signed_in):
+def test_not_spam_clears_the_spam_time_and_restores_ninety_days(signed_in):
     old = make("read", created_at=timezone.now() - 20 * DAY)
     signed_in.post(f"/messages/{old.id}/status", {"status": "spam"})
 
@@ -68,7 +68,7 @@ def test_not_spam_clears_the_spam_time_and_restores_twelve_months(signed_in):
     old.refresh_from_db()
     assert old.spam_at is None
     assert old.status == "new"
-    assert old.expires_at == old.created_at + timedelta(days=365)
+    assert old.expires_at == old.created_at + timedelta(days=90)
 
 
 def test_marking_spam_again_restarts_the_spam_clock(signed_in):
@@ -82,7 +82,7 @@ def test_marking_spam_again_restarts_the_spam_clock(signed_in):
 
     old.refresh_from_db()
     assert old.spam_at >= first
-    assert old.expires_at == old.spam_at + timedelta(days=30)
+    assert old.expires_at == old.spam_at + timedelta(days=14)
 
 
 def test_changing_the_periods_counts_spam_from_its_spam_time():

@@ -49,7 +49,8 @@ export function PrivacyPage({ name, email = PRIVACY_EMAIL }: { name: string; ema
         company is Cloudflare Turnstile, on the home page and only for the contact form (see below).
       </p>
       <p>
-        Images come from the site&apos;s own server, which runs on Google Cloud behind Cloudflare. To stop any one
+        Images come from the site&apos;s own server, which runs on Google Cloud behind Cloudflare. The images and the
+        CV file are stored with Google Cloud Storage in the United States. To stop any one
         visitor overloading it, the server counts requests from each address for one minute. It keeps only a keyed
         hash of the address, never the address itself, and the count is deleted after that minute.
       </p>
@@ -80,8 +81,8 @@ export function PrivacyPage({ name, email = PRIVACY_EMAIL }: { name: string; ema
         It is shown only in the private editing area, as plain text, and is not shared.
       </p>
       <p>
-        <strong>How long.</strong> Messages, and any notes written on them, are kept for 12 months by default.
-        Messages held back by the checks (see below) are kept for 30 days. {name} can change both periods. A message
+        <strong>How long.</strong> Messages, and any notes written on them, are kept for 90 days by default.
+        Messages held back by the checks (see below) are kept for 14 days. {name} can change both periods. A message
         is kept until {name} deletes it, and not removed automatically, if it has notes on it, if {name} has marked
         it to keep, or if it is linked to a saved contact (see below). {name} can delete a message at any time.
         Deleting is a deliberate step that needs a passkey and waits 24 hours before it runs.
@@ -106,7 +107,7 @@ export function PrivacyPage({ name, email = PRIVACY_EMAIL }: { name: string; ema
       <p>
         <strong>Messages held back.</strong> A message that fails the checks (the hidden field filled in, sent faster
         than a person could, too many links, or an exact repeat) is not thrown away, in case a person was caught by
-        mistake. It is kept in a separate folder that {name} reviews, and deleted after 30 days unless it is moved
+        mistake. It is kept in a separate folder that {name} reviews, and deleted after 14 days unless it is moved
         to the inbox. You are told your message was received either way.
       </p>
       <p>
@@ -141,7 +142,7 @@ export function PrivacyPage({ name, email = PRIVACY_EMAIL }: { name: string; ema
         works for one minute, reads the file with it, and draws the pages in the pop-up. There is no download button
         in the pop-up and no lasting address for the file. Each view is logged with the time, which version it was,
         the country Cloudflare reports (two letters, kept only when known) and the name of your browser, shortened to
-        200 characters. No IP address and no email address is kept with it. After 90 days these rows are counted into
+        200 characters. No IP address and no email address is kept with it. After 30 days these rows are counted into
         a total for each day and removed. The totals hold no personal data. The pop-up only stops casual saving:
         anyone who can see the CV can still save it another way.
       </p>

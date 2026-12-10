@@ -26,6 +26,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from config import limits
 from core import alerts
 from core.models import AbuseCount
 
@@ -61,9 +62,8 @@ KINDS = (
     NOTICE_SKIPPED,
 )
 
-# The counts are kept as long as a contact message (SPEC 6.2: 12 months), then
-# removed by the daily job (core.retention).
-KEEP_DAYS = 365
+# Removed by the daily job (core.retention) once past this many days.
+KEEP_DAYS = limits.RETENTION_ABUSE_DAYS
 DEFAULT_DAYS = 30
 MAX_DAYS = 366
 FLUSH_EVERY = 60

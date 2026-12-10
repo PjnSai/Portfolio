@@ -1,4 +1,4 @@
-"""The CV view log in the admin, and its retention: raw rows go after 90 days
+"""The CV view log in the admin, and its retention: raw rows go after 30 days
 (SPEC 5.8a (e)), counted into the day totals first so the counts survive."""
 
 import json
@@ -107,23 +107,23 @@ def run(*args):
     return out.getvalue()
 
 
-def test_views_past_90_days_are_counted_then_removed():
-    old = [view(at=days_ago(91)), view(at=days_ago(91, hour=1)), view(at=days_ago(120))]
-    recent = view(at=days_ago(89))
+def test_views_past_30_days_are_counted_then_removed():
+    old = [view(at=days_ago(31)), view(at=days_ago(31, hour=1)), view(at=days_ago(120))]
+    recent = view(at=days_ago(29))
 
     output = run()
 
     assert list(CvView.objects.values_list("id", flat=True)) == [recent.id]
     assert {c.day: c.count for c in CvDayCount.objects.all()} == {
-        days_ago(91).date(): 2,
+        days_ago(31).date(): 2,
         days_ago(120).date(): 1,
     }
-    assert "3 CV views past 90 days counted and removed" in output
+    assert "3 CV views past 30 days counted and removed" in output
     assert len(old) == 3
 
 
 def test_only_whole_days_are_rolled_up():
-    edge = view(at=days_ago(90, hour=0))
+    edge = view(at=days_ago(30, hour=0))
 
     run()
 
@@ -150,7 +150,7 @@ def test_a_dry_run_counts_and_changes_nothing():
 
     assert CvView.objects.count() == 1
     assert CvDayCount.objects.count() == 0
-    assert "1 CV views past 90 days" in output
+    assert "1 CV views past 30 days" in output
     assert AuditLog.objects.get(event="retention_run").detail["cv_views_deleted"] == 1
 
 
@@ -192,8 +192,8 @@ def test_the_rule_runs_under_the_job_lock(monkeypatch):
     assert CvDayCount.objects.count() == 0
 
 
-def test_the_period_is_90_days():
-    assert retention.CV_VIEW_DAYS == 90
+def test_the_period_is_30_days():
+    assert retention.CV_VIEW_DAYS == 30
 
 
 def test_if_the_delete_fails_no_count_is_kept(monkeypatch):

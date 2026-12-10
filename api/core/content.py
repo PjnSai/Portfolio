@@ -10,6 +10,7 @@ import copy
 import re
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -486,8 +487,12 @@ def site_settings():
         return row
     with transaction.atomic():
         Owner.objects.select_for_update().get()
+        # The periods come from settings, not the model's defaults, which
+        # still hold the old numbers until a migration changes them.
         return SiteSettings.objects.first() or SiteSettings.objects.create(
-            draft=copy.deepcopy(DEFAULT_SETTINGS)
+            draft=copy.deepcopy(DEFAULT_SETTINGS),
+            retention_spam_days=settings.RETENTION_SPAM_DAYS,
+            retention_message_days=settings.RETENTION_MESSAGE_DAYS,
         )
 
 

@@ -6,7 +6,7 @@ import pytest
 from django.conf import settings
 
 from config import limits
-from core import blocklist, contact_views, content, cv
+from core import abuse, blocklist, contact_views, content, cv, retention
 
 APPROVED = {
     # Request rates
@@ -41,8 +41,14 @@ APPROVED = {
     "MAX_CUSTOM_PALETTES": 12,
     "BLOCKLIST_MAX_ENTRIES": 500,
     "BLOCKLIST_MONTHS": 12,
-    "RETENTION_SPAM_DAYS": 30,
-    "RETENTION_MESSAGE_DAYS": 365,
+    "RETENTION_SPAM_DAYS": 14,
+    "RETENTION_MESSAGE_DAYS": 90,
+    # What the daily job removes
+    "RETENTION_CV_VIEW_DAYS": 30,
+    "RETENTION_ABUSE_DAYS": 90,
+    "RETENTION_SESSION_DAYS": 7,
+    "RETENTION_VITAL_ACTION_DAYS": 90,
+    "REVISIONS_KEPT": 20,
     # Request bodies and uploads
     "MAX_BODY_BYTES": 1_000_000,
     "MEDIA_MAX_BYTES": 8 * 1024 * 1024,
@@ -81,6 +87,11 @@ WIRED_ELSEWHERE = {
     "BLOCKLIST_MAX_ENTRIES",
     "CONTACT_MAX_BODY_BYTES",
     "JPEG_PIXELS_CEILING",
+    "RETENTION_CV_VIEW_DAYS",
+    "RETENTION_ABUSE_DAYS",
+    "RETENTION_SESSION_DAYS",
+    "RETENTION_VITAL_ACTION_DAYS",
+    "REVISIONS_KEPT",
 }
 
 
@@ -118,3 +129,8 @@ def test_the_hard_coded_numbers_come_from_limits_py():
     assert content.MAX_CUSTOM_PALETTES == limits.MAX_CUSTOM_PALETTES
     assert blocklist.MAX_ENTRIES == limits.BLOCKLIST_MAX_ENTRIES
     assert contact_views.MAX_BODY_BYTES == limits.CONTACT_MAX_BODY_BYTES
+    assert retention.CV_VIEW_DAYS == limits.RETENTION_CV_VIEW_DAYS
+    assert abuse.KEEP_DAYS == limits.RETENTION_ABUSE_DAYS
+    assert retention.SESSION_DAYS == limits.RETENTION_SESSION_DAYS
+    assert retention.VITAL_ACTION_DAYS == limits.RETENTION_VITAL_ACTION_DAYS
+    assert retention.REVISIONS_KEPT == limits.REVISIONS_KEPT
