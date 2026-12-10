@@ -35,7 +35,12 @@ def spam_keys():
     client = cache.client()
     return {
         key.decode(): client.get(key)
-        for pattern in ("contact:spam:*", "contact:human:*", "contact:body:*", "alert:*")
+        for pattern in (
+            "contact:spam:*",
+            "contact:human:*",
+            "contact:body:*",
+            "alert:*",
+        )
         for key in client.keys(pattern)
     }
 
