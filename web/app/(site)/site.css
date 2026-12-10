@@ -625,7 +625,8 @@ main:focus {
     right: env(safe-area-inset-right);
     top: calc(var(--nav-offset) + var(--s-1));
     bottom: env(safe-area-inset-bottom);
-    width: var(--rail);
+    /* The plates' left border sits outside the 44 px targets. */
+    width: calc(var(--rail) + var(--line-thin));
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -682,7 +683,7 @@ main:focus {
   /* Room for the rail, so it never covers content or controls. */
   .site:has(.pager) :is(main .wrap, .footer .wrap),
   .site:has(.pager) .strip {
-    padding-right: calc(var(--rail) + env(safe-area-inset-right) + var(--s-1));
+    padding-right: calc(var(--rail) + var(--line-thin) + env(safe-area-inset-right) + var(--s-1));
   }
 }
 /* Too short for the rail and the nav together: the nav links still work. */
@@ -2082,12 +2083,22 @@ html[data-theme] .contact__wrap {
   --card-w: min(300px, 60vw);
 }
 .showcase[data-mode="3d"][data-layout="train"] .showcase__deck {
+  container-type: inline-size;
   perspective: none;
   border-bottom: var(--line) solid var(--fg);
   padding-block: var(--s-6) var(--s-2);
 }
+/* Narrow enough that the front card and one each side fit the deck; two
+   each side never fit, so they are hidden. */
 .showcase[data-mode="3d"][data-layout="train"] .showcase__slot {
+  --card-w: min(300px, (100cqi - 2 * var(--s-3)) / 3);
   transform: translateX(calc(var(--o) * (var(--card-w) + var(--s-3))));
+}
+.showcase[data-mode="3d"][data-layout="train"] .showcase__slot:is([data-offset="-2"], [data-offset="2"]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, 300ms;
 }
 .showcase[data-mode="3d"][data-layout="train"] .showcase__slot[data-offset="0"] {
   transform: translateY(calc(var(--s-4) * -1));

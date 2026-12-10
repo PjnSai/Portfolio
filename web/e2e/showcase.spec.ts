@@ -434,3 +434,32 @@ for (const scheme of ["light", "dark"] as const) {
     expect(await axe(page)).toEqual([]);
   });
 }
+
+test.describe("fit", () => {
+  for (const width of [320, 1280]) {
+    test(`nothing is wider than the window at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await home(page);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test("Train: the cards on show sit inside the showcase", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await useLayout(page, "Train");
+    await page.getByRole("button", { name: /^Project 3 of 6:/ }).click();
+    await settle(page);
+    const outside = await page.evaluate(() => {
+      const box = document.querySelector("[data-showcase]")!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>("[data-slot]")]
+        .filter((slot) => slot.checkVisibility({ visibilityProperty: true }))
+        .filter((slot) => {
+          const r = slot.getBoundingClientRect();
+          return r.left < box.left || r.right > box.right;
+        })
+        .map((slot) => slot.dataset.offset);
+    });
+    expect(outside).toEqual([]);
+  });
+});
