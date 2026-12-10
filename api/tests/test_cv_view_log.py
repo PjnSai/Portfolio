@@ -1,5 +1,5 @@
-"""The CV view log in the admin, and its retention: raw rows go after 30 days
-(SPEC 5.8a (e)), counted into the day totals first so the counts survive."""
+"""The CV view log in the admin, and its retention: raw rows go after 30 days,
+counted into the day totals first so the counts survive."""
 
 import json
 from datetime import UTC, datetime, timedelta

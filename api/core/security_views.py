@@ -1,5 +1,5 @@
-"""Admin pages about the site's own security: the abuse overview (SPEC 5.13),
-alerts (SPEC 10.15) and the access review (SPEC 5.11)."""
+"""Admin pages about the site's own security: the abuse overview,
+alerts and the access review."""
 
 import re
 from datetime import date, timedelta

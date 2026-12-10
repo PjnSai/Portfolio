@@ -1,5 +1,5 @@
 """manage.py run_retention: the daily job that removes contact messages whose
-retention period has ended (SPEC 5.8a (e), 6.2)."""
+retention period has ended."""
 
 import json
 from datetime import timedelta

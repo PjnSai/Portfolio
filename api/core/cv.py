@@ -1,4 +1,4 @@
-"""The public CV (SPEC 3.7, 5.9, as the owner changed them in Phase 4C-1).
+"""The public CV.
 
 Only the public CV, with professional details alone, is stored, as a PDF. The
 owner uploads versions behind a fresh passkey and chooses which one is live.

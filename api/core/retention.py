@@ -1,5 +1,5 @@
 """How long contact messages, the CV view log, the abuse counts, old sessions,
-finished vital actions and old revisions are kept (SPEC 5.8a, 6.2).
+finished vital actions and old revisions are kept.
 
 Spam goes after 14 days by default, other messages after 90 days. A message
 the owner marked kept, has written notes on or linked to a contact is never
@@ -174,7 +174,7 @@ def _expired_blocks(now, dry_run):
     return expired.count() if dry_run else expired._raw_delete(expired.db)
 
 
-# CV views keep their raw rows for CV_VIEW_DAYS (SPEC 5.8a (e)); then only
+# CV views keep their raw rows for CV_VIEW_DAYS; then only
 # the count for each day is kept. Whole UTC days only, so a day is never split
 # between the rows and its total.
 CV_VIEW_DAYS = limits.RETENTION_CV_VIEW_DAYS

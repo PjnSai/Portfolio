@@ -1,4 +1,4 @@
-"""The sender blocklist (SPEC 5.8a (d), 10.13): what a blocked sender sees,
+"""The sender blocklist: what a blocked sender sees,
 what is stored, the admin routes, the size cap and the lifetime."""
 
 import json

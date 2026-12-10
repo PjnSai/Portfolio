@@ -89,7 +89,7 @@ function photoUrl(site: PublicSite, model: PageModel): string | undefined {
   return largest && origin ? `${origin}${largest.url}` : undefined;
 }
 
-/** schema.org Person for the owner, on the home page (SPEC 8.2). */
+/** schema.org Person for the owner, on the home page. */
 export function personData(site: PublicSite, model: PageModel): Record<string, unknown> {
   const sameAs = model.links.map((link) => safeHref(link.url)).filter((url): url is string => !!url?.startsWith("https:"));
   const role = firstText(model.hero?.role);
@@ -105,7 +105,7 @@ export function personData(site: PublicSite, model: PageModel): Record<string, u
   };
 }
 
-/** schema.org CreativeWork for a case-study page (SPEC 8.2). */
+/** schema.org CreativeWork for a case-study page. */
 export function projectData(model: PageModel, project: ProjectEntry): Record<string, unknown> {
   const data = project.data;
   const description = firstText(data.summary);

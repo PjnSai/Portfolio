@@ -1,4 +1,4 @@
-"""Delete everything about this email (SPEC 5.8a (e)): a vital action taken from
+"""Delete everything about this email: a vital action taken from
 a message that removes every message and note from that sender."""
 
 import json

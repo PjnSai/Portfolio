@@ -1,4 +1,4 @@
-"""Alerts to the owner (SPEC 10.15): repeated failed sign-ins or passkey
+"""Alerts to the owner: repeated failed sign-ins or passkey
 confirmations, a new passkey, a vital action requested, a storm of rate-limit
 refusals, a spike of server errors, a contact inbox full for the day and many
 emails sent in a day.

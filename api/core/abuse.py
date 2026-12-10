@@ -1,4 +1,4 @@
-"""Abuse counters (SPEC 5.13): how many refusals and flags of each kind there
+"""Abuse counters: how many refusals and flags of each kind there
 were on each UTC day, so the owner can see abuse and tune the limits.
 
 Counts only. Nothing here takes or keeps an address, an email, a message or a

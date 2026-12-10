@@ -1,5 +1,6 @@
-"""Migration 0010 moves the phase 2B theme into palettes and drops it; 0011 makes
-preset A the default and puts preset E's light primary back to the spec orange."""
+"""Migration 0010 moves the earlier theme settings into palettes and drops it; 0011
+makes preset A the default and puts preset E's light primary back to the original
+orange."""
 
 import pytest
 from django.db import connection

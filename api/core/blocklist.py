@@ -1,4 +1,4 @@
-"""Senders the owner has blocked (SPEC 5.8a (d), 10.13).
+"""Senders the owner has blocked.
 
 An entry is found by the keyed hash of an email, the same one the form counts
 by (core.contact.email_hash). By default only the hash is stored, so the list

@@ -1,4 +1,4 @@
-// The words of the footer pages (SPEC 3.10). They describe what the site does
+// The words of the footer pages. They describe what the site does
 // now. The contact form and the CV are described here.
 
 import type { ReactNode } from "react";

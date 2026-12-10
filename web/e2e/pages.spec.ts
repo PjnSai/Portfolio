@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-// The footer pages, the 404 page and the footer itself (SPEC 3.10, 8.3).
+// The footer pages, the 404 page and the footer itself.
 
 const FOOTER_PAGES = [
   ["/privacy", "Privacy"],

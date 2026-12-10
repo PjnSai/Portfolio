@@ -630,7 +630,7 @@ describe("detail markup", () => {
   });
 });
 
-describe("SPEC 5.8 and 5.8a details", () => {
+describe("inbox details", () => {
   it("labels every email as unverified, in the list and the detail", () => {
     const rows = renderToStaticMarkup(
       <MessageRows

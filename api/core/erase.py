@@ -1,4 +1,4 @@
-"""Delete everything about one email (SPEC 5.8a (e)): a vital action the owner
+"""Delete everything about one email: a vital action the owner
 starts from a message or a contact, for a deletion request.
 
 The pending action holds the keyed hash of the email and counts, never the
