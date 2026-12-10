@@ -8,9 +8,9 @@ tests/test_approved_limits.py pins each of these, so none changes by accident.
 
 # Request rates
 
-# Requests a minute from the signed-in owner. Changes to 120 in the Redis
-# fallback run.
-ADMIN_REQUESTS_PER_MINUTE = 300
+# Requests a minute from the signed-in owner. With Redis down each server
+# process counts on its own, so the real limit is this times the processes.
+ADMIN_REQUESTS_PER_MINUTE = 120
 # Public reads, per client, each with its own counter. The edge serves nearly
 # all of these; the counters catch what gets past it.
 PUBLIC_SITE_PER_MINUTE = 20
@@ -19,6 +19,14 @@ CV_STATUS_PER_MINUTE = 10
 CV_FILE_PER_MINUTE = 20
 # Every POST to a public route, per client, counted before any other check.
 PUBLIC_POST_PER_MINUTE = 6
+
+# Redis down
+
+# After a Redis failure the owner's request count skips Redis for this many
+# seconds, then tries it again.
+REDIS_BREAKER_SECONDS = 30
+# How long a passkey challenge issued while Redis is down stays good, in seconds.
+PASSKEY_FALLBACK_CHALLENGE_SECONDS = 90
 
 # Contact form and CV copy requests
 

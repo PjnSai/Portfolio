@@ -83,7 +83,7 @@ def login_verify(request):
     if passkey is None:
         return _sign_in_failed("login_failed")
 
-    ratelimit.sign_in_succeeded(request)
+    ratelimit.passkey_sign_in_succeeded(request)
     response = JsonResponse({})
     with transaction.atomic():
         sessions.retire_presented(request)

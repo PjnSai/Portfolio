@@ -10,12 +10,15 @@ from core import blocklist, contact_views, content, cv
 
 APPROVED = {
     # Request rates
-    "ADMIN_REQUESTS_PER_MINUTE": 300,
+    "ADMIN_REQUESTS_PER_MINUTE": 120,
     "PUBLIC_SITE_PER_MINUTE": 20,
     "PUBLIC_MEDIA_PER_MINUTE": 60,
     "CV_STATUS_PER_MINUTE": 10,
     "CV_FILE_PER_MINUTE": 20,
     "PUBLIC_POST_PER_MINUTE": 6,
+    # Redis down
+    "REDIS_BREAKER_SECONDS": 30,
+    "PASSKEY_FALLBACK_CHALLENGE_SECONDS": 90,
     # Contact form and CV copy requests
     "CONTACT_PER_ADDRESS_PER_HOUR": 3,
     "CONTACT_PER_ADDRESS_PER_DAY": 6,

@@ -2,8 +2,10 @@
 expiry.
 
 Addresses are only ever handled as a keyed hash. If Redis is down these
-functions raise, and the request guard answers 503, except
-public_cap: public reads fail static, so it lets the request through.
+functions raise, and the request guard answers 503, except two:
+public_cap, because public reads fail static, so it lets the request through;
+and request_cap, which counts in this process's memory instead, so the owner
+can still work. An empty REDIS_URL is a misconfiguration and raises in both.
 """
 
 import hashlib
@@ -11,6 +13,7 @@ import hmac
 import ipaddress
 import logging
 import math
+import threading
 import time
 
 import redis
@@ -77,10 +80,53 @@ def hit(name, seconds):
     return _increment(name, seconds)
 
 
+# The owner's request count while Redis is down: (client key, UTC minute) ->
+# count, in this process only. Only the current minute is kept.
+_lock = threading.Lock()
+_local_counts = {}
+# The clock the breaker reads, in one place so a test can replace it without
+# touching the wall clock that other tests replace.
+_monotonic = time.monotonic
+# _monotonic() until which request_cap does not try Redis.
+_skip_redis_until = 0.0
+
+
+def _count_locally(key, minute):
+    with _lock:
+        for held in [held for held in _local_counts if held[1] != minute]:
+            del _local_counts[held]
+        _local_counts[(key, minute)] = _local_counts.get((key, minute), 0) + 1
+        return _local_counts[(key, minute)]
+
+
+def _redis_failed(error):
+    global _skip_redis_until
+    with _lock:
+        _skip_redis_until = _monotonic() + settings.REDIS_BREAKER_SECONDS
+    log.warning(
+        "admin request count moved to memory for %s s: %s",
+        settings.REDIS_BREAKER_SECONDS,
+        type(error).__name__,
+    )
+
+
 def request_cap(request):
-    """Seconds to wait if this client is over the per-minute cap, else None."""
+    """Seconds to wait if this client is over the per-minute cap, else None.
+    With Redis down it counts in memory and skips Redis for
+    REDIS_BREAKER_SECONDS before trying it again."""
     now = time.time()
-    count = _increment(f"requests:{client_key(request)}:{int(now // 60)}", 60)
+    key = client_key(request)
+    minute = int(now // 60)
+    count = None
+    if not settings.REDIS_URL or _monotonic() >= _skip_redis_until:
+        try:
+            count = _increment(f"requests:{key}:{minute}", 60)
+        except redis.RedisError as error:
+            if not cache.outage(error):
+                raise
+            _redis_failed(error)
+    if count is None:
+        count = _count_locally(key, minute)
     if count > settings.ADMIN_REQUESTS_PER_MINUTE:
         return 60 - int(now % 60)
     return None
@@ -174,6 +220,17 @@ def sign_in_failed(request):
 def sign_in_succeeded(request):
     """A passkey sign-in or a recovery went through: start this client again."""
     cache.client().delete(_ladder_key(request))
+
+
+def passkey_sign_in_succeeded(request):
+    """As sign_in_succeeded, but a Redis outage does not undo the sign-in:
+    the ladder is left as it was and runs out on its own."""
+    try:
+        sign_in_succeeded(request)
+    except redis.RedisError as error:
+        if not cache.outage(error):
+            raise
+        log.warning("sign-in ladder not cleared: %s", type(error).__name__)
 
 
 def _cool_down_started(step):

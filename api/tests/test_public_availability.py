@@ -8,7 +8,9 @@ import pytest
 import redis
 from django.db import OperationalError
 from django.test import RequestFactory
+from webauthn.helpers import base64url_to_bytes
 
+from core import passkeys
 from core.guard import GuardMiddleware
 
 PUBLIC = ["/healthz", "/api/v1/status"]
@@ -38,7 +40,18 @@ def test_public_routes_answer_when_redis_is_not_configured(client, settings, pat
 
 
 @pytest.mark.django_db
-def test_admin_is_refused_in_the_same_conditions(api, redis_down):
+def test_admin_sign_in_uses_a_signed_challenge_when_redis_is_down(api, redis_down):
+    response = api.post("/login/options")
+
+    assert response.status_code == 200
+    challenge = base64url_to_bytes(response.json()["challenge"])
+    assert len(challenge) == passkeys.SIGNED_LENGTH
+
+
+@pytest.mark.django_db
+def test_admin_is_refused_when_redis_is_not_configured_for_sign_in(api, settings):
+    settings.REDIS_URL = ""
+
     response = api.post("/login/options")
 
     assert response.status_code == 503
