@@ -27,7 +27,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
-from core import abuse, alerts, ratelimit
+from core import abuse, alerts, audit, ratelimit
 from core.outbound import NoRedirect as _NoRedirect  # noqa: F401
 from core.outbound import urlopen
 
@@ -188,6 +188,7 @@ EMAIL_TEXT = {
     "rate_limit_storm": ("Many requests refused", _alert("rate_limit_storm")),
     "error_spike": ("Server errors", _alert("error_spike")),
     "inbox_full": ("Inbox full for today", _alert("inbox_full")),
+    "many_emails": ("Many emails sent today", _alert("many_emails")),
     "sessions_revoked": (
         "Sessions ended",
         lambda c: f"Every admin session was ended ({_count(c, 'count')} in all).",
@@ -232,15 +233,58 @@ def _within_budget(now=None):
     return count <= settings.NOTICE_EMAIL_DAILY_BUDGET
 
 
+def _count_email(now=None):
+    """Count one email in today's total, required or not. The count so far, or
+    None when the counter cannot be read."""
+    day = (now or timezone.now()).astimezone(UTC).date().isoformat()
+    try:
+        return ratelimit.hit(f"all-emails:{day}", 2 * 24 * 60 * 60)
+    except Exception as error:
+        log.warning("email count unreadable: %s", type(error).__name__)
+        return None
+
+
+def _note_cap_reached(event, count):
+    """The day's emails are used up. The first refusal of the day, and every
+    required notice refused, is written to the audit log."""
+    cap = settings.EMAIL_DAILY_HARD_CAP
+    log.warning("notice email %s not sent: %s emails today", event, cap)
+    if count != cap + 1 and not required():
+        return
+    try:
+        audit.record(
+            "email_cap_reached", actor="system", notice=event, required=required()
+        )
+    except Exception as error:
+        log.warning("email cap audit failed: %s", type(error).__name__)
+
+
+def _tell_many_emails(count):
+    """The alert for a day with many emails. It is a notice that is not
+    required, whatever sent the email that reached the count."""
+    token = _required.set(False)
+    try:
+        send_if_possible("many_emails", count=count)
+    finally:
+        _required.reset(token)
+
+
 class ResendNotifier:
     """Sends the notice as a plain text email through Resend. The settings come
     from the environment; with any of them missing it raises, so a required
     notice is refused. No retries: a failure raises at once. Only the event
     and the error type are ever logged.
 
-    Required notices are always sent. Others share a daily budget; past it, or
-    with the counter unreadable, the email is skipped and counted, and the
-    other notifiers still record the notice."""
+    Every email is counted in one total for the UTC day. At
+    EMAIL_DAILY_HARD_CAP nothing more is sent: a required notice raises, like
+    any email Resend refuses, so the action behind it is refused, and the
+    refusal is audited; another notice is skipped. At EMAIL_DAILY_ALERT_AT one
+    alert is raised for the day.
+
+    Required notices are otherwise always sent, even with the total unreadable.
+    Others share a daily budget; past it, or with either counter unreadable,
+    the email is skipped and counted, and the other notifiers still record the
+    notice."""
 
     def send(self, event, context):
         text = email_text(event, context)
@@ -253,6 +297,17 @@ class ResendNotifier:
             raise EmailFailed("email notifier is not configured")
         if not required() and not _within_budget():
             log.info("notice email %s skipped: daily budget", event)
+            abuse.count(abuse.NOTICE_SKIPPED)
+            return
+        count = _count_email()
+        if count is None and not required():
+            log.info("notice email %s skipped: count unreadable", event)
+            abuse.count(abuse.NOTICE_SKIPPED)
+            return
+        if count is not None and count > settings.EMAIL_DAILY_HARD_CAP:
+            _note_cap_reached(event, count)
+            if required():
+                raise EmailFailed("daily email limit reached")
             abuse.count(abuse.NOTICE_SKIPPED)
             return
         subject, body = text
@@ -277,3 +332,5 @@ class ResendNotifier:
         if not 200 <= status < 300:
             log.warning("notice email %s not sent: status %s", event, status)
             raise EmailFailed(f"status {status}")
+        if count == settings.EMAIL_DAILY_ALERT_AT:
+            _tell_many_emails(count)

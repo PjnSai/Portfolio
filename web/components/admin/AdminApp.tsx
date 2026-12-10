@@ -13,6 +13,7 @@ import {
 } from "react";
 import { alertsApi } from "@/lib/admin/alerts";
 import { api, ApiError, Cancelled, describeError } from "@/lib/admin/api";
+import { buildCapNotice } from "@/lib/admin/build-cap";
 import { NAV } from "@/lib/admin/nav";
 import { shortDate } from "@/lib/admin/time";
 import { signWithPasskey } from "@/lib/admin/webauthn";
@@ -68,9 +69,11 @@ async function confirmWithPasskey() {
 /** The last call to the Pages deploy hook (see api/core/deploy.py). */
 export type DeployStatus = {
   called_at: string | null;
-  result: "ok" | "failed" | null;
+  result: "ok" | "failed" | "capped" | null;
   pending: boolean;
   retry_after: number;
+  builds_left_today: number;
+  builds_left_month: number;
 };
 
 type SessionState = {
@@ -321,7 +324,7 @@ function CacheBanner({ onRetry }: { onRetry: () => Promise<void> }) {
   );
 }
 
-function DeployState({
+export function DeployState({
   deploy,
   onDeploy,
 }: {
@@ -331,6 +334,7 @@ function DeployState({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const needed = deploy.pending || deploy.result === "failed";
+  const cap = buildCapNotice(deploy);
   const last = deploy.called_at
     ? `Last site build requested ${shortDate(deploy.called_at)}${
         deploy.result === "failed" ? ", but Cloudflare did not accept it" : ""
@@ -350,7 +354,7 @@ function DeployState({
           (deploy.retry_after > 0
             ? `A later change waits for the next build, possible in ${deploy.retry_after} seconds.`
             : "A later change waits for the next build.")}{" "}
-        {error}
+        {cap} {error}
       </span>
       {needed && (
         <Button

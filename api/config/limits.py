@@ -95,3 +95,20 @@ ALERT_DAILY_CAP = 5
 # Emails a UTC day for notices that are not required. Resend's free plan allows
 # 100 a day, so this leaves room for every required notice.
 NOTICE_EMAIL_DAILY_BUDGET = 20
+# Every email sent in a UTC day, required notices included. Resend's free plan
+# allows 100 a day; at this count nothing more is sent.
+EMAIL_DAILY_HARD_CAP = 100
+# One alert when the day's emails reach this many.
+EMAIL_DAILY_ALERT_AT = 50
+
+# Site builds
+
+# Builds a UTC month. Cloudflare Pages' free plan allows 500; this leaves room
+# for builds started from Cloudflare itself.
+BUILD_MONTHLY_CAP = 400
+# The most builds one UTC day can take, however much of the month is left.
+BUILD_DAILY_CEILING = 30
+# At least this many seconds between two calls to the deploy hook.
+BUILD_MIN_GAP_SECONDS = 120
+# The month is split into this many weeks of 7 or 8 days (core.build_pacing).
+BUILD_WEEKS_PER_MONTH = 4

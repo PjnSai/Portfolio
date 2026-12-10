@@ -1,6 +1,7 @@
 """Alerts to the owner (SPEC 10.15): repeated failed sign-ins or passkey
 confirmations, a new passkey, a vital action requested, a storm of rate-limit
-refusals, a spike of server errors and a contact inbox full for the day.
+refusals, a spike of server errors, a contact inbox full for the day and many
+emails sent in a day.
 
 The first two of the threshold kinds are counted from the abuse counters
 (core.abuse.count calls observe), server errors by ServerErrorMiddleware. Each
@@ -35,6 +36,7 @@ VITAL_ACTION_REQUESTED = "vital_action_requested"
 RATE_LIMIT_STORM = "rate_limit_storm"
 ERROR_SPIKE = "error_spike"
 INBOX_FULL = "inbox_full"
+MANY_EMAILS = "many_emails"
 KINDS = (
     FAILED_SIGN_INS,
     PASSKEY_ADDED,
@@ -42,6 +44,7 @@ KINDS = (
     RATE_LIMIT_STORM,
     ERROR_SPIKE,
     INBOX_FULL,
+    MANY_EMAILS,
 )
 
 # Threshold kinds: the names of their threshold and window settings.
@@ -68,6 +71,7 @@ EVENTS = {
     "recovery_used": PASSKEY_ADDED,
     VITAL_ACTION_REQUESTED: VITAL_ACTION_REQUESTED,
     INBOX_FULL: INBOX_FULL,
+    MANY_EMAILS: MANY_EMAILS,
 }
 
 # Lockout notices by scope: the sign-in ladder's steps 3 and 4 (core.limits).
@@ -138,6 +142,12 @@ def summary(event, context):
         return (
             f"The inbox is full for today: {n} messages were taken. New "
             "messages are refused until midnight UTC."
+        )
+    if event == MANY_EMAILS:
+        n = _number(context, "count")
+        return (
+            f"{n} emails have been sent today. At {settings.EMAIL_DAILY_HARD_CAP} "
+            "no more are sent until midnight UTC."
         )
     return ""
 

@@ -185,6 +185,15 @@ NOTICE_EMAIL_TO = os.environ.get("NOTICE_EMAIL_TO", "")
 # Not required: alerts, lockouts, revoked sessions. Required ones are never
 # counted.
 NOTICE_EMAIL_DAILY_BUDGET = limits.NOTICE_EMAIL_DAILY_BUDGET
+# Every email in a UTC day, required ones too. At the cap nothing more is sent.
+EMAIL_DAILY_HARD_CAP = limits.EMAIL_DAILY_HARD_CAP
+EMAIL_DAILY_ALERT_AT = limits.EMAIL_DAILY_ALERT_AT
+
+# Site builds (core.deploy, core.build_pacing).
+BUILD_MONTHLY_CAP = limits.BUILD_MONTHLY_CAP
+BUILD_DAILY_CEILING = limits.BUILD_DAILY_CEILING
+BUILD_MIN_GAP_SECONDS = limits.BUILD_MIN_GAP_SECONDS
+BUILD_WEEKS_PER_MONTH = limits.BUILD_WEEKS_PER_MONTH
 
 # Alerts (core.alerts). Each threshold is a count inside a window in seconds;
 # reaching it raises one alert, and the same kind does not alert again inside

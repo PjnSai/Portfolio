@@ -58,6 +58,13 @@ APPROVED = {
     "ALERT_SERVER_ERRORS_WINDOW": 300,
     "ALERT_DAILY_CAP": 5,
     "NOTICE_EMAIL_DAILY_BUDGET": 20,
+    "EMAIL_DAILY_HARD_CAP": 100,
+    "EMAIL_DAILY_ALERT_AT": 50,
+    # Site builds
+    "BUILD_MONTHLY_CAP": 400,
+    "BUILD_DAILY_CEILING": 30,
+    "BUILD_MIN_GAP_SECONDS": 120,
+    "BUILD_WEEKS_PER_MONTH": 4,
 }
 
 # Named differently in settings, or not in settings at all; the test after the
