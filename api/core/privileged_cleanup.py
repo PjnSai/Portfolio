@@ -27,6 +27,8 @@ from core.retention import _InBatch
 
 ALIAS = "cleanup"
 # Not the daily job's key, so the two jobs can run side by side.
+# The role that owns the tables (db/roles.sql); the owner check asks for it by name.
+OWNER_ROLE = "migrator"
 LOCK_KEY = 4_820_190_417
 BATCH_SIZE = 500
 LOCK_TIMEOUT = "5s"
@@ -98,12 +100,6 @@ class _Once(Func):
     contains_aggregate = True
 
 
-class _TableOwner(Func):
-    """The role that owns the named table."""
-
-    template = "(SELECT relowner FROM pg_class WHERE oid = %(expressions)s::regclass)"
-
-
 def _ask(using, **functions):
     answers = AuditLog.objects.using(using).aggregate(_newest=Max("seq"), **functions)
     del answers["_newest"]
@@ -139,7 +135,7 @@ def _rights(using):
         cv_totals=_may_delete("cv_day_counts"),
         alerts=_may_delete("alerts"),
         owner=_Once(
-            _TableOwner(Value("audit_log")),
+            Value(OWNER_ROLE),
             Value("USAGE"),
             function="pg_has_role",
             output_field=BooleanField(),
