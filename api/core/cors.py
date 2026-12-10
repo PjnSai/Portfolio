@@ -88,6 +88,7 @@ class CorsMiddleware:
             patch_vary_headers(response, ("Origin",))
             if _from_site(request):
                 _allow(response)
+                response["Access-Control-Expose-Headers"] = CONTACT_EXPOSED
         elif _contact(request.path) or _site_read(request.path):
             patch_vary_headers(response, ("Origin",))
             if _from_site(request):
