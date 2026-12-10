@@ -17,7 +17,17 @@ from datetime import UTC, date, datetime, timedelta
 
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, connections, transaction
-from django.db.models import BooleanField, CharField, F, Func, Max, Q, Subquery, Value
+from django.db.models import (
+    BooleanField,
+    CharField,
+    F,
+    Func,
+    IntegerField,
+    Max,
+    Q,
+    Subquery,
+    Value,
+)
 from django.utils import timezone
 
 from config import limits
@@ -28,6 +38,8 @@ from core.retention import _InBatch
 ALIAS = "cleanup"
 # Not the daily job's key, so the two jobs can run side by side.
 # The role that owns the tables (db/roles.sql); the owner check asks for it by name.
+# to_regrole gives NULL for a role that does not exist, so a database without it
+# simply counts as not the owner, instead of an error.
 OWNER_ROLE = "migrator"
 LOCK_KEY = 4_820_190_417
 BATCH_SIZE = 500
@@ -135,7 +147,7 @@ def _rights(using):
         cv_totals=_may_delete("cv_day_counts"),
         alerts=_may_delete("alerts"),
         owner=_Once(
-            Value(OWNER_ROLE),
+            Func(Value(OWNER_ROLE), function="to_regrole", output_field=IntegerField()),
             Value("USAGE"),
             function="pg_has_role",
             output_field=BooleanField(),

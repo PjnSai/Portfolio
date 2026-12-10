@@ -334,6 +334,7 @@ def test_once_redis_is_back_it_counts_again(clock, failing_redis, monkeypatch):
     ratelimit.request_cap(request)
     monkeypatch.undo()
     monkeypatch.setattr(ratelimit, "time", clock)
+    monkeypatch.setattr(ratelimit, "_monotonic", clock.monotonic)
 
     clock.mono += limits.REDIS_BREAKER_SECONDS
     ratelimit.request_cap(request)

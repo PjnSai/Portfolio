@@ -279,6 +279,18 @@ def test_the_output_says_what_ran_and_what_was_skipped():
     assert "Skipped orphan files: deferred until storage can list files." in output
 
 
+def test_a_database_without_the_owner_role_counts_as_not_the_owner(monkeypatch):
+    # A fresh database has no migrator role; the check must not fail on that.
+    monkeypatch.setattr(privileged_cleanup, "OWNER_ROLE", "no_such_role_for_this_test")
+    entries_at(*old(3), NOW - DAY)
+    before = seqs()
+
+    output = run("--prune-audit")
+
+    assert "this connection does not own the audit log" in output
+    assert seqs() == before + [max(before) + 1]
+
+
 def test_a_failure_part_way_deletes_nothing(monkeypatch):
     old_total = total(CUT.date() - DAY)
     old_alert = alert(NOW - 91 * DAY)
