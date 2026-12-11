@@ -34,6 +34,7 @@ export default async function setup() {
         pauseMs: Number(process.env.PROBE_PAUSE_MS || 0),
         freshBrowser: process.env.PROBE_FRESH_BROWSER === "1",
         warmupMs: Number(process.env.PROBE_WARMUP_MS || 0),
+        waitMode: process.env.PROBE_WAIT_MODE === "commit-ready" ? "commit-ready" : "load",
         route: process.env.PROBE_ROUTE === "1",
         gotoTimeout: Number(process.env.PROBE_GOTO_TIMEOUT || 30_000),
         skipSecond: process.env.PROBE_SKIP_SECOND === "1",

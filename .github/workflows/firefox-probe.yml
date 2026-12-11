@@ -32,6 +32,11 @@ on:
         description: "Variant (with fresh_browser 1): wait this many ms after each Firefox launch before its first load"
         type: string
         default: "0"
+      wait_mode:
+        description: "Variant: load (as the matrix does) or commit-ready (goto commit, then wait for readyState complete)"
+        type: choice
+        options: ["load", "commit-ready"]
+        default: "load"
       route:
         description: "Variant: give public pages the request routing /desk pages have"
         type: choice
@@ -93,6 +98,7 @@ jobs:
       PROBE_PAUSE_MS: ${{ inputs.pause_ms }}
       PROBE_FRESH_BROWSER: ${{ inputs.fresh_browser }}
       PROBE_WARMUP_MS: ${{ inputs.warmup_ms }}
+      PROBE_WAIT_MODE: ${{ inputs.wait_mode }}
       PROBE_ROUTE: ${{ inputs.route }}
       PROBE_GOTO_TIMEOUT: ${{ inputs.goto_timeout }}
       PROBE_SKIP_SECOND: ${{ inputs.skip_second }}

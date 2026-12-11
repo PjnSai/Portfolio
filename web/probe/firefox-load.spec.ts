@@ -18,11 +18,14 @@ const BUSY = process.env.PROBE_MODE === "busy";
 //   PROBE_PAUSE_MS            wait this long after every load
 //   PROBE_FRESH_BROWSER=1     start a new Firefox for every chunk of 10 loads
 //   PROBE_WARMUP_MS           with PROBE_FRESH_BROWSER: wait this long after each launch, before the first load
+//   PROBE_WAIT_MODE=commit-ready  goto with waitUntil "commit", then wait for document.readyState to be "complete"
+//                             in the page (does not rely on Firefox reporting load to Playwright)
 //   PROBE_ROUTE=1             give public pages the same request routing /desk pages have
 //   PROBE_SKIP_SECOND=1       skip the second-page domcontentloaded check (saves 30 s per timeout)
 const PAUSE_MS = Number(process.env.PROBE_PAUSE_MS || 0);
 const FRESH_BROWSER = process.env.PROBE_FRESH_BROWSER === "1";
 const WARMUP_MS = Number(process.env.PROBE_WARMUP_MS || 0);
+const WAIT_MODE = process.env.PROBE_WAIT_MODE === "commit-ready" ? "commit-ready" : "load";
 const ROUTE = process.env.PROBE_ROUTE === "1";
 const SKIP_SECOND = process.env.PROBE_SKIP_SECOND === "1";
 const PAGES = ["/", "/projects", "/projects/task-board", "/desk/settings"];
@@ -227,13 +230,21 @@ async function loadOnce(browser: Browser, index: number, worker: number, firefox
   page.on("pageerror", (error) => errors.push(`${at()} ${String(error).slice(0, 300)}`));
 
   const record: Record<string, unknown> = { index, worker, firefox, ...p, started: new Date(t0).toISOString() };
+  let step = "goto";
   try {
-    await page.goto(p.path, { waitUntil: "load", timeout: GOTO_TIMEOUT });
+    if (WAIT_MODE === "commit-ready") {
+      await page.goto(p.path, { waitUntil: "commit", timeout: GOTO_TIMEOUT });
+      step = "readyState";
+      await page.waitForFunction(() => document.readyState === "complete", undefined, { timeout: GOTO_TIMEOUT });
+    } else {
+      await page.goto(p.path, { waitUntil: "load", timeout: GOTO_TIMEOUT });
+    }
     record.ok = true;
     record.ms = at();
     record.readyState = await within(2000, page.evaluate(() => document.readyState));
   } catch (error) {
     record.ok = false;
+    record.step = step;
     record.ms = at();
     record.error = String(error).split("\n")[0];
     record.pendingAtTimeout = [...pending].map(([url, started]) => ({ url, started }));
