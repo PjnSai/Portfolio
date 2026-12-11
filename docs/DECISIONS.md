@@ -1067,6 +1067,22 @@ Slowing the CPU with taskset was tried for the repeat gate and dropped: `contact
 
 **Required checks** (names as GitHub shows them; `docs/RELEASE-CHECKLIST.md`): `api`, `images`, `lighthouse`, `pins`, `secrets`, `web`, and `e2e` once it has run on the repository; CodeQL `analyse (actions)`, `analyse (javascript-typescript)` and `analyse (python)`.
 
+## Nightly flaky tests from 6 December: causes and fixes
+
+None of these came from a code change. Each was found by measurement, fixed at its cause, and repeated; no timeout, retry or tolerance was added.
+
+**a) A reveal that starts after `settled()` returned.** `settled()` (`web/e2e/fixtures/settled.ts`) waited only for animations already running. A section reveal starts a frame after the scroll that brings the section in, because the observer reports at the next frame, and one held back by a press starts just after the release (`lib/public/motion.ts`). So axe could read the contact form half faded in (in-between greys such as `#7b7a78` on `#f4f2ee`). `settled()` now also treats a paused animation as moving, and counts the page as still only when nothing is moving both before and after the frames it waits for. `matrix/cv-preview.spec.ts` also waits for the contact section to be fully shown after ticking the CV box, and the two e2e axe scans that ran straight after a scroll and a press (`contact-cv.spec.ts`, the CV viewer in `cv-preview.spec.ts`) now call `settled()` first.
+
+**b) Firefox moved the page 1 px after a jump.** A section can start part way through a pixel (About at y = 1096.717 at 320 px). Firefox's `scrollIntoView` lands on the pixel above (1026) and moves the page to the nearest one (1027) two frames later; Chromium and WebKit land on 1027 at once, and `scrollTo` with a whole number is still in all three. A visitor saw the 1 px step and the reduced-motion "no smooth scroll" check caught it. The pager's Next section and a page opened at a `#fragment` now scroll to the same place `scrollIntoView` would, rounded to a whole pixel (`jumpTo` in `lib/public/site-nav.ts`).
+
+**c) The owner's pages refused under a parallel matrix run.** The e2e API caps the owner's requests at 1200 a minute per client address, and every worker came from 127.0.0.1. Two owner spec files on 8 Chromium workers sent 1192 requests in one minute and got a 429 on `alerts?limit=1`; the session check treats that as "cannot reach the server", so the page heading never appeared. The matrix's owner pages now send `Cf-Connecting-Ip` with one address per worker, as Cloudflare names each client in production. The cap is unchanged and counts per client, as it does in production.
+
+**d) A deadlock between the clean-up test fixture and autovacuum.** `migrator_owns` ran `grants.sql`, which changes each table's `pg_class` row, then `ALTER TABLE ... OWNER`. Postgres 17 makes a vacuum wait for an open transaction that changed the row before it writes its own statistics there, while the vacuum still holds its table lock, which the `ALTER` waits for: a deadlock (test database log, 10 December, `autovacuum: VACUUM public.audit_log`). A script with a manual `VACUUM` showed it every time with the old order and never with the new one. The fixture now locks the three tables before the grants, so a vacuum waits or is cancelled instead.
+
+**Not reproduced, left as they are.** The WebKit "Back to top" focus failure (pager test, 180 repeats in WebKit, and a click 2 s after the last jump in every project: the label and the action agreed each time), the Firefox opacity check in `contact-reveal-click.spec.ts` and the Firefox `browserContext.close` error (200 runs, 50 repeats of each test).
+
+**Found, not changed.** With motion on, a jump to a section that has not been revealed yet measures it while it is still 48 px low, so the section's top ends 48 px higher than meant (22 px from the top, under the nav). `scrollIntoView` did the same before `jumpTo`. Fixing it changes where jumps land, so it is left for a design decision.
+
 ## Better links to the project list and to the owner's profiles (design pass 13)
 
 **What changed.** A "See all N projects" button under the showcase, "All projects" in the folded Menu, a "View all" link on the Projects heading line, a Home item in the section pager, and the owner's links in the hero and the footer.

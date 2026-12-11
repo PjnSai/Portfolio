@@ -52,6 +52,20 @@ test.describe("the public CV", () => {
     const option = page.getByRole("checkbox", { name: "Send me your CV as well" });
     await expect(option).toBeEnabled();
     await option.check();
+    // Ticking the box is a press, and a reveal held back by a press starts
+    // only after the release (lib/public/motion.ts), when settled() may have
+    // returned already. Wait until the section is fully shown and still.
+    await expect
+      .poll(() =>
+        page
+          .locator("#contact")
+          .evaluate(
+            (el) =>
+              getComputedStyle(el).opacity === "1" &&
+              el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
+          ),
+      )
+      .toBe(true);
     await settled(page);
     await noSidewaysScroll(page, "block");
     expect((await new AxeBuilder({ page }).include(FORM).analyze()).violations, "block").toEqual([]);
@@ -97,8 +111,12 @@ test.describe("the owner's CV page", () => {
       "WebKit on Linux drops the Secure __Host- cookie over plain http; these pages are covered by Chromium, Firefox and WebKit on Windows",
     );
     const access = read(".e2e-access-token");
+    // One client address per worker, as in inbox.spec.ts.
+    const address = `127.0.0.${test.info().parallelIndex + 2}`;
     await context.route(`${API}/**`, (route) =>
-      route.continue({ headers: { ...route.request().headers(), "cf-access-jwt-assertion": access } }),
+      route.continue({
+        headers: { ...route.request().headers(), "cf-access-jwt-assertion": access, "cf-connecting-ip": address },
+      }),
     );
     await context.addCookies([
       {

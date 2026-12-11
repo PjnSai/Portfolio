@@ -18,6 +18,16 @@ function focusable(target: HTMLElement): HTMLElement {
   return target.querySelector<HTMLElement>("h1, h2") ?? target;
 }
 
+/** Scrolls so the target's top sits where scrollIntoView would put it, but on a
+    whole pixel. A section can start part way through a pixel; Firefox then
+    lands on the pixel above and moves the page 1 px two frames later. */
+function jumpTo(target: HTMLElement, behavior: ScrollBehavior) {
+  const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  const top = window.scrollY + target.getBoundingClientRect().top - padding - margin;
+  window.scrollTo({ top: Math.max(0, Math.round(top)), behavior });
+}
+
 /** Sets the nav up and returns what undoes it, or nothing when the page has no nav. */
 export function setupNav(): (() => void) | undefined {
   const nav = document.querySelector<HTMLElement>("[data-nav]");
@@ -38,7 +48,7 @@ export function setupNav(): (() => void) | undefined {
   measure();
   // A page opened at a #fragment was scrolled before the nav was measured.
   const landed = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null;
-  landed?.scrollIntoView({ behavior: "instant", block: "start" });
+  if (landed) jumpTo(landed, "instant");
   const resize = "ResizeObserver" in window ? new ResizeObserver(measure) : null;
   resize?.observe(nav);
   const startSnap = () => {
@@ -125,7 +135,7 @@ export function setupNav(): (() => void) | undefined {
     const target = found?.kind === "section" ? sections[found.index] : document.getElementById("top");
     if (!found || !target) return;
     jumped = { index: found.kind === "section" ? found.index : -1, until: performance.now() + 1500 };
-    target.scrollIntoView({ behavior: reduce.matches ? "instant" : "smooth", block: "start" });
+    jumpTo(target, reduce.matches ? "instant" : "smooth");
     history.pushState(history.state, "", `#${target.id}`);
     focusable(target).focus({ preventScroll: true });
     paintNext();

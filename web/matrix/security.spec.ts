@@ -30,8 +30,12 @@ test.beforeEach(async ({ context }) => {
     "WebKit on Linux drops the Secure __Host- cookie over plain http; these pages are covered by Chromium, Firefox and WebKit on Windows",
   );
   const access = read(".e2e-access-token");
+  // One client address per worker, as in inbox.spec.ts.
+  const address = `127.0.0.${test.info().parallelIndex + 2}`;
   await context.route(`${API}/**`, (route) =>
-    route.continue({ headers: { ...route.request().headers(), "cf-access-jwt-assertion": access } }),
+    route.continue({
+      headers: { ...route.request().headers(), "cf-access-jwt-assertion": access, "cf-connecting-ip": address },
+    }),
   );
   await context.addCookies([
     {

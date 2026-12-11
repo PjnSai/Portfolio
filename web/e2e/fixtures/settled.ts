@@ -11,9 +11,25 @@ export const frames = (page: Page, count = 3) =>
     count,
   );
 
-/** Nothing is left that could still move the page: fonts are in, no animation
- * or transition that ends is running (a looping one, such as the marquee,
- * never ends and moves nothing else), and frames have been drawn since. */
+/** No animation or transition that ends is running or paused part way (a
+ * looping one, such as the marquee, never ends and moves nothing else). */
+const still = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          (a.playState !== "running" && a.playState !== "paused") ||
+          a.effect?.getTiming().iterations === Infinity,
+      ),
+  );
+
+/** Nothing is left that could still move the page: fonts are in, nothing
+ * moves, and nothing started while frames were drawn. A section reveal starts
+ * a frame after the scroll that brings the section in (the observer reports at
+ * the next frame), and one held back by a press starts just after the release
+ * (lib/public/motion.ts), so a page that is still only before those frames
+ * may not be still after them. */
 export async function settled(page: Page, { javaScript = true } = {}) {
   if (!javaScript) {
     // Promises and frame callbacks never run with page script off, so wait
@@ -30,13 +46,10 @@ export async function settled(page: Page, { javaScript = true } = {}) {
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        document
-          .getAnimations()
-          .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
-      ),
-    )
+    .poll(async () => {
+      if (!(await still(page))) return false;
+      await frames(page);
+      return still(page);
+    })
     .toBe(true);
-  await frames(page);
 }
