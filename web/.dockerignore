@@ -4,6 +4,7 @@ node_modules
 .env*
 e2e
 matrix
+probe
 tests
 test-results
 playwright-report
