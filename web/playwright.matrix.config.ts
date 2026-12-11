@@ -73,9 +73,6 @@ export default defineConfig({
   testDir: "matrix",
   fullyParallel: true,
   retries: 0,
-  // A failure in CI keeps a full trace (network, DOM, console), so a page
-  // that never finishes loading shows what it was still waiting for.
-  use: { ...e2e.use, trace: process.env.CI ? "retain-on-failure" : "off" },
   reporter: process.env.CI ? "github" : [["dot"], ["json", { outputFile: "test-results/matrix.json" }]],
   projects,
   // The API runs in both cases: the owner's inbox pages read from it.
