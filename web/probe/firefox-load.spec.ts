@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, type BrowserContext, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, firefox as firefoxBrowser, type Page, test } from "@playwright/test";
 import { API } from "../e2e/fixtures/contact";
 import { OUT } from "./setup";
 
@@ -12,8 +12,22 @@ import { OUT } from "./setup";
 const LOADS = Number(process.env.PROBE_LOADS ?? 400);
 const CHUNK = 10;
 // Only for checking the timeout path locally; the matrix waits 30 s.
-const GOTO_TIMEOUT = Number(process.env.PROBE_GOTO_TIMEOUT ?? 30_000);
+const GOTO_TIMEOUT = Number(process.env.PROBE_GOTO_TIMEOUT || 30_000);
 const BUSY = process.env.PROBE_MODE === "busy";
+// One change per run, to find what the missing load event depends on:
+//   PROBE_PAUSE_MS            wait this long after every load
+//   PROBE_FRESH_BROWSER=1     start a new Firefox for every chunk of 10 loads
+//   PROBE_WARMUP_MS           with PROBE_FRESH_BROWSER: wait this long after each launch, before the first load
+//   PROBE_WAIT_MODE=commit-ready  goto with waitUntil "commit", then wait for document.readyState to be "complete"
+//                             in the page (does not rely on Firefox reporting load to Playwright)
+//   PROBE_ROUTE=1             give public pages the same request routing /desk pages have
+//   PROBE_SKIP_SECOND=1       skip the second-page domcontentloaded check (saves 30 s per timeout)
+const PAUSE_MS = Number(process.env.PROBE_PAUSE_MS || 0);
+const FRESH_BROWSER = process.env.PROBE_FRESH_BROWSER === "1";
+const WARMUP_MS = Number(process.env.PROBE_WARMUP_MS || 0);
+const WAIT_MODE = process.env.PROBE_WAIT_MODE === "commit-ready" ? "commit-ready" : "load";
+const ROUTE = process.env.PROBE_ROUTE === "1";
+const SKIP_SECOND = process.env.PROBE_SKIP_SECOND === "1";
 const PAGES = ["/", "/projects", "/projects/task-board", "/desk/settings"];
 const WIDTHS = [320, 390, 768, 1024, 1280, 1920];
 const heightFor = (width: number) => (width < 760 ? 740 : width < 1280 ? 900 : 1080);
@@ -184,6 +198,7 @@ async function loadOnce(browser: Browser, index: number, worker: number, firefox
     javaScriptEnabled: p.js,
   });
   if (p.path.startsWith("/desk")) await signIn(context, worker);
+  else if (ROUTE) await context.route(`${API}/**`, (route) => route.continue());
   await context.addInitScript(INIT);
   const page = await context.newPage();
   const t0 = Date.now();
@@ -215,13 +230,21 @@ async function loadOnce(browser: Browser, index: number, worker: number, firefox
   page.on("pageerror", (error) => errors.push(`${at()} ${String(error).slice(0, 300)}`));
 
   const record: Record<string, unknown> = { index, worker, firefox, ...p, started: new Date(t0).toISOString() };
+  let step = "goto";
   try {
-    await page.goto(p.path, { waitUntil: "load", timeout: GOTO_TIMEOUT });
+    if (WAIT_MODE === "commit-ready") {
+      await page.goto(p.path, { waitUntil: "commit", timeout: GOTO_TIMEOUT });
+      step = "readyState";
+      await page.waitForFunction(() => document.readyState === "complete", undefined, { timeout: GOTO_TIMEOUT });
+    } else {
+      await page.goto(p.path, { waitUntil: "load", timeout: GOTO_TIMEOUT });
+    }
     record.ok = true;
     record.ms = at();
     record.readyState = await within(2000, page.evaluate(() => document.readyState));
   } catch (error) {
     record.ok = false;
+    record.step = step;
     record.ms = at();
     record.error = String(error).split("\n")[0];
     record.pendingAtTimeout = [...pending].map(([url, started]) => ({ url, started }));
@@ -229,7 +252,9 @@ async function loadOnce(browser: Browser, index: number, worker: number, firefox
     const shot = resolve(OUT, `timeout-${index}.png`);
     const taken = await within(5000, page.screenshot({ path: shot, timeout: 4000 }));
     record.screenshot = taken && typeof taken === "object" && "timedOut" in taken ? taken : shot;
-    record.domContentLoadedOnSecondPage = await tryDomContentLoaded(context, p.path);
+    record.domContentLoadedOnSecondPage = SKIP_SECOND
+      ? { ok: false, skipped: true }
+      : await tryDomContentLoaded(context, p.path);
     // Any load event that arrived while the checks above ran.
     record.lateEvents = events.filter(([t]) => t > GOTO_TIMEOUT);
   }
@@ -246,16 +271,21 @@ async function loadOnce(browser: Browser, index: number, worker: number, firefox
 for (let chunk = 0; chunk * CHUNK < LOADS; chunk++) {
   test(`loads ${chunk * CHUNK} to ${Math.min(LOADS, (chunk + 1) * CHUNK) - 1}`, async ({ browser }) => {
     const worker = test.info().workerIndex;
-    const firefox = browser.version();
+    const own = FRESH_BROWSER ? await firefoxBrowser.launch(test.info().project.use.launchOptions) : undefined;
+    if (own && WARMUP_MS) await new Promise((done) => setTimeout(done, WARMUP_MS));
+    const target = own ?? browser;
+    const version = target.version();
     let background: BrowserContext | undefined;
     if (BUSY) {
       // The 3D showcase animating, as the matrix's motion projects leave it.
-      background = await browser.newContext({ ...test.info().project.use, viewport: { width: 1280, height: 1080 } });
+      background = await target.newContext({ ...test.info().project.use, viewport: { width: 1280, height: 1080 } });
       await within(30_000, background.newPage().then((page) => page.goto("/")));
     }
     for (let index = chunk * CHUNK; index < Math.min(LOADS, (chunk + 1) * CHUNK); index++) {
-      await loadOnce(browser, index, worker, firefox);
+      await loadOnce(target, index, worker, version);
+      if (PAUSE_MS) await new Promise((done) => setTimeout(done, PAUSE_MS));
     }
     if (background) await within(10_000, background.close());
+    if (own) await within(10_000, own.close());
   });
 }
