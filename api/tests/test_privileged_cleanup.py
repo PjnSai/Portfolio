@@ -663,7 +663,9 @@ def migrator_owns():
     writes that row, while holding a lock the ALTER below waits for: a
     deadlock. Locked first, the vacuum waits or is cancelled instead."""
     with connection.cursor() as cursor:
-        cursor.execute("LOCK TABLE alerts, cv_day_counts, audit_log IN ACCESS EXCLUSIVE MODE")
+        cursor.execute(
+            "LOCK TABLE alerts, cv_day_counts, audit_log IN ACCESS EXCLUSIVE MODE"
+        )
     set_up_roles()
     with connection.cursor() as cursor:
         for table in ("alerts", "cv_day_counts", "audit_log"):
