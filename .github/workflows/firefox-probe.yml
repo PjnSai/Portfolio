@@ -28,6 +28,10 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
+      warmup_ms:
+        description: "Variant (with fresh_browser 1): wait this many ms after each Firefox launch before its first load"
+        type: string
+        default: "0"
       route:
         description: "Variant: give public pages the request routing /desk pages have"
         type: choice
@@ -88,6 +92,7 @@ jobs:
       PROBE_WORKERS: ${{ inputs.workers }}
       PROBE_PAUSE_MS: ${{ inputs.pause_ms }}
       PROBE_FRESH_BROWSER: ${{ inputs.fresh_browser }}
+      PROBE_WARMUP_MS: ${{ inputs.warmup_ms }}
       PROBE_ROUTE: ${{ inputs.route }}
       PROBE_GOTO_TIMEOUT: ${{ inputs.goto_timeout }}
       PROBE_SKIP_SECOND: ${{ inputs.skip_second }}

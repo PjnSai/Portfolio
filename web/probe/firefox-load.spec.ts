@@ -17,10 +17,12 @@ const BUSY = process.env.PROBE_MODE === "busy";
 // One change per run, to find what the missing load event depends on:
 //   PROBE_PAUSE_MS            wait this long after every load
 //   PROBE_FRESH_BROWSER=1     start a new Firefox for every chunk of 10 loads
+//   PROBE_WARMUP_MS           with PROBE_FRESH_BROWSER: wait this long after each launch, before the first load
 //   PROBE_ROUTE=1             give public pages the same request routing /desk pages have
 //   PROBE_SKIP_SECOND=1       skip the second-page domcontentloaded check (saves 30 s per timeout)
 const PAUSE_MS = Number(process.env.PROBE_PAUSE_MS || 0);
 const FRESH_BROWSER = process.env.PROBE_FRESH_BROWSER === "1";
+const WARMUP_MS = Number(process.env.PROBE_WARMUP_MS || 0);
 const ROUTE = process.env.PROBE_ROUTE === "1";
 const SKIP_SECOND = process.env.PROBE_SKIP_SECOND === "1";
 const PAGES = ["/", "/projects", "/projects/task-board", "/desk/settings"];
@@ -259,6 +261,7 @@ for (let chunk = 0; chunk * CHUNK < LOADS; chunk++) {
   test(`loads ${chunk * CHUNK} to ${Math.min(LOADS, (chunk + 1) * CHUNK) - 1}`, async ({ browser }) => {
     const worker = test.info().workerIndex;
     const own = FRESH_BROWSER ? await firefoxBrowser.launch(test.info().project.use.launchOptions) : undefined;
+    if (own && WARMUP_MS) await new Promise((done) => setTimeout(done, WARMUP_MS));
     const target = own ?? browser;
     const version = target.version();
     let background: BrowserContext | undefined;
