@@ -12,7 +12,7 @@ type Load = {
   firefox: string;
   readyState?: unknown;
   diagnostics?: { readyState: unknown };
-  domContentLoadedOnSecondPage?: { ok: boolean };
+  domContentLoadedOnSecondPage?: { ok: boolean; skipped?: boolean };
   lateEvents?: unknown[];
 };
 
@@ -41,7 +41,11 @@ export default async function summary() {
     timeoutsByJs: count(failed, (load) => (load.js ? "js" : "no-js")),
     readyStateAtTimeout: count(failed, (load) => JSON.stringify(load.diagnostics?.readyState ?? null)),
     domContentLoadedOnSecondPage: count(failed, (load) =>
-      load.domContentLoadedOnSecondPage?.ok ? "ok" : "failed",
+      load.domContentLoadedOnSecondPage?.skipped
+        ? "skipped"
+        : load.domContentLoadedOnSecondPage?.ok
+          ? "ok"
+          : "failed",
     ),
     loadArrivedLate: failed.filter((load) => (load.lateEvents ?? []).length > 0).length,
     failedIndexes: failed.map((load) => load.index),

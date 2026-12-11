@@ -19,6 +19,29 @@ on:
         description: "Workers in parallel mode"
         type: string
         default: "3"
+      pause_ms:
+        description: "Variant: wait this many ms after every load (0 = none)"
+        type: string
+        default: "0"
+      fresh_browser:
+        description: "Variant: start a new Firefox for every 10 loads"
+        type: choice
+        options: ["0", "1"]
+        default: "0"
+      route:
+        description: "Variant: give public pages the request routing /desk pages have"
+        type: choice
+        options: ["0", "1"]
+        default: "0"
+      goto_timeout:
+        description: "Wait for load, in ms (the matrix uses 30000)"
+        type: string
+        default: "30000"
+      skip_second:
+        description: "Skip the second-page check after a timeout (faster)"
+        type: choice
+        options: ["0", "1"]
+        default: "0"
 
 permissions:
   contents: read
@@ -63,6 +86,11 @@ jobs:
       PROBE_MODE: ${{ inputs.mode }}
       PROBE_LOADS: ${{ inputs.loads }}
       PROBE_WORKERS: ${{ inputs.workers }}
+      PROBE_PAUSE_MS: ${{ inputs.pause_ms }}
+      PROBE_FRESH_BROWSER: ${{ inputs.fresh_browser }}
+      PROBE_ROUTE: ${{ inputs.route }}
+      PROBE_GOTO_TIMEOUT: ${{ inputs.goto_timeout }}
+      PROBE_SKIP_SECOND: ${{ inputs.skip_second }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
