@@ -635,11 +635,15 @@ def test_a_chain_from_seq_one_is_checked_as_before():
 # Run as the real roles
 
 
-@pytest.fixture
-def roles():
+def set_up_roles():
     with connection.cursor() as cursor:
         cursor.execute((SQL / "roles.sql").read_text())
         cursor.execute((SQL / "grants.sql").read_text())
+
+
+@pytest.fixture
+def roles():
+    set_up_roles()
 
 
 @pytest.fixture
@@ -649,9 +653,20 @@ def optional_grants(roles):
 
 
 @pytest.fixture
-def migrator_owns(roles):
+def migrator_owns():
     """In production migrator runs the migrations, so it owns the tables; in
-    the tests the superuser made them."""
+    the tests the superuser made them.
+
+    The tables are locked before grants.sql runs. Its grants change each
+    table's pg_class row, and a vacuum of the table (autovacuum, after the
+    rows earlier tests rolled back) waits for this transaction before it
+    writes that row, while holding a lock the ALTER below waits for: a
+    deadlock. Locked first, the vacuum waits or is cancelled instead."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "LOCK TABLE alerts, cv_day_counts, audit_log IN ACCESS EXCLUSIVE MODE"
+        )
+    set_up_roles()
     with connection.cursor() as cursor:
         for table in ("alerts", "cv_day_counts", "audit_log"):
             cursor.execute(f"ALTER TABLE {table} OWNER TO migrator")

@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { API } from "./fixtures/contact";
 import { consoleProblems, stubHeldTurnstile, stubPost, withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
+import { settled } from "./fixtures/settled";
 
 // The public CV viewer, opened from the hero's Preview CV button, and the
 // switches. Ported one for one from the viewer and switches parts of the old
@@ -223,6 +224,7 @@ test.describe("the viewer", () => {
     await open(page);
     await previewButton(page).click();
     await expect(page.locator(`${DIALOG} canvas`)).toHaveCount(2);
+    await settled(page);
     const results = await new AxeBuilder({ page }).include(DIALOG).analyze();
     expect(results.violations).toEqual([]);
   });

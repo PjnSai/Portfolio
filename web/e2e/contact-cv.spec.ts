@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { API } from "./fixtures/contact";
 import { consoleProblems, stubPost, withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
+import { settled } from "./fixtures/settled";
 
 // Asking for the CV through the contact form's "Send me your CV as well"
 // option. The first part ports, one for one, the request form part of the old
@@ -259,6 +260,8 @@ test.describe("asking for the CV with the option ticked", () => {
     test.skip(info.project.name !== "chromium", "the matrix runs the other browsers");
     await open(page);
     await expect(sendButton(page)).toBeVisible();
+    // The section may still be fading in after the scroll and the press.
+    await settled(page);
     expect((await new AxeBuilder({ page }).include(FORM).analyze()).violations).toEqual([]);
     await fill(page);
     await sendButton(page).click();

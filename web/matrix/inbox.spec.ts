@@ -24,11 +24,15 @@ test.beforeEach(async ({ context }) => {
   );
   // In production Cloudflare Access adds its header at the edge.
   const access = read(".e2e-access-token");
+  // Cloudflare also names the client; one address per worker, so parallel
+  // workers do not share one owner's per-minute request cap.
+  const address = `127.0.0.${test.info().parallelIndex + 2}`;
   await context.route(`${API}/**`, (route) =>
     route.continue({
       headers: {
         ...route.request().headers(),
         "cf-access-jwt-assertion": access,
+        "cf-connecting-ip": address,
       },
     }),
   );
