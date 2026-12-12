@@ -52,7 +52,7 @@ describe("the look field list", () => {
     }
   });
 
-  it("words the choices as the owner asked", () => {
+  it("words the choices in plain terms", () => {
     const labels = Object.fromEntries(
       LOOK_CHOICE_FIELDS.map((field) => [field.name, [field.label, field.options.map(([, label]) => label)]]),
     );

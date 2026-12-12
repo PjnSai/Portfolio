@@ -1,6 +1,6 @@
 name: Browser matrix
 
-# The responsive and browser matrix (SPEC 12.1), one job per browser. It is
+# The responsive and browser matrix, one job per browser. It is
 # too long for every pull request, so it runs nightly, by hand, from the deploy
 # workflow, and on pull requests that change this file.
 on:

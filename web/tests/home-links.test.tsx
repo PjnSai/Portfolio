@@ -7,7 +7,7 @@ import { pageModel } from "@/lib/public/content";
 import { profileLinks } from "@/lib/public/profile-links";
 import type { PublicSite } from "@/lib/site";
 
-// Links to the full project list and to the owner's profiles (design pass 13).
+// Links to the full project list and to the owner's profiles.
 
 const project = (n: number) => ({
   id: `p${n}`,

@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { stubTurnstile } from "./fixtures/form";
 import { settled } from "./fixtures/settled";
 
-// Design pass 13: links to the full project list and to the owner's profiles.
+// Links to the full project list and to the owner's profiles.
 // The seed publishes eight projects and one link, GitHub, in the contact area.
 
 async function home(page: Page, width: number, height = 900) {

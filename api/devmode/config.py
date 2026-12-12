@@ -11,7 +11,7 @@ API_HOST = "127.0.0.1"
 API_PORT = 8000
 WEB_ORIGIN = "http://localhost:3000"
 
-# The test containers (docs/HANDOFF.md): Postgres on 55432, Redis on 6379.
+# The test containers (docs/LOCAL-DEV.md): Postgres on 55432, Redis on 6379.
 # Redis database 13 is the dev one; the tests use 15 and the browser tests 14.
 DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:55432/portfolio_dev"
 REDIS_URL = "redis://127.0.0.1:6379/13"

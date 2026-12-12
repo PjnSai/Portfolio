@@ -731,7 +731,7 @@ def test_the_global_cap_answers_like_the_other_limits(settings):
 
 
 def test_quarantined_messages_do_not_count_towards_the_daily_cap(settings):
-    # Owner decision (4B-1): the daily cap counts only messages that are not
+    # The daily cap counts only messages that are not
     # spam; stored spam has its own cap (tests/test_contact_caps.py).
     settings.CONTACT_DAILY_CAP = 2
     submit(ip="203.0.113.1", website="x")
