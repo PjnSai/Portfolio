@@ -1364,7 +1364,7 @@ Refused requests must cost little on the free tiers (Upstash Redis counts comman
 
 **Deferred.** Orphan files in storage (R11): the storage layer cannot list files yet, and listing a bucket may need a new permission; it belongs with the Cloud Storage work in Phase 7. The alert "keep" flag comes after launch. The privacy page states no period for day totals, alerts or the audit log, so it is unchanged.
 
-## Firefox page-load timeouts in the Browser matrix: a known Firefox and Playwright problem, measured and left alone
+## Firefox page-load timeouts in the Browser matrix: a known Firefox and Playwright problem, measured and worked around
 
 Some Browser matrix runs have one to three Firefox tests fail on `page.goto` "waiting until load" after 30 s, on different tests each time, while Chromium and WebKit pass. None of these is in a test that was fixed above, and none is a defect in the site.
 
@@ -1376,4 +1376,6 @@ Some Browser matrix runs have one to three Firefox tests fail on `page.goto` "wa
 
 **Tried and rejected.** A new Firefox every 30 s (helps only regime 1, which the untraced matrix barely reaches, and adds launches); a wait after launch (no significant effect); `goto` with `commit` followed by a wait for `readyState` in the page (51 of 300 failed, 36 at the commit itself, the same as the normal wait). Retries and longer timeouts were not tried: they would hide the failures, not remove a cause.
 
-**Decision.** The tests, timeouts and retry settings are unchanged. A Firefox matrix run whose only failures are one to about three `page.goto` load timeouts on different tests, with a complete page, is this known problem. Any other failure, a repeat on the same test, or a Chromium or WebKit failure is investigated as before. The matrix is not a required check. Keep each Firefox project's run under about 40 s and keep the CI trace off, or regime 1 returns. The probe stays for re-checking after a Playwright or Firefox update.
+**What stops it.** Request interception on the browser context. The one probe page that always had a route, `/desk/settings` (its sign-in adds one), never lost a load in any probe run. With a route on every context that passes API requests through unchanged (`` context.route(`${API}/**`, (route) => route.continue()) ``, which on a public page may match no request at all), a long-lived Firefox lost 0 of 300 loads in each of two runs, against 63 of 300 (21%, the first at 52 s) without it on the same day, and fresh browsers lost 0 of 1000 (6 of 1000 without it). The cause is still inside Playwright's Firefox support: the route changes how Playwright follows a navigation, not anything the page does.
+
+**Decision.** Every Firefox context in the matrix gets that route (`web/matrix/fixtures.ts`; the five matrix specs take `test` from it, and a spec's own routes still run first). Chromium and WebKit are unchanged, and no assertion, timeout or retry changed. Three Browser matrix runs on the branch had no Firefox failure (479 passed each time, in 13.0, 10.7 and 11.9 minutes); before, nearly every run had one to three. A Firefox `page.goto` load timeout in the matrix is now investigated like any other failure. Re-check with the probe (`route` 0 and 1) after a Playwright or Firefox update, and remove the route if Playwright fixes the problem.

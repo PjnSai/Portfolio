@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { API } from "../e2e/fixtures/contact";
 import { stubPost, withCvAddress } from "../e2e/fixtures/cv";
 import { stubTurnstile } from "../e2e/fixtures/form";

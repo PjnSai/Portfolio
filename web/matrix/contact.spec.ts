@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { API } from "../e2e/fixtures/contact";
 import { stubTurnstile, withAddress } from "../e2e/fixtures/form";
 import type { Combo } from "../playwright.matrix.config";
