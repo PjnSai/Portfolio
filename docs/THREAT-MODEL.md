@@ -116,7 +116,7 @@ Taken from `docs/DECISIONS.md`.
 - Hold for review and domain blocking are not built (Phase 4B-3b).
 - Trusted Types are off (Phase 6A).
 - The Trivy step mounts the Docker socket (Phase 6B).
-- LGPL-3.0 libraries (psycopg, the libvips binaries) are used unmodified (Phase 6B, owner confirmed 2026-11-30).
+- LGPL-3.0 libraries (psycopg, the libvips binaries) are used unmodified (Phase 6B, checked 2026-11-30).
 - Owner-page browser tests are not run in WebKit on Linux in CI (Phase 6B).
 - Image findings with no fix released remain until upstream fixes them (Phase 6B).
 - Local mode: someone could point the launcher at a production database through a loopback tunnel after renaming it to end in `_dev` (Phase L, above).

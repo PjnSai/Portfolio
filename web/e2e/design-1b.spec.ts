@@ -3,7 +3,7 @@ import { reachCv, withCvAddress } from "./fixtures/cv";
 import { stubTurnstile } from "./fixtures/form";
 import { settled } from "./fixtures/settled";
 
-// Design pass 1b: focus under the sticky nav, tap targets, the CV popup on
+// Focus under the sticky nav, tap targets, the CV popup on
 // small screens, the second "Back to top", and the portrait against the pager.
 
 async function home(page: Page, width: number, height = 900) {

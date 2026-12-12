@@ -196,7 +196,7 @@ jobs:
         if: steps.find.outputs.count != '0'
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-repeat.ts
 
-  # SPEC 4.6 on the site as Pages would build it: content from the test API,
+  # Lighthouse budgets on the site as Pages would build it: content from the test API,
   # served compressed. Reports stay in this run as an artifact.
   lighthouse:
     runs-on: ubuntu-24.04

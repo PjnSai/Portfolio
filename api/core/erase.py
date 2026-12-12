@@ -4,7 +4,7 @@ starts from a message or a contact, for a deletion request.
 The pending action holds the keyed hash of the email and counts, never the
 address or any text. When it runs, the messages are found again by that hash,
 so a message that arrived during the wait goes too, and kept messages and
-messages with notes go as well: the owner asked for it, and so does the saved
+messages with notes go as well, on purpose, and so does the saved
 contact for that email. It runs under the
 retention job's lock, in batches of single DELETE statements, inside one
 savepoint, so a failure part way leaves everything as it was.
