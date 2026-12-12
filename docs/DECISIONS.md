@@ -1083,6 +1083,14 @@ None of these came from a code change. Each was found by measurement, fixed at i
 
 **Found, not changed.** With motion on, a jump to a section that has not been revealed yet measures it while it is still 48 px low, so the section's top ends 48 px higher than meant (22 px from the top, under the nav). `scrollIntoView` did the same before `jumpTo`. Fixing it changes where jumps land, so it is left for a design decision.
 
+## The after-Publish tests moved the clock before the next read was scheduled
+
+**The failure.** On a pull request, both attempts of "after Publish: still not live after 10 minutes" (`web/e2e/build-limits.spec.ts`) stopped waiting for a read, once after 31 reads and once after 41; a re-run of the same commit passed.
+
+**The cause.** The test pauses the page's clock and moves it 20 s at a time. It counted a read when the request for `build-report.json` reached its route, before the page had the answer, while `watchBuild` (`lib/admin/build-watch.ts`) sets the next 20 s timer only after the answer is read. When the test's next `runFor(20_000)` came first, the timer was set after the clock had moved and, with the clock paused, never fired. The first "after Publish" test had the same gap. A real browser's clock keeps running, so the site was not affected.
+
+**The fix.** The Publish note shows when its report was read (`data-read-at`, set in the same step that schedules the next read), and both tests wait for the exact time of each read (20 s apart from the publish) before moving the clock again. The read counts are checked as before, now at once after each read shows. No timeout or retry changed.
+
 ## Better links to the project list and to the owner's profiles
 
 **What changed.** A "See all N projects" button under the showcase, "All projects" in the folded Menu, a "View all" link on the Projects heading line, a Home item in the section pager, and the owner's links in the hero and the footer.

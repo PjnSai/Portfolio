@@ -217,6 +217,11 @@ test("Publish step: the section editor shows the same note", async ({ page }) =>
 // state then says a build was requested at that moment.
 const PUBLISHED_AT = "2026-12-04T12:10:00.000Z";
 
+/** A read `seconds` after the publish, as the note shows it in `data-read-at`. */
+function readAt(seconds: number) {
+  return new Date(Date.parse(PUBLISHED_AT) + seconds * 1000).toISOString();
+}
+
 async function publishWatch(page: Page, report: () => object) {
   const seen = { reads: 0, calledAt: null as string | null };
   await page.clock.install({ time: new Date("2026-12-04T12:00:00.000Z") });
@@ -263,6 +268,9 @@ test("after Publish: Build in progress, re-read every 20 seconds, then the final
   await expect(note.getByTestId("last-build-progress")).toContainText("Build in progress");
   await expect(note.getByTestId("last-build-figures")).toContainText("Last build: 140.0 of 155 kB allowed");
   await expect(note.getByTestId("last-build-warning")).toHaveCount(0);
+  // The request is counted when it leaves the page, the next timer is set
+  // when the answer has been read; the clock moves only after that.
+  await expect(note).toHaveAttribute("data-read-at", readAt(0));
   const first = seen.reads;
   await expect.poll(() => seen.reads).toBe(first);
 
@@ -270,9 +278,11 @@ test("after Publish: Build in progress, re-read every 20 seconds, then the final
   await page.clock.runFor(19_000);
   expect(seen.reads).toBe(first);
   await page.clock.runFor(1_000);
-  await expect.poll(() => seen.reads).toBe(first + 1);
+  await expect(note).toHaveAttribute("data-read-at", readAt(20));
+  expect(seen.reads).toBe(first + 1);
   await page.clock.runFor(20_000);
-  await expect.poll(() => seen.reads).toBe(first + 2);
+  await expect(note).toHaveAttribute("data-read-at", readAt(40));
+  expect(seen.reads).toBe(first + 2);
   await expect(note).toHaveAttribute("data-state", "building");
 
   report = NEW_REPORT;
@@ -297,12 +307,16 @@ test("after Publish: still not live after 10 minutes stops re-reading and warns 
 
   await page.locator("#publish").getByRole("button", { name: "Publish" }).click();
   await expect(note).toHaveAttribute("data-state", "building");
+  await expect(note).toHaveAttribute("data-read-at", readAt(0));
 
   // One step is 20 seconds; the 30th is exactly 10 minutes after the publish.
+  // Each step waits for its read to show, so the next timer is set before the
+  // clock moves again.
   for (let step = 1; step <= 30; step += 1) {
     const before = seen.reads;
     await page.clock.runFor(20_000);
-    await expect.poll(() => seen.reads).toBeGreaterThan(before);
+    await expect(note).toHaveAttribute("data-read-at", readAt(step * 20));
+    expect(seen.reads).toBeGreaterThan(before);
     await expect(note).toHaveAttribute("data-state", step < 30 ? "building" : "failed");
   }
   await expect(note.getByTestId("last-build-warning")).toContainText("The latest publish has not gone live");
