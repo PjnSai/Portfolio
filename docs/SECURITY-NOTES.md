@@ -1,6 +1,6 @@
 # Security notes
 
-How the admin area is protected, how to operate it, and what is still open. Written after phase 1. The reasons behind each choice are in `DECISIONS.md`; the tests are listed in `OWASP-MAP.md`.
+How the admin area is protected, how to operate it, and what is still open. The reasons behind each choice are in `DECISIONS.md`; the tests are listed in `OWASP-MAP.md`.
 
 ## What stands between the internet and an admin change
 
@@ -37,14 +37,14 @@ If the database or Redis is down, steps 2 to 5 cannot be trusted, so every admin
 - Wrong recovery keys and wrong one-time bootstrap tokens from one client (an IPv6 client is its /64) climb a ladder: 5 failures start a 15-minute cool-down, then 3 more start 1 hour, then 1 more starts 6 hours, then each further failure starts 24 hours. 24 hours is the most, and it repeats; there is no permanent block. The steps are listed in the fixed limits.
 - During a cool-down `/recovery/*` and `/bootstrap/*` answer 429 with the real `Retry-After` before any key or token is looked at. A refused attempt does not make the cool-down longer.
 - A client is forgotten 7 days after its last failure. A passkey sign-in or a recovery from that client starts it again from the first step.
-- **Passkey sign-in is not on the ladder.** It is never refused and never counted by it. Failed passkey sign-ins still count towards the failed sign-ins alert, and the admin cap of 300 requests a minute still applies.
+- **Passkey sign-in is not on the ladder.** It is never refused and never counted by it. Failed passkey sign-ins still count towards the failed sign-ins alert, and the admin cap of 120 requests a minute still applies.
 - Every cool-down is written to the audit log as `lockout` with its step. The 6-hour and 24-hour cool-downs are also sent to the notifier as `lockout`. Neither holds the address.
 - The ladder lives in Redis only, as one hash per client under `signin:<client key>`, where the client key is a keyed hash of the address. If Redis is down, recovery and bootstrap answer 503.
 - Cool-downs always end by themselves. To clear one early, delete the Redis key `signin:<client key>`.
 
 ## Vital actions
 
-Adding a passkey, revoking a passkey (`revoke_passkey`, payload `{"id": ...}`) and permanent deletion (projects and messages so far).
+Adding a passkey (`add_passkey`), revoking a passkey (`revoke_passkey`, payload `{"id": ...}`), permanent deletion (`permanent_delete`: messages, sections and items already in the trash, and CV versions that are not live), deleting everything about one email (`erase_sender`) and changing the CV switches (`cv_switches`).
 
 1. `POST /vital-actions/request` with a fresh passkey confirmation. The owner is notified, with the path that cancels it.
 2. Wait 24 hours. The pending action shows in `GET /vital-actions` and as a count in `GET /session`, for the admin banner.
@@ -84,9 +84,8 @@ The Pages deploy hook URL (`PAGES_DEPLOY_HOOK_URL`) lets anyone holding it start
 
 | Item | Risk while open | Planned |
 |------|-----------------|---------|
-| Only `LogNotifier` exists; no email notice yet. | The 24-hour notice depends on someone watching the log or the admin banner. | Phase 5 |
+| Email notices (Resend) need the API key and a verified sending domain, set at the deploy. | Until then the 24-hour notice depends on someone watching the log or the admin banner. | Phase 7 |
 | The newest audit entries could be removed without breaking the chain. | Someone with table-owner rights could hide their latest actions. | Phase 7 (anchor kept with backups) |
 | Client address comes from `Cf-Connecting-Ip`, which is only trustworthy if traffic cannot bypass Cloudflare. | Without the origin lock, a caller holding a valid Access token could spread failures across made-up addresses. Recovery and bootstrap guesses are still limited per made-up address, and Cloudflare Access must be passed first. | Phase 7 (origin lock) |
 | `_headers` rules (detaching the default policy per page) are checked against a local server that follows the Pages rules, not against Pages itself. | A page could get two policies, which would block its scripts (fails closed). | Phase 7 (smoke test of live headers) |
-| Permanent delete does not cover media or CV files. | None; they simply cannot be permanently deleted yet. | Phases 2, 4 |
-| Base images pinned by tag, not digest. | A re-tagged image would be picked up. | Phase 6 |
+| Permanent delete does not cover media files. | None; they simply cannot be permanently deleted yet. | After launch |
