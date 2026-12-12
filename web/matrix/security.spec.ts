@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { API } from "../e2e/fixtures/contact";
 import { settled } from "../e2e/fixtures/settled";
 import type { Combo } from "../playwright.matrix.config";
