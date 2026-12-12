@@ -83,7 +83,7 @@ In the admin:
 - **Sections** (`/desk/sections`): the intro, about, projects and the rest. Edit a section, then **Publish** it.
 - **Settings** (`/desk/settings`): site title, description, palettes and layout, then **Publish**.
 - **Messages** (`/desk/messages`): two SAMPLE messages, one of them a CV request.
-- **Abuse counts and alerts**: a few SAMPLE counts and two SAMPLE alerts are in the database. The admin pages for them come with the Phase 5 web work; until then the API answers at `/api/v1/admin/abuse` and `/api/v1/admin/alerts`.
+- **Abuse counts and alerts**: a few SAMPLE counts and two SAMPLE alerts are in the database, shown on the **Abuse overview** and **Alerts** pages.
 
 Actions marked as vital (for example the CV switches) wait 24 hours, as they do live. Their notices appear in `api.log`.
 
@@ -102,7 +102,7 @@ Publish only saves the change: the API log says `site deploy skipped: developmen
 .\scripts\dev.ps1 refresh
 ```
 
-This reads the published content from the API, rebuilds `web\out` and restarts the site server. Reload the page in the browser when it says the site is up. The admin itself needs no rebuild.
+This reads the published content from the API, rebuilds `web\out` and restarts the site server. If the build stops because the home page JavaScript is over 150 kB, set `$env:HOME_JS_ALLOWED_KB = "155"` in the same window first (see `docs/DECISIONS.md`). Reload the page in the browser when it says the site is up. The admin itself needs no rebuild.
 
 ## 8. Status and stop
 

@@ -9,8 +9,8 @@ them working. Status words:
 - **Planned 6D, 6E or 7**: needs staging, Cloudflare or the deploy, so it cannot
   be shown yet.
 
-Status after phase 6B (CI gate). Rows marked "deploy part" hold what can only be
-checked on staging or in production.
+Rows marked "deploy part" hold what can only be checked on staging or in
+production.
 
 ## OWASP Top 10 (2025)
 
