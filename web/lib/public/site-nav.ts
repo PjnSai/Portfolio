@@ -28,6 +28,14 @@ function jumpTo(target: HTMLElement, behavior: ScrollBehavior) {
   window.scrollTo({ top: Math.max(0, Math.round(top)), behavior });
 }
 
+/** Shows a section that is still waiting for its entrance at once, before a
+    jump measures it. A waiting section sits 48 px low (lib/public/motion.ts),
+    so a jump measured then would leave its top under the nav. */
+function revealNow(target: HTMLElement) {
+  const section = target.closest<HTMLElement>("[data-reveal]");
+  if (section && section.dataset.reveal !== "now") section.dataset.reveal = "now";
+}
+
 /** Sets the nav up and returns what undoes it, or nothing when the page has no nav. */
 export function setupNav(): (() => void) | undefined {
   const nav = document.querySelector<HTMLElement>("[data-nav]");
@@ -89,6 +97,8 @@ export function setupNav(): (() => void) | undefined {
     if (url.pathname !== window.location.pathname) return;
     const target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
     if (!target) return;
+    // Before the browser scrolls to the fragment, which follows this click.
+    revealNow(target);
     if (nav.contains(link)) setOpen(false);
     // After the browser has scrolled to the fragment.
     requestAnimationFrame(() => focusable(target).focus({ preventScroll: true }));
@@ -135,6 +145,7 @@ export function setupNav(): (() => void) | undefined {
     const target = found?.kind === "section" ? sections[found.index] : document.getElementById("top");
     if (!found || !target) return;
     jumped = { index: found.kind === "section" ? found.index : -1, until: performance.now() + 1500 };
+    revealNow(target);
     jumpTo(target, reduce.matches ? "instant" : "smooth");
     history.pushState(history.state, "", `#${target.id}`);
     focusable(target).focus({ preventScroll: true });

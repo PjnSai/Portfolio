@@ -1081,7 +1081,7 @@ None of these came from a code change. Each was found by measurement, fixed at i
 
 **Not reproduced, left as they are.** The WebKit "Back to top" focus failure (pager test, 180 repeats in WebKit, and a click 2 s after the last jump in every project: the label and the action agreed each time), the Firefox opacity check in `contact-reveal-click.spec.ts` and the Firefox `browserContext.close` error (200 runs, 50 repeats of each test).
 
-**Found, not changed.** With motion on, a jump to a section that has not been revealed yet measures it while it is still 48 px low, so the section's top ends 48 px higher than meant (22 px from the top, under the nav). `scrollIntoView` did the same before `jumpTo`. Fixing it changes where jumps land, so it is left for a design decision.
+**Found, fixed later.** With motion on, a jump to a section that had not been revealed yet measured it while it was still 48 px low, so the section's top ended 48 px higher than meant (22 px from the top, under the nav). `scrollIntoView` did the same before `jumpTo`. A nav link click and the pager's Next section now show the target section at once (`data-reveal="now"`, as keyboard focus and a page opened at a `#fragment` already did) before the jump measures it, so it lands under the nav (`revealNow` in `lib/public/site-nav.ts`; `e2e/jump-landing.spec.ts`). Keeping the entrance and aiming for the section's final place was the other choice; it would measure a section that is still moving, where the pager's glide and Firefox's pixel rounding already need care.
 
 ## The after-Publish tests moved the clock before the next read was scheduled
 
