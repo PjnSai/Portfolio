@@ -31,7 +31,7 @@ function useBuildState(calledAt: string | null, intervalMs: number = RECHECK_MS)
     [calledAt, intervalMs],
   );
 
-  return read ? { report: read.report, state: buildState(read.report, calledAt, read.at) } : undefined;
+  return read ? { report: read.report, state: buildState(read.report, calledAt, read.at), at: read.at } : undefined;
 }
 
 export function BuildStateText({ state }: { state: BuildState }) {
@@ -182,11 +182,22 @@ export function CardSizeNotice({ data }: { data: ItemData }) {
   );
 }
 
-/** In the Publish step: the room the last build had left, and whether a new build is in progress. */
-export function LastBuildView({ report, state }: { report: BuildReport | null; state: BuildState }) {
+/**
+ * In the Publish step: the room the last build had left, and whether a new build is in progress.
+ * `readAt` is when the report was read; the next read is already scheduled by the time it shows.
+ */
+export function LastBuildView({
+  report,
+  state,
+  readAt,
+}: {
+  report: BuildReport | null;
+  state: BuildState;
+  readAt?: Date;
+}) {
   const note = describeLastBuild(report, state);
   return (
-    <div className="mt-4 space-y-2 border-t-2 border-ink pt-4 text-sm" data-testid="last-build" data-state={note.kind}>
+    <div className="mt-4 space-y-2 border-t-2 border-ink pt-4 text-sm" data-testid="last-build" data-state={note.kind} data-read-at={readAt?.toISOString()}>
       {note.progress && (
         <p className="font-semibold" data-testid="last-build-progress">
           {note.progress}
@@ -212,7 +223,7 @@ export function LastBuildNotice({ calledAt }: { calledAt: string | null }) {
   if (!read) return null;
   return (
     <div role="status">
-      <LastBuildView report={read.report} state={read.state} />
+      <LastBuildView report={read.report} state={read.state} readAt={read.at} />
     </div>
   );
 }
