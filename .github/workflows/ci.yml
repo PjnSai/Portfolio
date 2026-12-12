@@ -285,6 +285,8 @@ jobs:
         with:
           name: lighthouse-reports
           path: tools/lighthouse/.lighthouseci/
+          # The report folder's name starts with a dot, which the action skips by default.
+          include-hidden-files: true
           retention-days: 30
           if-no-files-found: ignore
 
