@@ -1,0 +1,111 @@
+name: Infra
+
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - ".github/workflows/infra.yml"
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/infra.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: terraform
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  plan:
+    # Forks and Dependabot cannot get the sign-in token, so their pull requests are skipped.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Terraform configuration scan
+        working-directory: .
+        run: |
+          status=0
+          bash .github/scripts/trivy.sh config --ignorefile /src/.trivyignore /src/terraform || status=1
+          bash .github/scripts/trivy.sh config --ignorefile /src/.trivyignore \
+            --severity HIGH,CRITICAL --exit-code 1 --quiet /src/terraform || status=1
+          exit $status
+      - name: Install Terraform
+        working-directory: .
+        run: bash .github/scripts/install-terraform.sh
+      - run: terraform fmt -check -recursive
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.TF_PLAN_SA }}
+      - name: Init
+        run: |
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET"
+          git diff --exit-code -- .terraform.lock.hcl
+      - run: terraform validate -no-color
+      - name: Plan
+        run: |
+          terraform plan -lock=false -input=false -no-color \
+            -var "project_id=$GCP_PROJECT_ID" | tee plan.txt
+          {
+            echo '## Terraform plan'
+            echo '```text'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    needs: plan
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: infra
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Terraform
+        working-directory: .
+        run: bash .github/scripts/install-terraform.sh
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.TF_APPLY_SA }}
+      - name: Init
+        run: |
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET"
+          git diff --exit-code -- .terraform.lock.hcl
+      - name: Plan
+        run: |
+          terraform plan -input=false -no-color -out=apply.tfplan \
+            -var "project_id=$GCP_PROJECT_ID"
+      - name: Apply
+        run: terraform apply -input=false -no-color apply.tfplan
