@@ -1441,3 +1441,15 @@ A pull request must be up to date with `main` before it merges (the ruleset for 
 **Tests.** The Worker's tests run with the web unit tests, so CI needs no new job. They mock `fetch` and make their RSA key in memory, so no key, real or fake, is in the repository. The web lint and typecheck do not cover `worker/`.
 
 **A build cap per environment.** Staging and the live site share one Cloudflare account and its 500 Pages builds a month, and each had the fixed cap of 400, so together they could reach 800. `BUILD_MONTHLY_CAP` in an environment now sets that environment's cap, but only lower: a whole number from 1 to 400. Anything else, an empty value included, stops the API at start-up with a message that names the setting but not the value. Unset keeps 400. Staging sets 40 and the live site leaves it unset, so the two take at most 440. The daily ceiling of 30 stays fixed; under a cap of 40 the pacing still uses exactly the cap over a month, and no day or week goes below 0 or over it.
+
+## Staying on long-term versions, and updating Dependabot's Python files on Windows
+
+**Django stays on 5.2 LTS until 6.2 LTS.** Django 6.1 has shorter support than 5.2: its extended support ends in December 2027, and 5.2's in April 2028. The next long-term release, 6.2, is due in April 2027 with three years of security fixes. Django 6.1 is skipped, and the move is 5.2 to 6.2 a few weeks after 6.2 is released, once its first fixes are out.
+
+**Python stays on 3.12 until then.** Python 3.12 has security fixes until October 2028. Local development, CI and the API image all move together, so the change is made once, with the move to Django 6.2, which supports Python 3.12 to 3.15; the likely target is 3.14.
+
+**TypeScript stays on 5.9.** TypeScript 7 is a new compiler written in Go and has no API yet, which typescript-eslint and the Next.js build rely on. It is looked at again when both support it, probably by way of TypeScript 6.
+
+**Postgres stays on 17 locally until the Neon projects exist.** The local database should match the one the site uses, so the version is chosen when the Neon projects are created, and `docker-compose.yml` then moves to the same version.
+
+**Dependabot's Python updates are not merged as they are.** Dependabot compiles the requirements on Linux and drops packages that only Windows needs (`tzdata`, and `colorama` for pytest), so its pull requests pass in CI but break the hash-checked install on Windows. Its Python updates are redone on Windows with `pip-compile --upgrade-package`, and its own pull requests then close themselves. Updates that are skipped on purpose are told to Dependabot with `@dependabot ignore this minor version` or `ignore this major version`.
