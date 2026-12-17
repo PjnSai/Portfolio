@@ -337,8 +337,9 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements*.txt
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
-      - run: ruff check .
-      - run: ruff format --check .
+      # scripts/ has no settings of its own, so it uses the API's.
+      - run: ruff check --config pyproject.toml . ../scripts
+      - run: ruff format --check --config pyproject.toml . ../scripts
       # A block scalar, so YAML passes the backslashes to grep unchanged.
       - name: No raw SQL
         run: |
