@@ -15,6 +15,7 @@ Workflow CI (`.github/workflows/ci.yml`):
 - `e2e`
 - `lighthouse`
 - `api`
+- `pip-audit`
 - `secrets`
 - `images`
 
