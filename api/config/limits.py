@@ -137,7 +137,9 @@ EMAIL_DAILY_ALERT_AT = 50
 # Site builds
 
 # Builds a UTC month. Cloudflare Pages' free plan allows 500; this leaves room
-# for builds started from Cloudflare itself.
+# for builds started from Cloudflare itself. Staging and the live site share
+# the account, so an environment can lower this with the BUILD_MONTHLY_CAP
+# environment setting (settings.py), never raise it.
 BUILD_MONTHLY_CAP = 400
 # The most builds one UTC day can take, however much of the month is left.
 BUILD_DAILY_CEILING = 30

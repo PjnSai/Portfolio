@@ -52,6 +52,79 @@ def test_using_every_allowance_takes_exactly_the_monthly_cap(year, month):
     assert max(counts.values()) <= limits.BUILD_DAILY_CEILING
 
 
+MONTHS = [(2027, 2), (2028, 2), (2026, 4), (2026, 12)]
+# Staging's cap, and the smallest one an environment may set.
+LOWERED_CAPS = [40, 1]
+
+
+def every_day(year, month):
+    return range(1, calendar.monthrange(year, month)[1] + 1)
+
+
+def weeks_of(year, month):
+    days = calendar.monthrange(year, month)[1]
+    start = 1
+    for length in build_pacing.week_lengths(days, limits.BUILD_WEEKS_PER_MONTH):
+        yield range(start, start + length)
+        start += length
+
+
+@pytest.mark.parametrize(("year", "month"), MONTHS)
+@pytest.mark.parametrize("cap", LOWERED_CAPS)
+def test_a_lowered_cap_used_in_full_adds_up_to_exactly_that_cap(year, month, cap):
+    counts = {}
+    for day in every_day(year, month):
+        today = room(year, month, day, counts, cap=cap)
+        assert 0 <= today.left_today <= today.allowed_today <= cap
+        assert 0 <= today.left_month <= cap
+        counts[day] = today.allowed_today
+
+    for week in weeks_of(year, month):
+        assert 0 <= sum(counts[day] for day in week) <= cap
+    assert sum(counts.values()) == cap
+
+
+@pytest.mark.parametrize(("year", "month"), MONTHS)
+@pytest.mark.parametrize("cap", LOWERED_CAPS)
+@pytest.mark.parametrize(
+    "use",
+    [
+        lambda day, allowed: allowed // 2,
+        lambda day, allowed: allowed if day % 3 == 0 else 0,
+        lambda day, allowed: allowed if day >= 20 else 0,
+    ],
+    ids=["half of each day", "every third day", "only from the 20th"],
+)
+def test_a_lowered_cap_stays_in_bounds_however_it_is_used(year, month, cap, use):
+    counts = {}
+    for day in every_day(year, month):
+        today = room(year, month, day, counts, cap=cap)
+        assert 0 <= today.left_today <= today.allowed_today <= cap
+        assert 0 <= today.left_month <= cap
+        counts[day] = use(day, today.allowed_today)
+
+    for week in weeks_of(year, month):
+        assert 0 <= sum(counts[day] for day in week) <= cap
+    assert 0 <= sum(counts.values()) <= cap
+
+
+def test_the_first_week_of_a_thirty_day_month_at_a_cap_of_40():
+    counts = {}
+    first_week = []
+    for day in range(1, 8):
+        counts[day] = room(2026, 4, day, counts, cap=40).allowed_today
+        first_week.append(counts[day])
+
+    assert first_week == [2, 2, 2, 1, 1, 1, 1]
+    assert sum(first_week) == 10  # 40 over 4 weeks
+
+
+def test_a_count_over_a_lowered_cap_never_gives_a_negative_allowance():
+    over = room(2026, 4, 5, {1: 30, 2: 30}, cap=40)
+
+    assert (over.left_month, over.allowed_today, over.left_today) == (0, 0, 0)
+
+
 def test_the_worked_example_for_a_thirty_day_month():
     counts = {}
     first_week = [spend_the_day(2026, 4, day, counts) for day in range(1, 8)]

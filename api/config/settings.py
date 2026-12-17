@@ -195,8 +195,26 @@ NOTICE_EMAIL_DAILY_BUDGET = limits.NOTICE_EMAIL_DAILY_BUDGET
 EMAIL_DAILY_HARD_CAP = limits.EMAIL_DAILY_HARD_CAP
 EMAIL_DAILY_ALERT_AT = limits.EMAIL_DAILY_ALERT_AT
 
+
+def build_monthly_cap(value: str | None) -> int:
+    """The monthly build cap for this environment. Staging and the live site
+    share one Cloudflare account's builds, so an environment may lower the cap,
+    never raise it. Anything else stops start-up; the value is not echoed."""
+    if value is None:
+        return limits.BUILD_MONTHLY_CAP
+    if (
+        not re.fullmatch(r"[0-9]{1,9}", value)
+        or not 1 <= int(value) <= limits.BUILD_MONTHLY_CAP
+    ):
+        raise ImproperlyConfigured(
+            "BUILD_MONTHLY_CAP must be a whole number from 1 to "
+            f"{limits.BUILD_MONTHLY_CAP}"
+        )
+    return int(value)
+
+
 # Site builds (core.deploy, core.build_pacing).
-BUILD_MONTHLY_CAP = limits.BUILD_MONTHLY_CAP
+BUILD_MONTHLY_CAP = build_monthly_cap(os.environ.get("BUILD_MONTHLY_CAP"))
 BUILD_DAILY_CEILING = limits.BUILD_DAILY_CEILING
 BUILD_MIN_GAP_SECONDS = limits.BUILD_MIN_GAP_SECONDS
 BUILD_WEEKS_PER_MONTH = limits.BUILD_WEEKS_PER_MONTH
