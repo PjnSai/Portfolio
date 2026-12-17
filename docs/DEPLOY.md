@@ -519,7 +519,70 @@ also says which `sslmode` they use.
 
 ## 4 Redis
 
-To be written.
+The live site uses Upstash; staging uses Aiven's free Valkey, which works
+like Redis. Both are on free plans with no card. Redis holds only short-lived
+data (rate-limit counters, sign-in challenges): if it is lost, limits start
+again and the owner signs in to `/desk` again, nothing more.
+
+### 4.1 Live: Upstash
+
+1. A new Upstash account used only for this site, with two-factor sign-in. A
+   free account has one database and 500,000 commands a month, so other
+   projects must not share it. Never add a card: a payment method moves every
+   free database on the account to pay-as-you-go.
+2. Create a database: name `portfolio-live`, Regional, GCP `us-east4`
+   (N. Virginia), Free plan. Upstash offered GCP `us-central1`, GCP `us-east4`
+   and AWS `us-east-1`; `us-east4` is the closest to Cloud Run and stays on
+   Google's network.
+3. On the database page: TLS/SSL shows Enabled, and Eviction (in its
+   configuration) is off.
+
+The region is fixed per database. Moving it means deleting it, creating a new
+one and putting the new address in the secret (section 5).
+
+A free database with no requests for about 30 days is deleted, after warning
+emails at about 15 and 22 days (its data is backed up). A weekly scheduled
+visit keeps it in use (section 10). If a warning email arrives anyway, sign in
+to `/desk`.
+
+Upstash's console shows the address as `redis://`, for use with
+`redis-cli --tls`. The app chooses TLS from the address itself, so the secret
+holds it as `rediss://` (section 5). A `redis://` address fails to connect;
+it never sends anything unencrypted.
+
+### 4.2 Staging: Aiven Valkey
+
+1. An Aiven account, signed in with a Google account that has two-factor
+   sign-in. A new account starts a 30-day platform trial with credits: never
+   add billing details. Services running on trial credits stop when the trial
+   ends; the Free plan does not.
+2. Project `pjnsai-portfolio`. Project names are unique across Aiven, and a
+   project can be renamed only while it has no running services.
+3. Create service: Valkey, service tier Free, plan Free-1, cloud North
+   America, name `portfolio-staging` (a service name cannot be changed later).
+   Check that the monthly price says Free before creating.
+
+The free tier chooses the region itself: it gave `do-sfo` (San Francisco)
+twice, not New York. Each command from Cloud Run is then about 60 to 70 ms
+there and back, so staging is slower than the live site will be; the load
+test timings (section 7) are read with this in mind.
+
+Aiven may power off a free service that has been idle, after a notice. Power
+it on again before testing.
+
+Aiven's service URI already starts with `rediss://` and is used as it is
+(section 5).
+
+Staging runs Valkey 9.2, while local development and CI use Redis 7. Staging
+is where the app is proven on Valkey and over TLS.
+
+### 4.3 Checks
+
+- Upstash: `portfolio-live` on the Free plan in GCP `us-east4`, TLS/SSL
+  Enabled, Eviction off, no payment method on the account.
+- Aiven: `portfolio-staging` Running on Free-1, monthly price Free, no billing
+  details.
+- No address or password has been copied anywhere before section 5.
 
 ## 5 Secret values
 
