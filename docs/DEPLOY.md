@@ -77,6 +77,8 @@ instance, 256 MiB, no public callers, no retries (the budget sends repeated
 messages, so a later one tries again). Two settings control it: `SIMULATE`
 (`true` only logs what it would do) and `TARGET_PROJECT` (the project to
 unlink).
+The source is in `kill-switch/` (`main.py` and `requirements.txt`); the
+project is never written in the code.
 
 The account has two roles on the project and one on the function:
 
@@ -213,6 +215,29 @@ Keep only the five most recent old versions of each state file. Save this as
 gcloud storage buckets update gs://<TF_STATE_BUCKET> --lifecycle-file=lifecycle.json
 ```
 
+**First run only: an empty state.** The plan account can only read the
+bucket, so the first plan in CI fails while the bucket is empty: the first
+`terraform init` has to write the lock and an empty state. Do this once, in
+Cloud Shell, with a Terraform binary checked as in section 2.9:
+
+```sh
+mkdir /tmp/tf-first && cd /tmp/tf-first
+cat > main.tf <<'EOF'
+terraform {
+  backend "gcs" {
+    bucket = "<TF_STATE_BUCKET>"
+    prefix = "portfolio"
+  }
+}
+EOF
+terraform init
+gcloud storage ls gs://<TF_STATE_BUCKET>/portfolio/
+cd ~ && rm -rf /tmp/tf-first
+```
+
+The list should show `default.tfstate`. This is never needed again for this
+prefix.
+
 ### 2.4 Keyless GitHub sign-in
 
 Look up the repository's numeric IDs. They do not change if the repository
@@ -301,7 +326,7 @@ gcloud projects add-iam-policy-binding <PROJECT_ID> \
 
 gcloud iam service-accounts add-iam-policy-binding $APPLY_SA \
   --project=<PROJECT_ID> --role="roles/iam.workloadIdentityUser" \
-  --member="principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/subject/repo:<OWNER>/<REPO>:environment:infra"
+  --member="principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/subject/<SUBJECT_PREFIX>:environment:infra"
 ```
 
 The condition is read from a file because its expression contains commas,
@@ -313,6 +338,22 @@ The condition on `projectIamAdmin` means the apply account can grant or
 remove only those four roles on the project, never an owner or admin role.
 Its sign-in binding names the `infra` environment, so a job without that
 environment cannot act as it.
+
+`<SUBJECT_PREFIX>` depends on how the repository formats the subject of its
+GitHub tokens. Check it with:
+
+```sh
+curl -s https://api.github.com/repos/<OWNER>/<REPO>/actions/oidc/customization/sub
+```
+
+If `use_immutable_subject` is `true` (as it is for this repository), the
+subject carries the numeric IDs and the prefix is
+`repo:<OWNER>@<OWNER_ID>/<REPO>@<REPO_ID>`. Otherwise it is
+`repo:<OWNER>/<REPO>`. A binding in the wrong format makes sign-in fail with
+"Permission 'iam.serviceAccounts.getAccessToken' denied". Every later
+binding to an environment (the staging and production deploys) uses the
+same format. The plan account is bound on the repository name attribute,
+not the subject, so it is not affected.
 
 ### 2.6 The `infra` environment
 
