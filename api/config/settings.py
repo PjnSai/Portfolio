@@ -5,7 +5,9 @@ from urllib.parse import unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
-from config import limits
+from config import app_secrets, limits
+
+app_secrets.unpack()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
