@@ -604,6 +604,10 @@ refused.
 
 ## 7 Staging and its checks
 
+The staging API sets `BUILD_MONTHLY_CAP=40` and the live API leaves it
+unset (400), so the two together take at most 440 of the account's 500
+builds a month.
+
 To be written.
 
 ## 8 Backups
