@@ -436,7 +436,86 @@ Dependabot does not update Terraform; versions are changed only this way.
 
 ## 3 Neon databases
 
-To be written.
+Two Neon projects on the Free plan, with no card: `portfolio-live` for the
+site and `portfolio-staging` for tests. They are separate projects, not
+branches of one, because Neon's free compute (100 CU-hours a month) and
+storage (1 GB) are counted per project: load tests on staging cannot use up
+the live site's hours, and a staging login can never reach live data. Limits
+that matter are recorded in `docs/DECISIONS.md` (Free tiers for the deploy).
+
+### 3.1 Account
+
+Turn on two-factor sign-in for the Neon account, or for the Google or GitHub
+account used to sign in to Neon. No card is added; if a step asks for one,
+stop.
+
+### 3.2 The two projects
+
+Do this twice, first with the name `portfolio-live`, then `portfolio-staging`:
+
+1. New project, with that name.
+2. Postgres version: 18.
+3. Cloud provider AWS, region US East 1 (N. Virginia), next to Cloud Run in
+   `us-east1`.
+4. Database name `portfolio`, if the form asks for one. If it does not, the
+   default `neondb` stays; the name is only part of the connection address.
+5. Leave every optional extra off (Neon Auth, the Data API and anything else
+   offered).
+
+Neon never changes a project's major Postgres version. A later move to a
+newer one means a new project and a restore from backup (section 8).
+
+### 3.3 Compute size
+
+On each project: Branches, the default branch, its compute, Edit. Set the
+minimum and the maximum both to 0.25 CU. Sleeping after 5 minutes idle is
+fixed on the Free plan; keep it.
+
+100 CU-hours at 0.25 CU is about 400 awake hours a month, so nothing may wake
+the database on a timer: `/healthz` and uptime checks never touch it. Do not
+create extra branches; each branch's compute uses the same hours.
+
+### 3.4 Roles
+
+The login Neon creates with the project (shown on the project dashboard,
+usually `neondb_owner`) is an administrator: it is a member of
+`neon_superuser`. It is used only for setup from Cloud Shell, never by the
+API, a job or a backup.
+
+On each project, open the SQL Editor, choose the database from 3.2, paste the
+contents of `api/db/roles.sql` and run it. It creates `migrator` and `app_rw`
+without login and without a password, and is safe to run again. Check with:
+
+```sql
+SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname IN ('migrator', 'app_rw');
+```
+
+Both rows show `f`.
+
+The login users are not made here. They are made with SQL from Cloud Shell in
+section 5, so each password goes straight into Secret Manager without being
+typed or shown. Never make them in the Neon Console, because every role made
+there becomes an administrator, and never type a password into the SQL
+Editor, because it keeps a history of what was run. `api/db/grants.sql` runs
+after the first migration (section 7).
+
+### 3.5 Connection address
+
+Use each project's direct address, not the pooled one (the pooled host name
+has `-pooler` in it). The API runs as one Cloud Run instance with a few
+connections, so a pooler adds nothing. Note each project's host name; the
+full addresses, with a login and password, are made only in section 5, which
+also says which `sslmode` they use.
+
+### 3.6 Checks
+
+- Each project's settings show Postgres 18 and AWS US East 1.
+- Each default branch's compute is 0.25 to 0.25 CU, with no other branches.
+- The roles query in 3.4 shows `migrator` and `app_rw`, both `f`, on both
+  projects.
+- The Usage page is looked at again after the staging tests (section 7).
+- Neon's free 6-hour restore window only undoes very recent mistakes. The
+  backups are in section 8.
 
 ## 4 Redis
 
