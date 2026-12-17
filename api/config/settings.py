@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -19,10 +19,42 @@ def required_env(name: str) -> str:
     return value
 
 
-def database_from_url(url: str) -> dict:
+# Debian's bundle, named as a file: the libpq inside psycopg's wheel may not
+# find the system store when given "system".
+CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
+SSL_OPTIONS = {
+    None: {},
+    "require": {"sslmode": "require"},
+    "verify-full": {"sslmode": "verify-full", "sslrootcert": CA_BUNDLE},
+}
+
+
+def database_ssl(query: str, name: str, production: bool) -> dict:
+    """No query (local and CI), sslmode=require, or sslmode=verify-full, which
+    checks the certificate and host name. Errors never include the address."""
+    try:
+        pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=bool(query))
+    except ValueError:
+        raise ImproperlyConfigured(f"{name} has a query that cannot be read") from None
+    if len(pairs) > 1 or any(key != "sslmode" for key, _ in pairs):
+        raise ImproperlyConfigured(f"{name} may set only sslmode in its query")
+    mode = pairs[0][1] if pairs else None
+    if mode not in SSL_OPTIONS:
+        raise ImproperlyConfigured(f"{name} sslmode must be require or verify-full")
+    if production and mode != "verify-full":
+        raise ImproperlyConfigured(
+            f"{name} must end with ?sslmode=verify-full in production"
+        )
+    return dict(SSL_OPTIONS[mode])
+
+
+def database_from_url(
+    url: str, name: str = "DATABASE_URL", *, production: bool = False
+) -> dict:
     parts = urlsplit(url)
     if parts.scheme not in {"postgres", "postgresql"}:
-        raise ImproperlyConfigured("DATABASE_URL must be a postgres URL")
+        raise ImproperlyConfigured(f"{name} must be a postgres URL")
+    options = database_ssl(parts.query, name, production)
     config = {
         # django.db.backends.postgresql with one more try of a failed connection.
         "ENGINE": "config.database",
@@ -32,7 +64,6 @@ def database_from_url(url: str) -> dict:
         "HOST": parts.hostname or "",
         "PORT": str(parts.port or ""),
     }
-    options = {"sslmode": "require"} if "sslmode=require" in parts.query else {}
     # Long enough for a sleeping Neon database to wake, short enough that a
     # request fails well inside gunicorn's 30-second timeout after one retry.
     options["connect_timeout"] = 10
@@ -84,11 +115,17 @@ APPEND_SLASH = False
 
 DATABASES = {}
 if os.environ.get("DATABASE_URL"):
-    DATABASES["default"] = database_from_url(os.environ["DATABASE_URL"])
+    DATABASES["default"] = database_from_url(
+        os.environ["DATABASE_URL"], "DATABASE_URL", production=PRODUCTION
+    )
 # Set only for the privileged clean-up job (manage.py run_privileged_cleanup),
 # with a login that is a member of migrator. The web process never has it.
 if os.environ.get("CLEANUP_DATABASE_URL"):
-    DATABASES["cleanup"] = database_from_url(os.environ["CLEANUP_DATABASE_URL"])
+    DATABASES["cleanup"] = database_from_url(
+        os.environ["CLEANUP_DATABASE_URL"],
+        "CLEANUP_DATABASE_URL",
+        production=PRODUCTION,
+    )
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
