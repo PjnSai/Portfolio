@@ -448,7 +448,156 @@ To be written.
 
 ## 6 Cloudflare
 
-To be written.
+Everything here is on the Free plan and set up by hand in the Cloudflare
+dashboard. No Cloudflare API token is stored anywhere until the domain
+exists (section 6.7). Limits that matter are recorded in `docs/DECISIONS.md`
+(Free tiers for the deploy).
+
+Until the domain is bought, staging runs on the free `pages.dev` and
+`workers.dev` addresses. Access, the WAF and the rate-limit rule work on a
+domain only, so they are set up with it (sections 6.6 and 6.7); until then
+staging relies on the API's own limits and Cloud Run's single instance.
+
+### 6.1 Account
+
+- Free plan, no payment method.
+- Two-factor sign-in on.
+- Cloudflare's GitHub app is given access to this repository only, not to
+  all repositories.
+
+### 6.2 Turnstile
+
+Two widgets, one for staging and one for the live site, so a leaked staging
+key never works on the live site. Each lists only its own hostnames:
+
+| Widget | Hostnames |
+|---|---|
+| `portfolio-staging` | `staging.<PAGES_PROJECT>.pages.dev` (later `staging.<DOMAIN>`) |
+| `portfolio` | `<PAGES_PROJECT>.pages.dev` (later `<DOMAIN>`) |
+
+Mode: Managed. For each widget, the site key goes into the Pages settings
+(section 6.3, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) and the secret key into that
+environment's API secret as `TURNSTILE_SECRET_KEY` (section 5). The secret
+key is never written anywhere else.
+
+### 6.3 Pages project
+
+Workers & Pages, Create, Pages, Connect to Git, this repository:
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Framework preset | None |
+| Root directory | `web` |
+| Build command | `npm run build` |
+| Build output directory | `out` |
+
+Variables, set separately for Production and Preview (Preview is staging):
+
+| Name | Production | Preview |
+|---|---|---|
+| `NODE_VERSION` | `24` | `24` |
+| `API_BASE_URL` | the live Worker's address | the staging Worker's address |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | live widget's site key | staging widget's site key |
+| `NEXT_PUBLIC_PRIVACY_EMAIL` | the address for data requests | the same, or a test address |
+
+`API_BASE_URL` is an origin only (`https://...` with no path); the build
+refuses anything else. `HOME_JS_ALLOWED_KB` is added only if the home page
+script budget needs it, and never above the limit recorded in
+`docs/DECISIONS.md`.
+
+Branch control (Settings, Builds):
+
+- **Automatic production deployments: off.** The live site is built only
+  through its deploy hook (section 6.4), which the API calls and counts
+  against its monthly build cap. After a code change is merged, publish it
+  with "Build the site now" in /desk. The switch can be turned on again at
+  any time, but builds started by a push are not counted by the API, so turn
+  it off again afterwards.
+- **Preview branches: custom, `staging` only.** Pull request branches,
+  Dependabot's included, never start a build. Pushes to `staging` build the
+  staging site at `staging.<PAGES_PROJECT>.pages.dev`.
+
+Cloudflare's 500 builds a month are shared by the whole account, so the
+live and staging caps together stay below it, with room for builds started
+by hand or by a push to `staging` (section 7).
+
+### 6.4 Deploy hooks
+
+Settings, Builds, Deploy hooks: one hook for `main` and one for `staging`.
+A hook URL starts a build for anyone who has it, so it is a secret: it goes
+straight into that environment's API secret as `PAGES_DEPLOY_HOOK_URL`
+(section 5) and nowhere else. If one leaks, delete the hook, make a new one
+and update the secret.
+
+### 6.5 Workers
+
+Two Workers, one per environment, each in front of its own Cloud Run
+service and each signing in to Google as its own service account
+(`worker-invoker-staging` or `worker-invoker-prod`, made by Terraform in
+section 2). The code is in `worker/` and is pasted into the dashboard; the
+settings it needs are listed there. Until the domain exists, each Worker
+answers on its `workers.dev` address.
+
+The Worker's Google key is made, stored and swapped like this:
+
+1. In Cloud Shell, make a key for that environment's invoker account and
+   print it once:
+
+   ```sh
+   gcloud iam service-accounts keys create key.json \
+     --iam-account=worker-invoker-<ENV>@<PROJECT_ID>.iam.gserviceaccount.com
+   ```
+
+2. Paste the file's contents into the Worker's secret, then delete the file
+   at once (`rm key.json`).
+3. Check that the API answers through the Worker.
+4. Every 90 days, or at once if anything looks wrong: make a new key, paste
+   it, check, then delete the old key with
+   `gcloud iam service-accounts keys delete <OLD_KEY_ID> --iam-account=...`.
+   To cut a key off before deleting it:
+   `gcloud iam service-accounts keys disable <KEY_ID> --iam-account=...`.
+
+The invoker account can only call its own Cloud Run service, so a leaked key
+skips Cloudflare's rules but still meets the API's own limits, the single
+instance and the budget kill switch (section 1).
+
+### 6.6 Access (with the domain)
+
+Zero Trust, Access, Applications, Self-hosted, one application per
+environment, covering:
+
+- `<DOMAIN>/desk` and everything under it
+- `api.<DOMAIN>/api/v1/admin/` and everything under it
+
+(for staging, the same paths on `staging.<DOMAIN>` and
+`api.staging.<DOMAIN>`). Policy: allow one email address, your own, with a
+one-time PIN or your identity provider. Session duration: 24 hours.
+
+From each application, copy the team domain and the application audience
+(AUD) tag into that environment's API secret as `CF_ACCESS_TEAM_DOMAIN`,
+`CF_ACCESS_AUD` and `CF_ACCESS_EMAIL` (section 5). The API checks the Access
+token again itself, so a request that got past Access by mistake is still
+refused.
+
+### 6.7 Domain, WAF and rate limiting (with the domain)
+
+1. Buy the domain through Cloudflare's registrar and put the Pages project
+   on it (Custom domains), and `staging.<DOMAIN>` on the `staging` branch.
+2. Give each Worker its custom domain (`api.<DOMAIN>`,
+   `api.staging.<DOMAIN>`), update `API_BASE_URL` in Pages to match, and
+   turn off each Worker's `workers.dev` address, so nothing reaches the API
+   around the WAF and the rate-limit rule.
+3. Add both Turnstile widgets' new hostnames.
+4. Security, WAF, rate limiting rules: one rule (the Free plan's only one)
+   on requests whose host is an API host and whose path starts with
+   `/api/`, counted per IP address, blocking for the plan's fixed time. The
+   request count is set after the load test in section 7, low enough to
+   stop a flood and high enough that /desk never meets it.
+5. Security, Bots: Bot Fight Mode on.
+6. A cache purge token for the API: My Profile, API Tokens, a custom token
+   with only Zone, Cache Purge, on this zone only. It goes into the live API
+   secret as `CLOUDFLARE_PURGE_TOKEN`, with `CLOUDFLARE_ZONE_ID` (section 5).
 
 ## 7 Staging and its checks
 
