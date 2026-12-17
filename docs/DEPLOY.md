@@ -477,10 +477,10 @@ create extra branches; each branch's compute uses the same hours.
 
 ### 3.4 Roles
 
-The login Neon creates with the project (shown on the project dashboard,
-usually `neondb_owner`) is an administrator: it is a member of
-`neon_superuser`. It is used only for setup from Cloud Shell, never by the
-API, a job or a backup.
+The login Neon creates with the project (shown under Connect on the project
+dashboard; Neon names it after the database, so `portfolio_owner`) is an
+administrator: it is a member of `neon_superuser`. It is used only for setup
+from Cloud Shell, never by the API, a job or a backup.
 
 On each project, open the SQL Editor, choose the database from 3.2, paste the
 contents of `api/db/roles.sql` and run it. It creates `migrator` and `app_rw`
@@ -586,7 +586,131 @@ is where the app is proven on Valkey and over TLS.
 
 ## 5 Secret values
 
-To be written.
+Each environment has two secrets, made empty by Terraform (section 2):
+`api-staging` and `cleanup-staging`, `api-prod` and `cleanup-prod`. Each is
+readable only by its own Cloud Run account. A secret holds one small JSON
+object with every secret setting for that holder. Cloud Run passes it to the
+container as one setting, `APP_SECRETS`, and the API unpacks it when it
+starts. The API refuses to start if the JSON is not an object of text values,
+if it has a name the API does not know, or if a name in it is also set as an
+ordinary setting.
+
+All the values are made and uploaded by `scripts/make-secrets.py`, run in
+Cloud Shell. It asks for each pasted value with hidden typing, prints no
+secret, keeps nothing on disk and puts nothing in the shell history. It
+prints only the new version numbers.
+
+Do this for staging after the Cloudflare steps 6.1 to 6.4, so every value
+exists and each secret gets one version. For the live site, do it in
+section 9.
+
+### 5.1 What goes where
+
+API secret (`api-staging`, `api-prod`):
+
+| Name | Where it comes from |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Made by the script (random). |
+| `AUDIT_CHAIN_KEY` | Made by the script (random), once per environment. |
+| `DATABASE_URL` | Made by the script: login `app_a`, member of `app_rw`. |
+| `REDIS_URL` | Pasted: Upstash (live) or Aiven (staging), as `rediss://`. |
+| `TURNSTILE_SECRET_KEY` | Pasted: the widget's secret key (section 6.2). |
+| `RESEND_API_KEY` | Pasted: a sending-only Resend key for this environment. |
+| `PAGES_DEPLOY_HOOK_URL` | Pasted: the deploy hook (section 6.4). |
+| `CLOUDFLARE_PURGE_TOKEN` | Pasted, live only, once the domain exists (6.7). Left out until then. |
+
+Clean-up secret (`cleanup-staging`, `cleanup-prod`):
+
+| Name | Where it comes from |
+| --- | --- |
+| `CLEANUP_DATABASE_URL` | Made by the script: login `migrator_a`, member of `migrator`. |
+| `AUDIT_CHAIN_KEY` | The same value as in the API secret: the job checks the audit chain. |
+| `DJANGO_SECRET_KEY` | Made by the script (random, its own). The settings need one to start. |
+
+Everything else is not secret and is set as an ordinary Cloud Run setting by
+the deploy workflow (section 7): `SITE_ORIGIN`, `DJANGO_ALLOWED_HOSTS`, the
+`CF_ACCESS_*` settings, `NOTICE_EMAIL_FROM` and `NOTICE_EMAIL_TO`, the bucket
+names and `BUILD_MONTHLY_CAP`.
+
+`AUDIT_CHAIN_KEY` never changes once the audit log has entries: a new key
+would make the whole chain fail its check. The script refuses to change it.
+
+### 5.2 Database logins
+
+The script connects to Neon as the setup login (`portfolio_owner`, 3.4), using
+the project's direct host (3.5) and a full certificate check. For each login
+it makes a random password and sends Neon only its scrambled (SCRAM) form,
+the same thing `psql`'s `\password` command does, so the real password never
+reaches Neon, its logs or the screen. It then grants the login its role
+(`app_rw` or `migrator`). The addresses it builds end with
+`?sslmode=verify-full`, so the API checks Neon's certificate and host name.
+
+Logins come in pairs (`app_a` and `app_b`, `migrator_a` and `migrator_b`).
+Changing a database password makes the other login of the pair, so the
+running service keeps working on the old one until the new version is
+deployed and proven (5.5).
+
+### 5.3 Before running it
+
+1. Cloud Shell, in the project. Check the tools: `python3 --version` (3.10 or
+   newer) and `psql --version`. If `psql` is missing:
+   `sudo apt-get install -y postgresql-client` (Cloud Shell is reset after a
+   while, so this may be needed again).
+2. Get the script into Cloud Shell: clone the repository, or use Cloud
+   Shell's Upload for `scripts/make-secrets.py`. It needs nothing else.
+3. Have ready, in Neon, Aiven or Upstash, Cloudflare and Resend: the
+   project's direct host name, the `portfolio_owner` password, the Redis
+   address, the Turnstile secret key, the Resend key and the deploy hook.
+   Copy each one only when the script asks for it.
+
+### 5.4 First run
+
+```bash
+python3 scripts/make-secrets.py create staging
+```
+
+It refuses if either secret already has a version, so it can never replace
+an `AUDIT_CHAIN_KEY` by mistake. It checks each pasted value's form before
+anything is changed (for example `REDIS_URL` must start with `rediss://` and
+the hook must be a Cloudflare deploy hook), then makes the logins, then
+uploads both secrets. Write down the two version numbers it prints: the
+deploy workflow uses those exact numbers, never "latest" (section 7).
+
+If it stops after making the logins but before uploading, run it again: it
+sets new passwords on the same logins.
+
+### 5.5 Changing a value later
+
+```bash
+python3 scripts/make-secrets.py update staging api REDIS_URL
+```
+
+The last words name the secret (`api` or `cleanup`) and the values to
+change. It reads the current version, changes only those values, uploads a
+new version and prints its number. Nothing changes on the running service
+until a deploy uses the new number.
+
+Rules, so the free limit of 6 active versions is never passed:
+
+- Change one secret at a time.
+- Once the new version is deployed and proven, destroy the old one:
+  `gcloud secrets versions destroy <OLD_NUMBER> --secret=<SECRET_ID>`.
+- After a database password change, also drop the old login in the Neon SQL
+  Editor (no password involved): `DROP ROLE app_a;` (or whichever is no
+  longer in use).
+
+### 5.6 Checks
+
+- `gcloud secrets versions list api-staging` and
+  `gcloud secrets versions list cleanup-staging` each show one enabled
+  version.
+- In the Neon SQL Editor:
+  `SELECT r.rolname, m.rolname AS member_of FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member JOIN pg_roles m ON m.oid = a.roleid WHERE r.rolname IN ('app_a', 'migrator_a');`
+  shows `app_a` in `app_rw` and `migrator_a` in `migrator`, and nothing else.
+- No value was shown on screen, and `history` in Cloud Shell shows only the
+  commands above.
+- Whether the API really connects with these values is checked when staging
+  starts (section 7).
 
 ## 6 Cloudflare
 
