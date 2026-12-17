@@ -669,8 +669,8 @@ deployed and proven (5.5).
 python3 scripts/make-secrets.py create staging
 ```
 
-It refuses if either secret already has a version, so it can never replace
-an `AUDIT_CHAIN_KEY` by mistake. It checks each pasted value's form before
+It refuses if either secret already has an enabled version, so it can never
+replace an `AUDIT_CHAIN_KEY` by mistake. It checks each pasted value's form before
 anything is changed (for example `REDIS_URL` must start with `rediss://` and
 the hook must be a Cloudflare deploy hook), then makes the logins, then
 uploads both secrets. Write down the two version numbers it prints: the
