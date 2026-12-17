@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    // The Cloudflare Worker has no package of its own; its tests run here.
+    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx", "../worker/tests/**/*.test.ts"],
   },
 });

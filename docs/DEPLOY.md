@@ -539,6 +539,9 @@ section 2). The code is in `worker/` and is pasted into the dashboard; the
 settings it needs are listed there. Until the domain exists, each Worker
 answers on its `workers.dev` address.
 
+The Worker sends requests to the service's `run.app` address, so that host
+(without `https://`) must be in the environment's `DJANGO_ALLOWED_HOSTS`.
+
 The Worker's Google key is made, stored and swapped like this:
 
 1. In Cloud Shell, make a key for that environment's invoker account and
@@ -549,8 +552,8 @@ The Worker's Google key is made, stored and swapped like this:
      --iam-account=worker-invoker-<ENV>@<PROJECT_ID>.iam.gserviceaccount.com
    ```
 
-2. Paste the file's contents into the Worker's secret, then delete the file
-   at once (`rm key.json`).
+2. Paste the file's contents into the Worker's secret `INVOKER_KEY_JSON`,
+   then delete the file at once (`rm key.json`).
 3. Check that the API answers through the Worker.
 4. Every 90 days, or at once if anything looks wrong: make a new key, paste
    it, check, then delete the old key with
