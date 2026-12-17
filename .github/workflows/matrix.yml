@@ -34,7 +34,7 @@ jobs:
     # The same throwaway services as the web job in ci.yml.
     services:
       postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
