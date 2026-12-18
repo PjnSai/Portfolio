@@ -27,6 +27,14 @@ def failure(step, error):
     return CommandError(f"{step} failed ({found}). The service was not updated.")
 
 
+def _run_fixed(statement):
+    if statement not in (WHO, GRANTS.read_text(encoding="utf-8")):
+        raise ValueError("not a fixed statement")
+    with connections[ALIAS].cursor() as cursor:
+        cursor.execute(statement)
+        return cursor.fetchone() if cursor.description else None
+
+
 def applied(connection):
     return {
         f"{app}.{name}"
@@ -46,9 +54,7 @@ class Command(BaseCommand):
         grants = GRANTS.read_text(encoding="utf-8")
         connection = connections[ALIAS]
         try:
-            with connection.cursor() as cursor:
-                cursor.execute(WHO)
-                row = cursor.fetchone()
+            row = _run_fixed(WHO)
             before = applied(connection)
         except DatabaseError as error:
             raise failure(f"Connecting as {ROLE}", error) from None
@@ -66,8 +72,8 @@ class Command(BaseCommand):
         self.report(names)
 
         try:
-            with transaction.atomic(using=ALIAS), connection.cursor() as cursor:
-                cursor.execute(grants)
+            with transaction.atomic(using=ALIAS):
+                _run_fixed(grants)
         except DatabaseError as error:
             raise failure("Applying db/grants.sql", error) from None
         self.stdout.write("Applied db/grants.sql.")

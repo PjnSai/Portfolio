@@ -343,9 +343,10 @@ jobs:
       # A block scalar, so YAML passes the backslashes to grep unchanged.
       - name: No raw SQL
         run: |
-          # The one allowed line: the clean-up job's helper that switches the audit
-          # log trigger. A test checks that it is the only one.
-          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core | grep -vE '^core/privileged_cleanup\.py:[0-9]+:    with connections\[using\]\.cursor\(\) as cursor:$'
+          # The allowed lines: the clean-up job's helper that switches the audit
+          # log trigger, and the migration step's helper that runs its fixed role
+          # query and db/grants.sql. A test checks that they are the only ones.
+          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core | grep -vE '^core/privileged_cleanup\.py:[0-9]+:    with connections\[using\]\.cursor\(\) as cursor:$|^core/management/commands/deploy_migrate\.py:[0-9]+:    with connections\[ALIAS\]\.cursor\(\) as cursor:$'
       - run: pytest -q
 
   # Runs on main too, so an issue published after a pull request ran still
