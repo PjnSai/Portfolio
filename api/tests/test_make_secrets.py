@@ -1,7 +1,7 @@
 """scripts/make-secrets.py fills each environment's two secrets. It runs in
 Cloud Shell, so here gcloud and psql are replaced by a fake that records what
-the script sends them. The SCRAM verifier and the login SQL are checked
-against the test database."""
+the script sends them. The login SQL, and the scrambled form Postgres keeps of a
+plain password sent in it, are checked against the test database."""
 
 import ast
 import base64
@@ -10,7 +10,6 @@ import hmac
 import importlib.util
 import json
 import re
-import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +18,6 @@ from urllib.parse import unquote, urlsplit
 import psycopg
 import pytest
 from django.db import DatabaseError, connection, transaction
-from psycopg import sql
 
 from config import settings as api_settings
 from core import deploy
@@ -150,17 +148,37 @@ def login_of(url):
     return parts.username, unquote(parts.password)
 
 
-def verifiers_in(text):
-    return dict(re.findall(r"ALTER ROLE (\w+) WITH LOGIN PASSWORD '([^']+)'", text))
+def passwords_in(text):
+    """Each login's password in the SQL sent to psql. The ALTER ROLE and the
+    CREATE ROLE of one login must carry the same one."""
+    found = re.findall(
+        r"(ALTER|CREATE) ROLE (\w+) WITH LOGIN\b[^;]*?PASSWORD '([^']*)';", text
+    )
+    passwords = {}
+    for _, login, password in found:
+        assert passwords.setdefault(login, password) == password
+    assert sorted((login, kind) for kind, login, _ in found) == [
+        (login, kind) for login in sorted(passwords) for kind in ("ALTER", "CREATE")
+    ]
+    return passwords
 
 
-def matches(verifier, password):
-    head, server_key = verifier.rsplit(":", 1)
-    method, rest = head.split("$", 1)
-    count_salt, stored_key = rest.split("$")
+def scram_holds(stored, password):
+    """Whether Postgres's stored SCRAM-SHA-256 form (RFC 5802) is of this
+    password, worked out the way the server checks a login."""
+    method, rest = stored.split("$", 1)
+    count_salt, keys = rest.split("$")
     count, salt = count_salt.split(":")
-    again = ms.scram_verifier(password, salt=base64.b64decode(salt))
-    return method == "SCRAM-SHA-256" and count == "4096" and again == verifier
+    stored_key, server_key = (base64.b64decode(key) for key in keys.split(":"))
+    salted = hashlib.pbkdf2_hmac(
+        "sha256", password.encode(), base64.b64decode(salt), int(count)
+    )
+    client_key = hmac.new(salted, b"Client Key", "sha256").digest()
+    return (
+        method == "SCRAM-SHA-256"
+        and hashlib.sha256(client_key).digest() == stored_key
+        and hmac.new(salted, b"Server Key", "sha256").digest() == server_key
+    )
 
 
 # The script and the API agree.
@@ -197,38 +215,43 @@ def test_the_script_uses_the_standard_library_only():
     assert modules <= sys.stdlib_module_names
 
 
-# SCRAM, checked by Postgres itself.
+# Passwords: one shape, sent plain, kept scrambled by Postgres.
 
 
-def test_the_verifier_has_postgres_form():
-    verifier = ms.scram_verifier("password")
-    assert re.fullmatch(
-        r"SCRAM-SHA-256\$4096:[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{43}=:[A-Za-z0-9+/]{43}=",
-        verifier,
-    )
-    assert ms.scram_verifier("password") != verifier
+def test_new_passwords_always_have_the_shape_the_login_sql_takes():
+    assert ms.PASSWORD.pattern == r"[A-Za-z0-9_-]{43}"
+    made = {ms.new_password() for _ in range(2000)}
+    assert len(made) == 2000
+    for password in made:
+        assert ms.PASSWORD.fullmatch(password)
 
 
-def test_the_verifier_checks_the_rfc_7677_exchange():
-    """RFC 7677's example: password pencil, this salt, 4096 rounds. A server
-    holding only the verifier accepts the client's proof and gives the
-    signature the RFC shows."""
-    salt = base64.b64decode("W22ZaJ0SNY7soEsUEjb6gQ==")
-    verifier = ms.scram_verifier("pencil", salt=salt)
-    stored_key, server_key = (
-        base64.b64decode(part) for part in verifier.split("$")[2].split(":")
-    )
-    nonce = "rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0"
-    auth = (
-        "n=user,r=rOprNGfwEbeRWgbNEkqO,"
-        f"r={nonce},s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096,c=biws,r={nonce}"
-    ).encode()
-    proof = base64.b64decode("dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=")
-    client_signature = hmac.new(stored_key, auth, "sha256").digest()
-    client_key = bytes(a ^ b for a, b in zip(proof, client_signature, strict=True))
-    assert hashlib.sha256(client_key).digest() == stored_key
-    signature = base64.b64encode(hmac.new(server_key, auth, "sha256").digest())
-    assert signature == b"6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="
+SCRAM_LIKE = "SCRAM-SHA-256$4096:" + "A" * 22 + "==$" + "B" * 43 + "=:" + "C" * 43 + "="
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "a" * 21 + "'" + "a" * 21,
+        "a" * 21 + " " + "a" * 21,
+        "a" * 21 + "\\" + "a" * 21,
+        "a" * 21 + "$" + "a" * 21,
+        "a" * 21 + "\u00e9" + "a" * 21,
+        "a" * 42 + "\n",
+        "a" * 42,
+        "a" * 44,
+        "",
+        SCRAM_LIKE,
+    ],
+)
+def test_the_login_sql_refuses_a_password_of_any_other_shape(password):
+    good = ms.new_password()
+    for logins in [[("app_a", password)], [("app_a", good), ("migrator_a", password)]]:
+        with pytest.raises(ms.Stop) as refused:
+            ms.login_statements(logins)
+        message = str(refused.value)
+        assert good not in message
+        assert not password or password not in message
 
 
 def connect(db, **overrides):
@@ -244,28 +267,35 @@ def connect(db, **overrides):
 
 
 @pytest.mark.django_db
-def test_postgres_takes_the_verifier_and_lets_in_only_the_right_password():
+def test_postgres_keeps_the_plain_password_scrambled_and_lets_in_only_it(
+    no_login_roles,
+):
+    """The login SQL runs committed, so the login can then sign in."""
     db = connection.settings_dict
-    role = "scram_check_" + secrets.token_hex(6)
-    password = secrets.token_urlsafe(32)
-    verifier = ms.scram_verifier(password)
+    password, wrong = ms.new_password(), ms.new_password()
     admin = connect(db)
+    found = "SELECT FROM pg_roles WHERE rolname = 'app_rw'"
+    made_group = admin.execute(found).fetchone() is None
     try:
-        admin.execute(
-            sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
-                sql.Identifier(role), sql.Literal(verifier)
-            )
-        )
+        if made_group:
+            admin.execute("CREATE ROLE app_rw NOLOGIN")
+        admin.execute(ms.login_statements([("app_a", password)]))
         stored = admin.execute(
-            "SELECT rolpassword FROM pg_authid WHERE rolname = %s", [role]
+            "SELECT rolpassword FROM pg_authid WHERE rolname = 'app_a'"
         ).fetchone()[0]
-        assert stored == verifier
-        with connect(db, user=role, password=password) as signed_in:
-            assert signed_in.execute("SELECT current_user").fetchone() == (role,)
-        with pytest.raises(psycopg.OperationalError):
-            connect(db, user=role, password=password + "x").close()
+        assert stored.startswith("SCRAM-SHA-256$")
+        assert password not in stored
+        assert scram_holds(stored, password)
+        assert not scram_holds(stored, wrong)
+        with connect(db, user="app_a", password=password) as signed_in:
+            assert signed_in.execute("SELECT current_user").fetchone() == ("app_a",)
+        for refused in [wrong, password + "x", password[:-1]]:
+            with pytest.raises(psycopg.OperationalError):
+                connect(db, user="app_a", password=refused).close()
     finally:
-        admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+        admin.execute("DROP ROLE IF EXISTS app_a")
+        if made_group:
+            admin.execute("DROP ROLE IF EXISTS app_rw")
         admin.close()
 
 
@@ -302,8 +332,7 @@ def no_login_roles():
 @pytest.mark.django_db
 def test_the_login_sql_makes_then_resets_a_login_as_a_setup_login(no_login_roles):
     """Neon's setup login has CREATEROLE but is not a superuser."""
-    first = ms.scram_verifier("first")
-    second = ms.scram_verifier("second")
+    first, second = ms.new_password(), ms.new_password()
     with connection.cursor() as cursor:
         cursor.execute(ROLES_SQL.read_text())
         cursor.execute("CREATE ROLE setup_check CREATEROLE CREATEDB")
@@ -315,8 +344,13 @@ def test_the_login_sql_makes_then_resets_a_login_as_a_setup_login(no_login_roles
             cursor.execute(ms.login_statements([("app_a", second)]))
         finally:
             cursor.execute("RESET ROLE")
-        assert role_row(cursor, "app_a") == (True, False, False, False, True, second)
-        assert role_row(cursor, "migrator_b")[:5] == (True, False, False, False, True)
+        app_row = role_row(cursor, "app_a")
+        migrator_row = role_row(cursor, "migrator_b")
+        assert app_row[:5] == (True, False, False, False, True)
+        assert migrator_row[:5] == (True, False, False, False, True)
+        assert scram_holds(app_row[5], second)
+        assert not scram_holds(app_row[5], first)
+        assert scram_holds(migrator_row[5], first)
         assert groups_of(cursor, "app_a") == {"app_rw"}
         assert groups_of(cursor, "migrator_b") == {"migrator"}
 
@@ -333,15 +367,15 @@ def test_the_login_sql_makes_then_resets_a_login_as_a_setup_login(no_login_roles
 def test_the_login_sql_stops_on_a_login_with_more_rights(no_login_roles, extra):
     with connection.cursor() as cursor:
         cursor.execute(ROLES_SQL.read_text())
-        cursor.execute(ms.login_statements([("app_a", ms.scram_verifier("a"))]))
+        cursor.execute(ms.login_statements([("app_a", ms.new_password())]))
         cursor.execute(extra)
         with pytest.raises(DatabaseError), transaction.atomic():
-            cursor.execute(ms.login_statements([("app_a", ms.scram_verifier("b"))]))
+            cursor.execute(ms.login_statements([("app_a", ms.new_password())]))
 
 
 def test_the_login_sql_takes_only_the_fixed_logins():
     with pytest.raises(KeyError):
-        ms.login_statements([("portfolio_owner", ms.scram_verifier("a"))])
+        ms.login_statements([("portfolio_owner", ms.new_password())])
     with pytest.raises(ms.Stop):
         ms.login_statements([("app_a", "plain password")])
 
@@ -387,7 +421,7 @@ def test_create_builds_verify_full_addresses_for_the_a_logins(fake, answers):
         assert options["OPTIONS"]["sslmode"] == "verify-full"
 
 
-def test_create_makes_the_logins_with_verifiers_over_psql(fake, answers):
+def test_create_makes_the_logins_with_the_address_passwords_over_psql(fake, answers):
     assert run("create", "staging") == 0
     [call] = fake.psql
     env = call["env"]
@@ -402,13 +436,13 @@ def test_create_makes_the_logins_with_verifiers_over_psql(fake, answers):
     text = call["input"]
     assert "GRANT app_rw TO app_a;" in text
     assert "GRANT migrator TO migrator_a;" in text
-    verifiers = verifiers_in(text)
-    assert set(verifiers) == {"app_a", "migrator_a"}
     api_login = login_of(fake.json("api-staging")["DATABASE_URL"])
     cleanup_login = login_of(fake.json("cleanup-staging")["CLEANUP_DATABASE_URL"])
-    for login, password in [api_login, cleanup_login]:
-        assert matches(verifiers[login], password)
-        assert password not in text
+    assert passwords_in(text) == dict([api_login, cleanup_login])
+    assert api_login[0] == "app_a"
+    assert cleanup_login[0] == "migrator_a"
+    for _, password in [api_login, cleanup_login]:
+        assert ms.PASSWORD.fullmatch(password)
     assert OWNER_PASSWORD not in text
 
 
@@ -482,7 +516,7 @@ def every_secret(fake, answers):
             if name.endswith("DATABASE_URL"):
                 found.append(login_of(value)[1])
     for call in fake.psql:
-        found += verifiers_in(call["input"]).values()
+        found += passwords_in(call["input"]).values()
     return found
 
 
@@ -616,6 +650,16 @@ def test_a_failed_login_step_uploads_nothing(fake, answers, capsys):
     err = capsys.readouterr().err
     assert "database logins" in err
     assert "roles.sql" in err
+
+
+def test_a_neon_refusal_says_nothing_was_changed(fake, answers, capsys):
+    fake.fail = ("psql", "psql:<stdin>:45: ERROR:  XX000\n")
+    assert run("create", "staging") != 0
+    assert fake.uploaded == {}
+    err = capsys.readouterr().err
+    assert "database logins" in err
+    assert "Neon refused" in err
+    assert "nothing was changed" in err
 
 
 def test_a_failed_gcloud_call_names_the_step(fake, answers, capsys):
@@ -764,8 +808,8 @@ def test_update_of_the_api_address_swaps_to_the_other_login(
     [call] = stored.psql
     assert call["env"]["PGHOST"] == HOST
     assert call["env"]["PGPASSWORD"] == OWNER_PASSWORD
-    assert set(verifiers_in(call["input"])) == {new}
-    assert matches(verifiers_in(call["input"])[new], password)
+    assert passwords_in(call["input"]) == {new: password}
+    assert ms.PASSWORD.fullmatch(password)
     assert f"GRANT app_rw TO {new};" in call["input"]
     out, err = capsys.readouterr()
     assert f"DROP ROLE {old};" in out
@@ -785,7 +829,9 @@ def test_update_of_the_cleanup_address_swaps_to_the_other_login(
     secret_id = {"staging": "cleanup-staging", "live": "cleanup-prod"}[env]
     assert run("update", env, "cleanup", "CLEANUP_DATABASE_URL") == 0
     values = stored.json(secret_id)
-    assert login_of(values["CLEANUP_DATABASE_URL"])[0] == new
+    login, password = login_of(values["CLEANUP_DATABASE_URL"])
+    assert login == new
+    assert passwords_in(stored.psql[0]["input"]) == {new: password}
     assert values["AUDIT_CHAIN_KEY"] == current_cleanup()["AUDIT_CHAIN_KEY"]
     assert f"GRANT migrator TO {new};" in stored.psql[0]["input"]
     assert f"DROP ROLE {old};" in capsys.readouterr().out

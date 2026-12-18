@@ -13,10 +13,7 @@ and errors name the step, never a value.
 """
 
 import argparse
-import base64
 import getpass
-import hashlib
-import hmac
 import json
 import os
 import re
@@ -69,9 +66,9 @@ SQL_NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 SHOWABLE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 HOST = re.compile(rf"{LABEL}(?:\.{LABEL})+")
-B64 = r"[A-Za-z0-9+/]+={0,2}"
-VERIFIER = re.compile(rf"SCRAM-SHA-256\$4096:{B64}\${B64}:{B64}")
-ITERATIONS = 4096
+# What new_password() makes: secrets.token_urlsafe(32), 256 random bits. The
+# login SQL takes only this shape, so the password needs no quoting there.
+PASSWORD = re.compile(r"[A-Za-z0-9_-]{43}")
 VERSION = re.compile(r"/versions/([0-9]+)\s*")
 
 # What a Postgres error code from the login step most likely means.
@@ -82,6 +79,7 @@ SQL_ERRORS = {
         "a login already exists with more rights than it should have; drop it"
         " in the Neon SQL Editor and run this again"
     ),
+    "XX000": "Neon refused the change, so it was rolled back and nothing was changed",
 }
 
 
@@ -192,41 +190,30 @@ def new_password() -> str:
     return secrets.token_urlsafe(32)
 
 
-def scram_verifier(password: str, salt: bytes | None = None) -> str:
-    """Postgres's stored form of a SCRAM-SHA-256 password, made here so the
-    password itself never reaches the server."""
-    salt = secrets.token_bytes(16) if salt is None else salt
-    salted = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, ITERATIONS)
-    client_key = hmac.new(salted, b"Client Key", hashlib.sha256).digest()
-    stored_key = hashlib.sha256(client_key).digest()
-    server_key = hmac.new(salted, b"Server Key", hashlib.sha256).digest()
-
-    def b64(data: bytes) -> str:
-        return base64.b64encode(data).decode("ascii")
-
-    return f"SCRAM-SHA-256${ITERATIONS}:{b64(salt)}${b64(stored_key)}:{b64(server_key)}"
-
-
 def login_statements(logins: list[tuple[str, str]]) -> str:
     """SQL that makes each login, or sets its password if it exists, and
     grants its group role. A login with any other right or role stops it.
 
+    Neon takes only plain passwords and stores them scrambled, so each password
+    is sent as it is, and only in the shape new_password() makes.
+
     The attributes are set only when the login is made: Postgres lets only a
     superuser name SUPERUSER or NOSUPERUSER in ALTER ROLE, and Neon's setup
     login is not one."""
+    for _, password in logins:
+        if not PASSWORD.fullmatch(password):
+            raise Stop("A new database password was not in the expected form")
     parts = []
-    for login, verifier in logins:
+    for login, password in logins:
         group = GROUP_OF[login]
-        if not VERIFIER.fullmatch(verifier):
-            raise Stop("A password verifier was not in SCRAM form")
         parts.append(
             f"""DO $login$
 BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = '{login}') THEN
-        ALTER ROLE {login} WITH LOGIN PASSWORD '{verifier}';
+        ALTER ROLE {login} WITH LOGIN PASSWORD '{password}';
     ELSE
         CREATE ROLE {login} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
-            PASSWORD '{verifier}';
+            PASSWORD '{password}';
     END IF;
     IF EXISTS (
         SELECT FROM pg_roles
@@ -244,7 +231,7 @@ BEGIN
 END
 $login$;
 GRANT {group} TO {login};
-"""  # noqa: S608 - names from a fixed set, verifier checked above.
+"""  # noqa: S608 - names from a fixed set, password shape checked above.
         )
     return "".join(parts)
 
@@ -327,11 +314,10 @@ class Database:
             PGSSLROOTCERT=CA_BUNDLE,
             PGCONNECT_TIMEOUT="30",
         )
-        made = [(login, scram_verifier(password)) for login, password in logins]
         child(
             "Making the database logins",
             [program("psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1"],
-            stdin=psql_script(made),
+            stdin=psql_script(logins),
             env=env,
             detail=psql_detail,
         )

@@ -639,9 +639,11 @@ would make the whole chain fail its check. The script refuses to change it.
 
 The script connects to Neon as the setup login (`portfolio_owner`, 3.4), using
 the project's direct host (3.5) and a full certificate check. For each login
-it makes a random password and sends Neon only its scrambled (SCRAM) form,
-the same thing `psql`'s `\password` command does, so the real password never
-reaches Neon, its logs or the screen. It then grants the login its role
+it makes a random password and sends it to Neon over that connection, the
+one that checks Neon's certificate, because Neon accepts only plain passwords
+and stores them scrambled. The password is never shown on screen or kept on
+disk: it goes only to Neon, and into Secret Manager inside the address. It
+then grants the login its role
 (`app_rw` or `migrator`). The addresses it builds end with
 `?sslmode=verify-full`, so the API checks Neon's certificate and host name.
 
