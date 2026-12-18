@@ -1,6 +1,7 @@
 """Production refuses to start with a Turnstile check that is not real.
 
-Production is a Cloud Run container, which always has K_SERVICE set. The
+Production is a Cloud Run container: a service has K_SERVICE set, a job has
+CLOUD_RUN_JOB. The
 settings are loaded in a fresh interpreter, as gunicorn loads them at start.
 """
 
@@ -28,7 +29,7 @@ def load_settings(**env):
     clean = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("K_", "TURNSTILE_", "DJANGO_SETTINGS"))
+        if not key.startswith(("K_", "CLOUD_RUN_", "TURNSTILE_", "DJANGO_SETTINGS"))
     }
     clean.update(
         {
@@ -129,6 +130,32 @@ def test_a_job_starts_with_only_the_cleanup_database():
     result = load_settings(
         CLOUD_RUN_JOB="migrate-staging",
         DATABASE_URL=None,
+        CLEANUP_DATABASE_URL=VERIFIED_DB.replace("app_a", "migrator_a"),
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("query", ["", "?sslmode=require", "?sslmode=disable"])
+def test_a_job_refuses_a_cleanup_database_without_a_full_certificate_check(query):
+    result = load_settings(
+        CLOUD_RUN_JOB="migrate-staging",
+        DATABASE_URL=None,
+        TURNSTILE_SECRET_KEY=None,
+        CLEANUP_DATABASE_URL=DB.replace("app_a", "migrator_a") + query,
+    )
+    assert result.returncode != 0
+    assert "ImproperlyConfigured" in result.stderr
+    assert "CLEANUP_DATABASE_URL" in result.stderr
+    assert "verify-full" in result.stderr
+    assert DB_PASSWORD not in result.stderr
+    assert "ep-example.neon.test" not in result.stderr
+
+
+def test_a_job_starts_without_turnstile_or_its_own_database():
+    result = load_settings(
+        CLOUD_RUN_JOB="migrate-staging",
+        DATABASE_URL=None,
+        TURNSTILE_SECRET_KEY=None,
         CLEANUP_DATABASE_URL=VERIFIED_DB.replace("app_a", "migrator_a"),
     )
     assert result.returncode == 0, result.stderr

@@ -71,9 +71,13 @@ def database_from_url(
     return config
 
 
-# Cloud Run sets K_SERVICE in every container it starts. Nothing else here does,
-# and local mode refuses to start with it set (devmode.guards).
-PRODUCTION = bool(os.environ.get("K_SERVICE"))
+# Cloud Run sets K_SERVICE in a service's containers and CLOUD_RUN_JOB in a
+# job's. Nothing else here sets either, and local mode refuses to start with
+# them set (devmode.guards). Jobs start with only CLEANUP_DATABASE_URL, so the
+# checks that need the web service's own values use CLOUD_RUN_SERVICE.
+CLOUD_RUN_SERVICE = bool(os.environ.get("K_SERVICE"))
+CLOUD_RUN_JOB = bool(os.environ.get("CLOUD_RUN_JOB"))
+PRODUCTION = CLOUD_RUN_SERVICE or CLOUD_RUN_JOB
 
 SECRET_KEY = required_env("DJANGO_SECRET_KEY")
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
@@ -118,7 +122,7 @@ if os.environ.get("DATABASE_URL"):
     DATABASES["default"] = database_from_url(
         os.environ["DATABASE_URL"], "DATABASE_URL", production=PRODUCTION
     )
-elif PRODUCTION:
+elif CLOUD_RUN_SERVICE:
     raise ImproperlyConfigured("DATABASE_URL is not set")
 # Set only for the jobs that act as the table owner: the deploy's migrations
 # (manage.py deploy_migrate) and the privileged clean-up (manage.py
@@ -220,9 +224,9 @@ def turnstile_problems(secret: str, verifier: str) -> list[str]:
     return problems
 
 
-# Production refuses to start, rather than refuse every form later or accept
-# them unchecked.
-if PRODUCTION and (
+# The web service refuses to start, rather than refuse every form later or
+# accept them unchecked. Jobs take no forms and have no Turnstile key.
+if CLOUD_RUN_SERVICE and (
     problems := turnstile_problems(TURNSTILE_SECRET_KEY, TURNSTILE_VERIFIER)
 ):
     raise ImproperlyConfigured("; ".join(problems))

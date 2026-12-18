@@ -21,8 +21,8 @@ DUMMY_TURNSTILE_SECRETS = frozenset(
     }
 )
 # Set only for production: Cloudflare, Cloud Storage and Resend credentials or
-# names, the notice email addresses, and the variables Cloud Run sets in every
-# container.
+# names, the notice email addresses, and the variables Cloud Run sets in a
+# service's containers (K_*) and in a job's (CLOUD_RUN_*).
 PRODUCTION_NAMES = (
     "CLOUDFLARE_PURGE_TOKEN",
     "CLOUDFLARE_ZONE_ID",
@@ -35,6 +35,11 @@ PRODUCTION_NAMES = (
     "K_SERVICE",
     "K_REVISION",
     "K_CONFIGURATION",
+    "CLOUD_RUN_JOB",
+    "CLOUD_RUN_EXECUTION",
+    "CLOUD_RUN_TASK_INDEX",
+    "CLOUD_RUN_TASK_ATTEMPT",
+    "CLOUD_RUN_TASK_COUNT",
 )
 DEV_CHOICES = {
     "MEDIA_STORAGE": "local",

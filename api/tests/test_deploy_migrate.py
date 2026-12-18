@@ -281,7 +281,9 @@ def test_a_job_with_only_the_cleanup_connection_gets_a_dummy_default():
             "DJANGO_SECRET_KEY": "x" * 50,
             "AUDIT_CHAIN_KEY": "y" * 32,
             "CLOUD_RUN_JOB": "migrate-staging",
-            "CLEANUP_DATABASE_URL": "postgres://cleaner:not-a-secret@db.example/p",
+            "CLEANUP_DATABASE_URL": (
+                "postgres://cleaner:not-a-secret@db.example/p?sslmode=verify-full"
+            ),
         }
     )
     result = subprocess.run(  # noqa: S603 - fixed interpreter and arguments.
