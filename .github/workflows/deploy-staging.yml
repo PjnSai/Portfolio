@@ -1,0 +1,170 @@
+name: Deploy staging
+
+# Started by hand from main. To deploy on every merge instead, add
+# `push: branches: [main]` under `on:`; nothing below depends on the trigger.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Memory for the API service. Starts at 512Mi; set from the peak measured in
+  # the staging load test.
+  API_MEMORY: 512Mi
+  REGION: us-east1
+  SERVICE: api-staging
+  MIGRATE_JOB: migrate-staging
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  GCP_PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+  API_SECRET_VERSION: ${{ vars.API_SECRET_VERSION }}
+  CLEANUP_SECRET_VERSION: ${{ vars.CLEANUP_SECRET_VERSION }}
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: deploy-staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the settings are present
+        env:
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+          SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+          NOTICE_EMAIL_FROM: ${{ vars.NOTICE_EMAIL_FROM }}
+          NOTICE_EMAIL_TO: ${{ secrets.NOTICE_EMAIL_TO }}
+          GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
+          GCS_CV_BUCKET: ${{ vars.GCS_CV_BUCKET }}
+        run: |
+          status=0
+          for name in GCP_PROJECT_ID GCP_PROJECT_NUMBER GCP_DEPLOY_SA API_SECRET_VERSION \
+            CLEANUP_SECRET_VERSION SITE_ORIGIN NOTICE_EMAIL_FROM NOTICE_EMAIL_TO \
+            GCS_MEDIA_BUCKET GCS_CV_BUCKET; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name is not set in the deploy-staging environment."
+              status=1
+            fi
+          done
+          for name in GCP_PROJECT_NUMBER API_SECRET_VERSION CLEANUP_SECRET_VERSION; do
+            if [ -n "${!name:-}" ] && ! [[ "${!name}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::$name must be a number."
+              status=1
+            fi
+          done
+          exit $status
+
+      - name: Build the API image
+        run: docker build -t portfolio-api:deploy api
+
+      - name: Image vulnerabilities, HIGH or CRITICAL with a fix
+        run: |
+          bash .github/scripts/trivy.sh image --scanners vuln --severity HIGH,CRITICAL \
+            --ignore-unfixed --ignorefile /src/.trivyignore --exit-code 1 portfolio-api:deploy
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Push the image
+        id: image
+        run: |
+          repository="$REGION-docker.pkg.dev/$GCP_PROJECT_ID/portfolio/api"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker tag portfolio-api:deploy "$repository:staging-$GITHUB_SHA"
+          docker push --quiet "$repository:staging-$GITHUB_SHA"
+          pushed=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+            portfolio-api:deploy | grep -F "$repository@sha256:" | head -n 1)
+          if ! [[ "$pushed" =~ @sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The pushed image digest could not be read."
+            exit 1
+          fi
+          echo "ref=$pushed" >> "$GITHUB_OUTPUT"
+          echo "digest=${pushed#*@}" >> "$GITHUB_OUTPUT"
+
+      - name: Update the migration job
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          gcloud run jobs deploy "$MIGRATE_JOB" \
+            --project "$GCP_PROJECT_ID" --region "$REGION" --quiet \
+            --image "$IMAGE" \
+            --service-account "run-cleanup-staging@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
+            --set-secrets "APP_SECRETS=cleanup-staging:$CLEANUP_SECRET_VERSION" \
+            --command python --args manage.py,deploy_migrate \
+            --tasks 1 --parallelism 1 --max-retries 0 --task-timeout 10m \
+            --cpu 1 --memory 512Mi
+
+      - name: Run the migrations
+        id: migrate
+        run: |
+          execution=$(gcloud run jobs execute "$MIGRATE_JOB" \
+            --project "$GCP_PROJECT_ID" --region "$REGION" --wait --quiet \
+            --format 'value(metadata.name)')
+          echo "execution=$execution" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the API service
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+          NOTICE_EMAIL_FROM: ${{ vars.NOTICE_EMAIL_FROM }}
+          NOTICE_EMAIL_TO: ${{ secrets.NOTICE_EMAIL_TO }}
+          GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
+          GCS_CV_BUCKET: ${{ vars.GCS_CV_BUCKET }}
+        run: |
+          settings="$RUNNER_TEMP/api-settings.json"
+          trap 'rm -f "$settings"' EXIT
+          umask 077
+          # The Worker calls the service's deterministic run.app address.
+          DJANGO_ALLOWED_HOSTS="$SERVICE-$GCP_PROJECT_NUMBER.$REGION.run.app" \
+            jq -n '{
+              SITE_ORIGIN: env.SITE_ORIGIN,
+              DJANGO_ALLOWED_HOSTS: env.DJANGO_ALLOWED_HOSTS,
+              MEDIA_STORAGE: "gcs",
+              GCS_MEDIA_BUCKET: env.GCS_MEDIA_BUCKET,
+              GCS_CV_BUCKET: env.GCS_CV_BUCKET,
+              NOTIFIERS: "core.notify.ResendNotifier",
+              NOTICE_EMAIL_FROM: env.NOTICE_EMAIL_FROM,
+              NOTICE_EMAIL_TO: env.NOTICE_EMAIL_TO,
+              SITE_DEPLOYER: "core.deploy.PagesDeployer",
+              BUILD_MONTHLY_CAP: "40"
+            }' > "$settings"
+          gcloud run deploy "$SERVICE" \
+            --project "$GCP_PROJECT_ID" --region "$REGION" --quiet \
+            --image "$IMAGE" \
+            --service-account "run-api-staging@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
+            --no-allow-unauthenticated --ingress all \
+            --min-instances 0 --max-instances 1 --concurrency 8 \
+            --cpu 1 --cpu-throttling --memory "$API_MEMORY" \
+            --set-secrets "APP_SECRETS=api-staging:$API_SECRET_VERSION" \
+            --env-vars-file "$settings"
+
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+          EXECUTION: ${{ steps.migrate.outputs.execution }}
+        run: |
+          revision=$(gcloud run services describe "$SERVICE" \
+            --project "$GCP_PROJECT_ID" --region "$REGION" \
+            --format 'value(status.latestReadyRevisionName)')
+          {
+            echo '## Staging deploy'
+            echo "- Image digest: \`$DIGEST\`"
+            echo "- Migration job execution: \`$EXECUTION\`, succeeded"
+            echo "- Service revision: \`$revision\`"
+          } >> "$GITHUB_STEP_SUMMARY"
