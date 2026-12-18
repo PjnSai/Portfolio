@@ -492,12 +492,30 @@ SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname IN ('migrator', 'app_rw'
 
 Both rows show `f`.
 
+Then, in the same editor and on the same database, paste the contents of
+`api/db/grants-schema.sql` and run it. It holds no secret. It takes the
+default rights on the `public` schema away from every login, lets `migrator`
+create tables there and lets `app_rw` use them; it is safe to run again. It
+must run here, as `portfolio_owner`, because the schema belongs to the
+database's owner. Check with:
+
+```sql
+SELECT nspacl FROM pg_namespace WHERE nspname = 'public';
+```
+
+The answer lists `migrator=UC`, `app_rw=U` and `pg_database_owner=UC`, and no
+entry starting with `=`.
+
 The login users are not made here. They are made with SQL from Cloud Shell in
 section 5, so each password goes straight into Secret Manager without being
 typed or shown. Never make them in the Neon Console, because every role made
 there becomes an administrator, and never type a password into the SQL
-Editor, because it keeps a history of what was run. `api/db/grants.sql` runs
-after the first migration (section 7).
+Editor, because it keeps a history of what was run.
+
+`api/db/grants.sql`, the rights on each table, is not run here. The tables
+belong to `migrator`, and `portfolio_owner` can grant `migrator` to others but
+cannot act as it. The deploy runs the file as `migrator` after every
+migration (section 7).
 
 ### 3.5 Connection address
 
@@ -512,7 +530,7 @@ also says which `sslmode` they use.
 - Each project's settings show Postgres 18 and AWS US East 1.
 - Each default branch's compute is 0.25 to 0.25 CU, with no other branches.
 - The roles query in 3.4 shows `migrator` and `app_rw`, both `f`, on both
-  projects.
+  projects, and the schema query shows no entry starting with `=`.
 - The Usage page is looked at again after the staging tests (section 7).
 - Neon's free 6-hour restore window only undoes very recent mistakes. The
   backups are in section 8.

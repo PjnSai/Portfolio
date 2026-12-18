@@ -637,8 +637,8 @@ def test_a_chain_from_seq_one_is_checked_as_before():
 
 def set_up_roles():
     with connection.cursor() as cursor:
-        cursor.execute((SQL / "roles.sql").read_text())
-        cursor.execute((SQL / "grants.sql").read_text())
+        for name in ("roles.sql", "grants-schema.sql", "grants.sql"):
+            cursor.execute((SQL / name).read_text())
 
 
 @pytest.fixture
@@ -747,7 +747,8 @@ def test_with_the_optional_grants_the_app_role_does_r4_and_r6_only(optional_gran
 def test_the_optional_grants_are_not_in_grants_sql():
     code = "\n".join(
         line
-        for line in (SQL / "grants.sql").read_text().splitlines()
+        for name in ("grants-schema.sql", "grants.sql")
+        for line in (SQL / name).read_text().splitlines()
         if not line.lstrip().startswith("--")
     )
     deletes = [statement for statement in code.split(";") if "DELETE" in statement]

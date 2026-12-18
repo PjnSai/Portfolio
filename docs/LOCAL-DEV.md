@@ -54,7 +54,7 @@ Real: the passkey sign-in (your browser or Windows asks you to confirm), session
 What it does, in order (it prints each step before it does it):
 
 1. Reads whether Docker is running and whether the two containers are up; starts them with `docker start` if they are stopped.
-2. The first time only, creates the database `portfolio_dev` in the Postgres container, applies the migrations and `db/roles.sql` and `db/grants.sql`, and adds the SAMPLE content. An existing `portfolio_dev` is left as it is.
+2. The first time only, creates the database `portfolio_dev` in the Postgres container, applies `db/roles.sql` and `db/grants-schema.sql`, then the migrations, then `db/grants.sql`, and adds the SAMPLE content. An existing `portfolio_dev` is left as it is.
 3. Starts the API on http://127.0.0.1:8000 in a hidden window and writes a new set-up token to `api\.devmode\bootstrap-token`.
 4. Builds the public site into `web\out` from the API (a minute or two), then serves it on http://localhost:3000.
 5. Prints the addresses and the set-up token.

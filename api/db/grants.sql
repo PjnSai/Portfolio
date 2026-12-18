@@ -1,14 +1,13 @@
--- Least-privilege grants. Run as a superuser after roles.sql and after every
--- migration that adds a table. Safe to run again.
+-- Least-privilege table rights. Run after every migration by the table owner:
+-- the deploy's migration job, acting as migrator, runs it in one transaction
+-- right after the migrations (manage.py deploy_migrate). A superuser may run
+-- it too. Safe to run again. The schema rights are in grants-schema.sql, run
+-- once before the first migration.
 --
 -- Tables are listed by name on purpose: a new table gets no access until it is
 -- added here, and django_migrations is never readable by the app.
 
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, app_rw;
-
-GRANT USAGE, CREATE ON SCHEMA public TO migrator;
-GRANT USAGE ON SCHEMA public TO app_rw;
 
 -- Content the admin edits. Projects, experience, skills and the rest are
 -- rows in section_items.
