@@ -115,6 +115,25 @@ def test_production_starts_with_both_databases_fully_checked():
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize("cleanup", [None, VERIFIED_DB.replace("app_a", "migrator_a")])
+def test_production_refuses_to_start_without_its_own_database(cleanup):
+    result = load_settings(
+        K_SERVICE="portfolio-api", DATABASE_URL=None, CLEANUP_DATABASE_URL=cleanup
+    )
+    assert result.returncode != 0
+    assert "ImproperlyConfigured: DATABASE_URL is not set" in result.stderr
+    assert DB_PASSWORD not in result.stderr
+
+
+def test_a_job_starts_with_only_the_cleanup_database():
+    result = load_settings(
+        CLOUD_RUN_JOB="migrate-staging",
+        DATABASE_URL=None,
+        CLEANUP_DATABASE_URL=VERIFIED_DB.replace("app_a", "migrator_a"),
+    )
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize("query", ["", "?sslmode=require", "?sslmode=verify-full"])
 def test_outside_production_each_allowed_sslmode_still_loads(query):
     result = load_settings(DATABASE_URL=DB + query, CLEANUP_DATABASE_URL=DB + query)

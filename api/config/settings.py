@@ -118,14 +118,28 @@ if os.environ.get("DATABASE_URL"):
     DATABASES["default"] = database_from_url(
         os.environ["DATABASE_URL"], "DATABASE_URL", production=PRODUCTION
     )
-# Set only for the privileged clean-up job (manage.py run_privileged_cleanup),
-# with a login that is a member of migrator. The web process never has it.
+elif PRODUCTION:
+    raise ImproperlyConfigured("DATABASE_URL is not set")
+# Set only for the jobs that act as the table owner: the deploy's migrations
+# (manage.py deploy_migrate) and the privileged clean-up (manage.py
+# run_privileged_cleanup), with a login that is a member of migrator. The web
+# process never has it.
 if os.environ.get("CLEANUP_DATABASE_URL"):
     DATABASES["cleanup"] = database_from_url(
         os.environ["CLEANUP_DATABASE_URL"],
         "CLEANUP_DATABASE_URL",
         production=PRODUCTION,
     )
+    # SET ROLE migrator on connecting, so what the migrations make belongs to
+    # migrator, not to the login, which is replaced from time to time.
+    DATABASES["cleanup"]["OPTIONS"]["assume_role"] = "migrator"
+    if "default" not in DATABASES:
+        # A job started with only this connection. Django needs a default one:
+        # it is a dummy that refuses every query, and the router sends the
+        # queries that name no connection, such as the data steps inside
+        # migrations, to this one.
+        DATABASES["default"] = {"ENGINE": "django.db.backends.dummy"}
+        DATABASE_ROUTERS = ["config.routers.CleanupOnly"]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
