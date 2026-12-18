@@ -1,5 +1,5 @@
--- Database roles. Run once per database as a superuser, before grants.sql.
--- Safe to run again.
+-- Database roles. Run once per database as a superuser, before
+-- grants-schema.sql. Safe to run again.
 --
 --   migrator  owns the schema and runs migrations. Used only at deploy time.
 --   app_rw    what the running API connects as. No DDL, cannot edit the audit log.

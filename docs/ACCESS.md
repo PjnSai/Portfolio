@@ -15,7 +15,7 @@ Every principal that can touch the system, what it can and cannot do, and how to
 
 | Principal | Can | Cannot | Credential | Revoke or rotate |
 |---|---|---|---|---|
-| `app_rw` (the running API) | Exactly the grants in `api/db/grants.sql`: content tables in full, append to the audit log, column-limited updates elsewhere | Change the schema; read `django_migrations`; edit or delete audit rows (a trigger also blocks it); empty any table | Password of a login user that is a member of `app_rw`, in Secret Manager | Make a new password in Neon, update the secret, deploy a new revision, then remove the old password |
+| `app_rw` (the running API) | Exactly the grants in `api/db/grants.sql`, plus use of the schema from `api/db/grants-schema.sql`: content tables in full, append to the audit log, column-limited updates elsewhere | Change the schema; read `django_migrations`; edit or delete audit rows (a trigger also blocks it); empty any table | Password of a login user that is a member of `app_rw`, in Secret Manager | Make a new password in Neon, update the secret, deploy a new revision, then remove the old password |
 | `migrator` | Create and change tables in the `public` schema; owns the tables it creates | Run except from the deploy pipeline after the manual approval; be used by the running API | Password of a login user that is a member of `migrator`, in Secret Manager, readable only by the pipeline | Same as above, for the pipeline's secret only |
 
 The Access review page reads the real rights of both roles from the database and lists them; a test fails if the page and `information_schema` disagree. It also says if the API is connected as a superuser instead of `app_rw`, which must never be the case in production.

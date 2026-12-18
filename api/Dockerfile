@@ -11,6 +11,9 @@ COPY --from=build /venv /venv
 COPY manage.py gunicorn.conf.py ./
 COPY config ./config
 COPY core ./core
+# SQL the migration job runs (manage.py deploy_migrate); owned by root, so the
+# app user can read it but not change it.
+COPY db ./db
 # Debian security fixes reach the archive before the base image is rebuilt.
 # Media in local development only; production uses Cloud Storage.
 RUN apt-get update \

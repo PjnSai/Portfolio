@@ -7,3 +7,8 @@ output "service_account_emails" {
   description = "Runtime service account emails by account ID."
   value       = { for id, sa in google_service_account.runtime : id => sa.email }
 }
+
+output "bucket_names" {
+  description = "Image and CV bucket names by purpose and environment."
+  value       = { for key, bucket in google_storage_bucket.files : key => bucket.name }
+}

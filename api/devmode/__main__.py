@@ -84,16 +84,23 @@ def _server_connection():
     )
 
 
-def migrate_and_grant():
-    from django.core.management import call_command
+def run_sql(*names):
     from django.db import connection
 
+    with connection.cursor() as cursor:
+        for name in names:
+            cursor.execute((config.API / "db" / name).read_text(encoding="utf-8"))
+
+
+def migrate_and_grant():
+    from django.core.management import call_command
+
+    say("Applying db/roles.sql and db/grants-schema.sql to the dev database.")
+    run_sql("roles.sql", "grants-schema.sql")
     say("Applying migrations to the dev database.")
     call_command("migrate", verbosity=0)
-    say("Applying db/roles.sql and db/grants.sql to the dev database.")
-    with connection.cursor() as cursor:
-        for name in ("roles.sql", "grants.sql"):
-            cursor.execute((config.API / "db" / name).read_text(encoding="utf-8"))
+    say("Applying db/grants.sql to the dev database.")
+    run_sql("grants.sql")
 
 
 def check(args):

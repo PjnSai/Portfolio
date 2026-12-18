@@ -74,7 +74,7 @@ The Pages deploy hook URL (`PAGES_DEPLOY_HOOK_URL`) lets anyone holding it start
 
 **Notifier.** `NOTIFIERS` defaults to `core.notify.LogNotifier` in Compose and `.env.example`. With none set, vital actions and recovery are refused.
 
-**Database logins.** Run `api/db/roles.sql` once and `api/db/grants.sql` after every migration that adds a table. The running API connects as a member of `app_rw`; migrations run as a member of `migrator`.
+**Database logins.** Run `api/db/roles.sql` and then `api/db/grants-schema.sql` once, before the first migration; `api/db/grants.sql` runs as `migrator` after every migration (the deploy does it). The running API connects as a member of `app_rw`; migrations run as a member of `migrator`.
 
 **Lost passkey.** There is no reset link by design. Behind Cloudflare Access, `POST /recovery/options` with `{"key"}` and then `POST /recovery/verify` with `{"key", "name", "credential"}` enrol a new passkey and remove every other one, end every session and cancel pending vital actions. The key works once; the response holds its replacement. Wrong keys count as failed sign-ins and climb the sign-in ladder. Recovery is refused (503) if the `recovery_used` notice cannot be sent. Enrol a second passkey early so this is rarely needed.
 

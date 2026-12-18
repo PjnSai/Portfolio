@@ -436,15 +436,301 @@ Dependabot does not update Terraform; versions are changed only this way.
 
 ## 3 Neon databases
 
-To be written.
+Two Neon projects on the Free plan, with no card: `portfolio-live` for the
+site and `portfolio-staging` for tests. They are separate projects, not
+branches of one, because Neon's free compute (100 CU-hours a month) and
+storage (1 GB) are counted per project: load tests on staging cannot use up
+the live site's hours, and a staging login can never reach live data. Limits
+that matter are recorded in `docs/DECISIONS.md` (Free tiers for the deploy).
+
+### 3.1 Account
+
+Turn on two-factor sign-in for the Neon account, or for the Google or GitHub
+account used to sign in to Neon. No card is added; if a step asks for one,
+stop.
+
+### 3.2 The two projects
+
+Do this twice, first with the name `portfolio-live`, then `portfolio-staging`:
+
+1. New project, with that name.
+2. Postgres version: 18.
+3. Cloud provider AWS, region US East 1 (N. Virginia), next to Cloud Run in
+   `us-east1`.
+4. Database name `portfolio`, if the form asks for one. If it does not, the
+   default `neondb` stays; the name is only part of the connection address.
+5. Leave every optional extra off (Neon Auth, the Data API and anything else
+   offered).
+
+Neon never changes a project's major Postgres version. A later move to a
+newer one means a new project and a restore from backup (section 8).
+
+### 3.3 Compute size
+
+On each project: Branches, the default branch, its compute, Edit. Set the
+minimum and the maximum both to 0.25 CU. Sleeping after 5 minutes idle is
+fixed on the Free plan; keep it.
+
+100 CU-hours at 0.25 CU is about 400 awake hours a month, so nothing may wake
+the database on a timer: `/healthz` and uptime checks never touch it. Do not
+create extra branches; each branch's compute uses the same hours.
+
+### 3.4 Roles
+
+The login Neon creates with the project (shown under Connect on the project
+dashboard; Neon names it after the database, so `portfolio_owner`) is an
+administrator: it is a member of `neon_superuser`. It is used only for setup
+from Cloud Shell, never by the API, a job or a backup.
+
+On each project, open the SQL Editor, choose the database from 3.2, paste the
+contents of `api/db/roles.sql` and run it. It creates `migrator` and `app_rw`
+without login and without a password, and is safe to run again. Check with:
+
+```sql
+SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname IN ('migrator', 'app_rw');
+```
+
+Both rows show `f`.
+
+Then, in the same editor and on the same database, paste the contents of
+`api/db/grants-schema.sql` and run it. It holds no secret. It takes the
+default rights on the `public` schema away from every login, lets `migrator`
+create tables there and lets `app_rw` use them; it is safe to run again. It
+must run here, as `portfolio_owner`, because the schema belongs to the
+database's owner. Check with:
+
+```sql
+SELECT nspacl FROM pg_namespace WHERE nspname = 'public';
+```
+
+The answer lists `migrator=UC`, `app_rw=U` and `pg_database_owner=UC`, and no
+entry starting with `=`.
+
+The login users are not made here. They are made with SQL from Cloud Shell in
+section 5, so each password goes straight into Secret Manager without being
+typed or shown. Never make them in the Neon Console, because every role made
+there becomes an administrator, and never type a password into the SQL
+Editor, because it keeps a history of what was run.
+
+`api/db/grants.sql`, the rights on each table, is not run here. The tables
+belong to `migrator`, and `portfolio_owner` can grant `migrator` to others but
+cannot act as it. The deploy runs the file as `migrator` after every
+migration (section 7).
+
+### 3.5 Connection address
+
+Use each project's direct address, not the pooled one (the pooled host name
+has `-pooler` in it). The API runs as one Cloud Run instance with a few
+connections, so a pooler adds nothing. Note each project's host name; the
+full addresses, with a login and password, are made only in section 5, which
+also says which `sslmode` they use.
+
+### 3.6 Checks
+
+- Each project's settings show Postgres 18 and AWS US East 1.
+- Each default branch's compute is 0.25 to 0.25 CU, with no other branches.
+- The roles query in 3.4 shows `migrator` and `app_rw`, both `f`, on both
+  projects, and the schema query shows no entry starting with `=`.
+- The Usage page is looked at again after the staging tests (section 7).
+- Neon's free 6-hour restore window only undoes very recent mistakes. The
+  backups are in section 8.
 
 ## 4 Redis
 
-To be written.
+The live site uses Upstash; staging uses Aiven's free Valkey, which works
+like Redis. Both are on free plans with no card. Redis holds only short-lived
+data (rate-limit counters, sign-in challenges): if it is lost, limits start
+again and the owner signs in to `/desk` again, nothing more.
+
+### 4.1 Live: Upstash
+
+1. A new Upstash account used only for this site, with two-factor sign-in. A
+   free account has one database and 500,000 commands a month, so other
+   projects must not share it. Never add a card: a payment method moves every
+   free database on the account to pay-as-you-go.
+2. Create a database: name `portfolio-live`, Regional, GCP `us-east4`
+   (N. Virginia), Free plan. Upstash offered GCP `us-central1`, GCP `us-east4`
+   and AWS `us-east-1`; `us-east4` is the closest to Cloud Run and stays on
+   Google's network.
+3. On the database page: TLS/SSL shows Enabled, and Eviction (in its
+   configuration) is off.
+
+The region is fixed per database. Moving it means deleting it, creating a new
+one and putting the new address in the secret (section 5).
+
+A free database with no requests for about 30 days is deleted, after warning
+emails at about 15 and 22 days (its data is backed up). A weekly scheduled
+visit keeps it in use (section 10). If a warning email arrives anyway, sign in
+to `/desk`.
+
+Upstash's console shows the address as `redis://`, for use with
+`redis-cli --tls`. The app chooses TLS from the address itself, so the secret
+holds it as `rediss://` (section 5). A `redis://` address fails to connect;
+it never sends anything unencrypted.
+
+### 4.2 Staging: Aiven Valkey
+
+1. An Aiven account, signed in with a Google account that has two-factor
+   sign-in. A new account starts a 30-day platform trial with credits: never
+   add billing details. Services running on trial credits stop when the trial
+   ends; the Free plan does not.
+2. Project `pjnsai-portfolio`. Project names are unique across Aiven, and a
+   project can be renamed only while it has no running services.
+3. Create service: Valkey, service tier Free, plan Free-1, cloud North
+   America, name `portfolio-staging` (a service name cannot be changed later).
+   Check that the monthly price says Free before creating.
+
+The free tier chooses the region itself: it gave `do-sfo` (San Francisco)
+twice, not New York. Each command from Cloud Run is then about 60 to 70 ms
+there and back, so staging is slower than the live site will be; the load
+test timings (section 7) are read with this in mind.
+
+Aiven may power off a free service that has been idle, after a notice. Power
+it on again before testing.
+
+Aiven's service URI already starts with `rediss://` and is used as it is
+(section 5).
+
+Staging runs Valkey 9.2, while local development and CI use Redis 7. Staging
+is where the app is proven on Valkey and over TLS.
+
+### 4.3 Checks
+
+- Upstash: `portfolio-live` on the Free plan in GCP `us-east4`, TLS/SSL
+  Enabled, Eviction off, no payment method on the account.
+- Aiven: `portfolio-staging` Running on Free-1, monthly price Free, no billing
+  details.
+- No address or password has been copied anywhere before section 5.
 
 ## 5 Secret values
 
-To be written.
+Each environment has two secrets, made empty by Terraform (section 2):
+`api-staging` and `cleanup-staging`, `api-prod` and `cleanup-prod`. Each is
+readable only by its own Cloud Run account. A secret holds one small JSON
+object with every secret setting for that holder. Cloud Run passes it to the
+container as one setting, `APP_SECRETS`, and the API unpacks it when it
+starts. The API refuses to start if the JSON is not an object of text values,
+if it has a name the API does not know, or if a name in it is also set as an
+ordinary setting.
+
+All the values are made and uploaded by `scripts/make-secrets.py`, run in
+Cloud Shell. It asks for each pasted value with hidden typing, prints no
+secret, keeps nothing on disk and puts nothing in the shell history. It
+prints only the new version numbers.
+
+Do this for staging after the Cloudflare steps 6.1 to 6.4, so every value
+exists and each secret gets one version. For the live site, do it in
+section 9.
+
+### 5.1 What goes where
+
+API secret (`api-staging`, `api-prod`):
+
+| Name | Where it comes from |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Made by the script (random). |
+| `AUDIT_CHAIN_KEY` | Made by the script (random), once per environment. |
+| `DATABASE_URL` | Made by the script: login `app_a`, member of `app_rw`. |
+| `REDIS_URL` | Pasted: Upstash (live) or Aiven (staging), as `rediss://`. |
+| `TURNSTILE_SECRET_KEY` | Pasted: the widget's secret key (section 6.2). |
+| `RESEND_API_KEY` | Pasted: a sending-only Resend key for this environment. |
+| `PAGES_DEPLOY_HOOK_URL` | Pasted: the deploy hook (section 6.4). |
+| `CLOUDFLARE_PURGE_TOKEN` | Pasted, live only, once the domain exists (6.7). Left out until then. |
+
+Clean-up secret (`cleanup-staging`, `cleanup-prod`):
+
+| Name | Where it comes from |
+| --- | --- |
+| `CLEANUP_DATABASE_URL` | Made by the script: login `migrator_a`, member of `migrator`. |
+| `AUDIT_CHAIN_KEY` | The same value as in the API secret: the job checks the audit chain. |
+| `DJANGO_SECRET_KEY` | Made by the script (random, its own). The settings need one to start. |
+
+Everything else is not secret and is set as an ordinary Cloud Run setting by
+the deploy workflow (section 7): `SITE_ORIGIN`, `DJANGO_ALLOWED_HOSTS`, the
+`CF_ACCESS_*` settings, `NOTICE_EMAIL_FROM` and `NOTICE_EMAIL_TO`, the bucket
+names and `BUILD_MONTHLY_CAP`.
+
+`AUDIT_CHAIN_KEY` never changes once the audit log has entries: a new key
+would make the whole chain fail its check. The script refuses to change it.
+
+### 5.2 Database logins
+
+The script connects to Neon as the setup login (`portfolio_owner`, 3.4), using
+the project's direct host (3.5) and a full certificate check. For each login
+it makes a random password and sends it to Neon over that connection, the
+one that checks Neon's certificate, because Neon accepts only plain passwords
+and stores them scrambled. The password is never shown on screen or kept on
+disk: it goes only to Neon, and into Secret Manager inside the address. It
+then grants the login its role
+(`app_rw` or `migrator`). The addresses it builds end with
+`?sslmode=verify-full`, so the API checks Neon's certificate and host name.
+
+Logins come in pairs (`app_a` and `app_b`, `migrator_a` and `migrator_b`).
+Changing a database password makes the other login of the pair, so the
+running service keeps working on the old one until the new version is
+deployed and proven (5.5).
+
+### 5.3 Before running it
+
+1. Cloud Shell, in the project. Check the tools: `python3 --version` (3.10 or
+   newer) and `psql --version`. If `psql` is missing:
+   `sudo apt-get install -y postgresql-client` (Cloud Shell is reset after a
+   while, so this may be needed again).
+2. Get the script into Cloud Shell: clone the repository, or use Cloud
+   Shell's Upload for `scripts/make-secrets.py`. It needs nothing else.
+3. Have ready, in Neon, Aiven or Upstash, Cloudflare and Resend: the
+   project's direct host name, the `portfolio_owner` password, the Redis
+   address, the Turnstile secret key, the Resend key and the deploy hook.
+   Copy each one only when the script asks for it.
+
+### 5.4 First run
+
+```bash
+python3 scripts/make-secrets.py create staging
+```
+
+It refuses if either secret already has an enabled version, so it can never
+replace an `AUDIT_CHAIN_KEY` by mistake. It checks each pasted value's form before
+anything is changed (for example `REDIS_URL` must start with `rediss://` and
+the hook must be a Cloudflare deploy hook), then makes the logins, then
+uploads both secrets. Write down the two version numbers it prints: the
+deploy workflow uses those exact numbers, never "latest" (section 7).
+
+If it stops after making the logins but before uploading, run it again: it
+sets new passwords on the same logins.
+
+### 5.5 Changing a value later
+
+```bash
+python3 scripts/make-secrets.py update staging api REDIS_URL
+```
+
+The last words name the secret (`api` or `cleanup`) and the values to
+change. It reads the current version, changes only those values, uploads a
+new version and prints its number. Nothing changes on the running service
+until a deploy uses the new number.
+
+Rules, so the free limit of 6 active versions is never passed:
+
+- Change one secret at a time.
+- Once the new version is deployed and proven, destroy the old one:
+  `gcloud secrets versions destroy <OLD_NUMBER> --secret=<SECRET_ID>`.
+- After a database password change, also drop the old login in the Neon SQL
+  Editor (no password involved): `DROP ROLE app_a;` (or whichever is no
+  longer in use).
+
+### 5.6 Checks
+
+- `gcloud secrets versions list api-staging` and
+  `gcloud secrets versions list cleanup-staging` each show one enabled
+  version.
+- In the Neon SQL Editor:
+  `SELECT r.rolname, m.rolname AS member_of FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member JOIN pg_roles m ON m.oid = a.roleid WHERE r.rolname IN ('app_a', 'migrator_a');`
+  shows `app_a` in `app_rw` and `migrator_a` in `migrator`, and nothing else.
+- No value was shown on screen, and `history` in Cloud Shell shows only the
+  commands above.
+- Whether the API really connects with these values is checked when staging
+  starts (section 7).
 
 ## 6 Cloudflare
 
@@ -476,7 +762,7 @@ key never works on the live site. Each lists only its own hostnames:
 | `portfolio` | `<PAGES_PROJECT>.pages.dev` (later `<DOMAIN>`) |
 
 Mode: Managed. For each widget, the site key goes into the Pages settings
-(section 6.3, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) and the secret key into that
+(section 6.3, `TURNSTILE_SITE_KEY`) and the secret key into that
 environment's API secret as `TURNSTILE_SECRET_KEY` (section 5). The secret
 key is never written anywhere else.
 
@@ -498,11 +784,16 @@ Variables, set separately for Production and Preview (Preview is staging):
 |---|---|---|
 | `NODE_VERSION` | `24` | `24` |
 | `API_BASE_URL` | the live Worker's address | the staging Worker's address |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | live widget's site key | staging widget's site key |
+| `SITE_ORIGIN` | `https://<PAGES_PROJECT>.pages.dev` (later `https://<DOMAIN>`) | `https://staging.<PAGES_PROJECT>.pages.dev` |
+| `TURNSTILE_SITE_KEY` | live widget's site key | staging widget's site key |
 | `NEXT_PUBLIC_PRIVACY_EMAIL` | the address for data requests | the same, or a test address |
 
-`API_BASE_URL` is an origin only (`https://...` with no path); the build
-refuses anything else. `HOME_JS_ALLOWED_KB` is added only if the home page
+`API_BASE_URL` and `SITE_ORIGIN` are origins only (`https://...` with no
+path); the build refuses anything else, and stops if either is missing. The
+build reads the site's content from `API_BASE_URL`, so a build only works
+once that environment's Worker and Cloud Run service answer. Without
+`TURNSTILE_SITE_KEY` the build still passes but the contact form is not
+shown. `HOME_JS_ALLOWED_KB` is added only if the home page
 script budget needs it, and never above the limit recorded in
 `docs/DECISIONS.md`.
 
@@ -608,7 +899,236 @@ The staging API sets `BUILD_MONTHLY_CAP=40` and the live API leaves it
 unset (400), so the two together take at most 440 of the account's 500
 builds a month.
 
-To be written.
+Staging is deployed by the `Deploy staging` workflow
+(`.github/workflows/deploy-staging.yml`), started by hand from `main`. It
+builds the API image from that commit, scans it, runs the migrations in a
+one-off Cloud Run job and only then updates the Cloud Run service.
+
+### 7.1 Before the first deploy
+
+These are done once, by hand, in Cloud Shell, as the project owner.
+`<PROJECT_ID>` and `<PROJECT_NUMBER>` are as in section 2.
+
+**Bucket rights for Terraform.** The image and CV buckets are made by
+Terraform (`terraform/storage.tf`), so the apply account needs bucket rights.
+It gets a custom role with bucket rights only, not `roles/storage.admin`:
+
+```sh
+gcloud iam roles create bucketManager --project=<PROJECT_ID> \
+  --title="Bucket manager" \
+  --description="Create, read, change and delete buckets and their IAM policy. No file rights." \
+  --permissions=storage.buckets.create,storage.buckets.get,storage.buckets.update,storage.buckets.delete,storage.buckets.getIamPolicy,storage.buckets.setIamPolicy \
+  --stage=GA
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:<APPLY_SA_NAME>@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="projects/<PROJECT_ID>/roles/bucketManager" --condition=None
+```
+
+The list matches what the pinned Google provider calls for a bucket (insert,
+get, patch, delete) and for a bucket's IAM binding (get and set the policy).
+The apply account has no right to list, read, add or delete files in any
+bucket. It could only gain one by changing a bucket's IAM policy, which
+would show in the plan and in the audit logs. Deleting a bucket through
+Terraform would also need to list its files, which is not given; the buckets
+are protected from deletion in Terraform anyway.
+
+Then merge the pull request with the buckets and approve the Infra apply
+(section 2.8). It makes four buckets: `<PROJECT_ID>-media-staging`,
+`<PROJECT_ID>-cv-staging`, `<PROJECT_ID>-media-prod` and
+`<PROJECT_ID>-cv-prod`. The apply prints their names as `bucket_names`.
+
+**The deploy account.** A service account of its own, separate from the
+Terraform accounts and not made by Terraform:
+
+```sh
+gcloud iam service-accounts create deploy-staging \
+  --project=<PROJECT_ID> --display-name="Deploy staging"
+
+DEPLOY_SA=deploy-staging@<PROJECT_ID>.iam.gserviceaccount.com
+
+gcloud artifacts repositories add-iam-policy-binding portfolio \
+  --project=<PROJECT_ID> --location=us-east1 \
+  --member="serviceAccount:$DEPLOY_SA" --role="roles/artifactregistry.writer"
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:$DEPLOY_SA" --role="roles/run.developer" --condition=None
+
+for sa in run-api-staging run-cleanup-staging; do
+  gcloud iam service-accounts add-iam-policy-binding \
+    $sa@<PROJECT_ID>.iam.gserviceaccount.com --project=<PROJECT_ID> \
+    --member="serviceAccount:$DEPLOY_SA" --role="roles/iam.serviceAccountUser"
+done
+
+gcloud iam service-accounts add-iam-policy-binding $DEPLOY_SA \
+  --project=<PROJECT_ID> --role="roles/iam.workloadIdentityUser" \
+  --member="principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/subject/repo:PjnSai@137239481/Portfolio@1460603151:environment:deploy-staging"
+```
+
+What each grant changes:
+
+- `artifactregistry.writer` on the `portfolio` repository only: it can push
+  images there and nowhere else.
+- `run.developer` on the project: it can deploy and run any Cloud Run
+  service or job, production's included. It can still only run them as
+  `run-api-staging` or `run-cleanup-staging`, the only accounts it may act
+  as, so it can never reach the production secrets or buckets.
+- `iam.serviceAccountUser` on those two accounts only.
+- `iam.workloadIdentityUser` for the immutable subject of the
+  `deploy-staging` environment (2.5): a job without that environment cannot
+  sign in as it.
+
+**The GitHub environment.** Settings, Environments, New environment
+`deploy-staging`. Deployment branches and tags: selected branches only,
+`main`. Its variables:
+
+| Name | Value |
+| --- | --- |
+| `GCP_DEPLOY_SA` | `deploy-staging@<PROJECT_ID>.iam.gserviceaccount.com` |
+| `GCP_PROJECT_NUMBER` | `<PROJECT_NUMBER>` |
+| `API_SECRET_VERSION` | the `api-staging` version number printed in 5.4 |
+| `CLEANUP_SECRET_VERSION` | the `cleanup-staging` version number printed in 5.4 |
+| `SITE_ORIGIN` | the staging site's origin, `https://staging.<PAGES_PROJECT>.pages.dev` |
+| `NOTICE_EMAIL_FROM` | the sending address set up in Resend |
+| `GCS_MEDIA_BUCKET` | `<PROJECT_ID>-media-staging` |
+| `GCS_CV_BUCKET` | `<PROJECT_ID>-cv-staging` |
+
+And one environment secret, `NOTICE_EMAIL_TO`: the address notices are sent
+to. It is a secret because this repository's workflow logs are public; GitHub
+hides it in the logs. `GCP_PROJECT_ID` and `GCP_WIF_PROVIDER` are the
+repository variables from 2.7.
+
+**Schema rights.** If not done yet, run `api/db/grants-schema.sql` in the Neon
+SQL Editor on `portfolio-staging` (3.4).
+
+### 7.1b Buckets
+
+Each environment has two private buckets: images for the site
+(`-media-`) and CV files (`-cv-`). Nobody reads them directly: visitors get
+files only through the API, and only that environment's API account may
+read, add or delete files (`roles/storage.objectUser` on its own two
+buckets). Versioning is off.
+
+A deleted file stays restorable for a set number of days: 3 on staging, 7 on
+the live site. It cannot be removed earlier, even by hand, so a deleted CV
+is truly gone only after those days. To change the days, edit
+`soft_delete_days_staging` or `soft_delete_days_prod` in
+`terraform/variables.tf` (0 turns it off; otherwise 3 to 90), open a pull
+request, merge it and approve the Infra run. A change applies only to files
+deleted after it. Never change it in the console: the next apply puts the
+Terraform value back.
+
+### 7.2 Deploying
+
+GitHub, Actions, Deploy staging, Run workflow, branch `main`. Runs from any
+other branch are skipped. Two deploys never run at the same time; a second
+one waits. The steps:
+
+1. Checks that every variable above is set. Nothing else runs if one is
+   missing.
+2. Builds the API image from the commit being deployed and scans it with the
+   same check as CI (HIGH or CRITICAL with a fix fails).
+3. Signs in to Google as `deploy-staging`, pushes the image as
+   `api:staging-<commit>` and reads its digest. Everything after this uses
+   the digest, never the tag.
+4. Updates the job `migrate-staging` to the new image and runs it once. The
+   job signs in to the database through the clean-up secret, acts as
+   `migrator`, applies any new migrations and then `api/db/grants.sql`. It
+   prints only the names and the number of migrations applied.
+5. Only if the job succeeded: deploys the image to the service
+   `api-staging` (private, at most one instance, 8 requests at once, CPU only
+   during requests, memory as set at the top of the workflow). Its plain
+   settings: `SITE_ORIGIN`, `DJANGO_ALLOWED_HOSTS` (the service's own
+   `run.app` host), Cloud Storage with the two staging buckets, notices by
+   email through Resend (`NOTIFIERS`, `NOTICE_EMAIL_FROM`,
+   `NOTICE_EMAIL_TO`), site builds through the Pages deploy hook
+   (`SITE_DEPLOYER`) and `BUILD_MONTHLY_CAP=40`. They are written to a
+   file that is removed after the deploy, never printed.
+6. Writes a summary: the image digest, the job's execution and the new
+   revision.
+
+The admin stays refused on staging until Cloudflare Access exists (6.6): the
+deploy sets no `CF_ACCESS_*` settings yet.
+
+If the migration job fails, the workflow stops and the service keeps
+running the previous image. The job's own output is in Cloud Run, Jobs,
+`migrate-staging`, the failed execution's logs. Each migration runs in its
+own transaction, so a failed one leaves nothing half done. Fix the cause in a
+pull request, merge it and run the deploy again.
+
+Running `grants.sql` on every deploy also takes away anything granted to
+`app_rw` by hand, including `api/db/optional-cleanup-grants.sql`.
+
+**Migrations and the running site.** While a new revision starts, the old
+one keeps serving requests, and it already runs against the migrated
+database. So a migration must never break the code that is still live: add a
+column or table in one deploy, and remove the old one in a later deploy, once
+no live code uses it.
+
+**Memory.** The service starts with 512Mi. During the staging load test, read
+the peak in Cloud Run, the service's Metrics, Container memory utilisation,
+and set `API_MEMORY` at the top of the workflow from it, lower if there is
+clear room.
+
+### 7.3 After the first deploy
+
+Let the Worker call the service. Once, after the service exists:
+
+```sh
+gcloud run services add-iam-policy-binding api-staging \
+  --project=<PROJECT_ID> --region=us-east1 \
+  --member="serviceAccount:worker-invoker-staging@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="roles/run.invoker"
+```
+
+This is on the `api-staging` service only, not the project. Then set up the
+Worker (6.5) with the service address
+`https://api-staging-<PROJECT_NUMBER>.us-east1.run.app`.
+
+### 7.4 Checks
+
+All read-only.
+
+- Service settings:
+
+  ```sh
+  gcloud run services describe api-staging --project=<PROJECT_ID> \
+    --region=us-east1 --format=yaml
+  ```
+
+  Service account `run-api-staging`, ingress all, at most 1 instance and at
+  least 0, concurrency 8, 1 CPU, the memory set in the workflow,
+  `APP_SECRETS` from `api-staging` at the version in the environment, and the
+  image named by `@sha256:`. Its `run.googleapis.com/urls` annotation lists
+  `https://api-staging-<PROJECT_NUMBER>.us-east1.run.app`.
+- Tables owned by `migrator`, in the Neon SQL Editor on `portfolio-staging`:
+
+  ```sql
+  SELECT DISTINCT pg_get_userbyid(relowner) FROM pg_class
+  WHERE relnamespace = 'public'::regnamespace;
+  ```
+
+  One row: `migrator`.
+- The app role's rights:
+
+  ```sql
+  SELECT table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type)
+  FROM information_schema.table_privileges
+  WHERE grantee = 'app_rw' GROUP BY table_name ORDER BY table_name;
+  ```
+
+  The tables and rights match `api/db/grants.sql`, with no row for
+  `django_migrations`.
+- The service answers only with a Google token:
+
+  ```sh
+  URL=https://api-staging-<PROJECT_NUMBER>.us-east1.run.app
+  curl -s -o /dev/null -w '%{http_code}\n' $URL/healthz
+  curl -s -o /dev/null -w '%{http_code}\n' \
+    -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/healthz
+  ```
+
+  The first shows 401 or 403, the second 200.
 
 ## 8 Backups
 

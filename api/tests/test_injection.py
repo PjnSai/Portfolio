@@ -126,6 +126,7 @@ def test_stored_text_is_never_interpreted_as_sql(seeded):
 
 SOURCE = Path(__file__).resolve().parent.parent
 CLEANUP = "core/privileged_cleanup.py"
+DEPLOY_MIGRATE = "core/management/commands/deploy_migrate.py"
 TRIGGER_OFF = "ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only"
 TRIGGER_ON = "ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only"
 
@@ -134,6 +135,10 @@ TRIGGER_ON = "ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only"
 HAND_WRITTEN_SQL_ALLOWED = {
     (CLEANUP, "with connections[using].cursor() as cursor:"): 1,
     (CLEANUP, "cursor.execute(statement)"): 1,
+    # The migration step runs a fixed role query and the grants file shipped in
+    # the image, through one helper.
+    (DEPLOY_MIGRATE, "with connections[ALIAS].cursor() as cursor:"): 1,
+    (DEPLOY_MIGRATE, "cursor.execute(statement)"): 1,
 }
 
 
@@ -194,6 +199,106 @@ def test_the_trigger_statements_are_fixed_and_written_once():
         assert sum(text.count(statement) for text in sources) == 1
     for words in ("DISABLE TRIGGER", "ENABLE TRIGGER"):
         assert sum(text.upper().count(words) for text in sources) == 1
+
+
+SQL_WORDS = re.compile(
+    r"\b(SELECT|INSERT|UPDATE|DELETE|GRANT|REVOKE|ALTER|CREATE|DROP)\b", re.I
+)
+
+
+def same_code(node, code):
+    return ast.unparse(node) == ast.unparse(ast.parse(code).body[0])
+
+
+def test_the_migration_step_runs_only_its_fixed_sql():
+    tree = ast.parse((SOURCE / DEPLOY_MIGRATE).read_text())
+    stores = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            stores[node.id] = stores.get(node.id, 0) + 1
+    assert not any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in ast.walk(tree))
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "django.conf"
+        and [(a.name, a.asname) for a in node.names] == [("settings", None)]
+        for node in tree.body
+    )
+    assert "settings" not in stores
+
+    constants = {
+        node.targets[0].id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+    }
+    assert stores["WHO"] == stores["GRANTS"] == stores["ALIAS"] == 1
+    assert isinstance(constants["WHO"], ast.Constant)
+    assert isinstance(constants["WHO"].value, str)
+    assert isinstance(constants["ALIAS"], ast.Constant)
+    assert same_code(constants["GRANTS"], 'settings.BASE_DIR / "db" / "grants.sql"')
+
+    helpers = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_run_fixed"
+    ]
+    assert len(helpers) == 1
+    (helper,) = helpers
+    assert [a.arg for a in helper.args.args] == ["statement"]
+    assert not (
+        helper.args.posonlyargs
+        or helper.args.kwonlyargs
+        or helper.args.vararg
+        or helper.args.kwarg
+        or helper.args.defaults
+    )
+    assert not any(
+        isinstance(n, ast.Name) and n.id == "statement" and isinstance(n.ctx, ast.Store)
+        for n in ast.walk(helper)
+    )
+
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    executes = [
+        c
+        for c in calls
+        if isinstance(c.func, ast.Attribute) and c.func.attr == "execute"
+    ]
+    cursors = [
+        c
+        for c in calls
+        if isinstance(c.func, ast.Attribute) and c.func.attr == "cursor"
+    ]
+    assert len(executes) == len(cursors) == 1
+    inside = set(ast.walk(helper))
+    assert executes[0] in inside and cursors[0] in inside
+    assert executes[0].keywords == []
+    assert [ast.unparse(arg) for arg in executes[0].args] == ["statement"]
+
+    uses = [
+        n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "_run_fixed"
+    ]
+    sites = [
+        c for c in calls if isinstance(c.func, ast.Name) and c.func.id == "_run_fixed"
+    ]
+    assert len(uses) == len(sites)
+    assert all(c.keywords == [] and len(c.args) == 1 for c in sites)
+    assert sorted(ast.unparse(c.args[0]) for c in sites) == ["WHO", "grants"]
+
+    grants = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "grants" for t in node.targets)
+    ]
+    assert stores["grants"] == len(grants) == 1
+    assert same_code(grants[0], 'grants = GRANTS.read_text(encoding="utf-8")')
+
+    for node in ast.walk(tree):
+        assert not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod))
+        assert not (isinstance(node, ast.Attribute) and node.attr == "format")
+        if isinstance(node, ast.JoinedStr):
+            assert not SQL_WORDS.search(ast.unparse(node))
 
 
 def imports_the_cleanup(text):

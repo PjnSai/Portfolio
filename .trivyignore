@@ -2,3 +2,7 @@
 # No HEALTHCHECK in the images: Docker Compose defines one for each service and
 # Cloud Run uses its own startup and liveness probes, so one in the image adds nothing.
 DS-0026
+# Image and CV buckets use Google-managed encryption: a customer-managed key costs money and only adds control over the key, which this site does not need.
+GCP-0066
+# Bucket versioning is off on purpose: soft delete already restores a deleted file for a set number of days, and old CV copies must not be kept.
+GCP-0078

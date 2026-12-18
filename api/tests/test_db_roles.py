@@ -16,8 +16,8 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def roles():
     with connection.cursor() as cursor:
-        cursor.execute((SQL / "roles.sql").read_text())
-        cursor.execute((SQL / "grants.sql").read_text())
+        for name in ("roles.sql", "grants-schema.sql", "grants.sql"):
+            cursor.execute((SQL / name).read_text())
 
 
 @contextmanager
@@ -398,3 +398,158 @@ def test_app_role_can_record_and_mark_alerts_but_never_rewrite_one(roles):
         denied(cursor, "UPDATE alerts SET kind = 'other'")
         denied(cursor, "DELETE FROM alerts")
         denied(cursor, "TRUNCATE alerts")
+
+
+# Who runs the grants. grants-schema.sql is run once by the schema owner, which
+# on Neon is the setup login: it may grant migrator and app_rw but cannot act
+# as either. grants.sql is run after each migration by a login that is only a
+# member of migrator, which owns the tables.
+
+TABLE_PRIVILEGES = """
+    SELECT grantor, grantee, table_name, privilege_type, is_grantable
+    FROM information_schema.table_privileges WHERE table_schema = 'public'
+"""
+COLUMN_PRIVILEGES = """
+    SELECT grantor, grantee, table_name, column_name, privilege_type, is_grantable
+    FROM information_schema.column_privileges WHERE table_schema = 'public'
+"""
+SCHEMA_PRIVILEGES = """
+    SELECT acl.grantor::regrole::text,
+           coalesce(nullif(acl.grantee, 0)::regrole::text, 'PUBLIC'),
+           acl.privilege_type, acl.is_grantable
+    FROM pg_namespace, aclexplode(nspacl) AS acl WHERE nspname = 'public'
+"""
+OWNER_LOGIN = "grants_test_owner"
+MIGRATOR_LOGIN = "grants_test_migrator"
+
+
+def rights():
+    found = {}
+    with connection.cursor() as cursor:
+        for name, query in (
+            ("tables", TABLE_PRIVILEGES),
+            ("columns", COLUMN_PRIVILEGES),
+            ("schema", SCHEMA_PRIVILEGES),
+        ):
+            cursor.execute(query)
+            found[name] = sorted(cursor.fetchall())
+    return found
+
+
+def run_as(login, *names):
+    """Runs the files with the rights of the login alone: session and current
+    user both become it. A failure aborts the test's transaction, which also
+    undoes the switch."""
+    with connection.cursor() as cursor:
+        cursor.execute(f"SET SESSION AUTHORIZATION {login}")
+        cursor.execute(
+            "SELECT session_user, current_user, rolsuper FROM pg_roles "
+            "WHERE rolname = session_user"
+        )
+        assert cursor.fetchone() == (login, login, False)
+        for name in names:
+            cursor.execute((SQL / name).read_text())
+        cursor.execute("RESET SESSION AUTHORIZATION")
+
+
+def run_as_superuser(*names):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+        assert cursor.fetchone() == (True,)
+        for name in names:
+            cursor.execute((SQL / name).read_text())
+
+
+@pytest.fixture
+def as_in_production():
+    """Roles and logins as on Neon, all undone with the test's transaction.
+
+    The test database and its tables were made by the superuser. Here the
+    database is owned by a login that holds ADMIN on both roles and nothing
+    more, so it owns the schema through pg_database_owner; and every table,
+    view and sequence is owned by migrator, as the migrations would leave them.
+    The tables are locked first, so an autovacuum waits or is cancelled instead
+    of deadlocking with the change of owner (see test_privileged_cleanup)."""
+    with connection.cursor() as cursor:
+        cursor.execute((SQL / "roles.sql").read_text())
+        cursor.execute(f"CREATE ROLE {OWNER_LOGIN} LOGIN NOSUPERUSER")
+        cursor.execute(
+            f"GRANT migrator, app_rw TO {OWNER_LOGIN} "
+            "WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"
+        )
+        cursor.execute(f"CREATE ROLE {MIGRATOR_LOGIN} LOGIN NOSUPERUSER")
+        cursor.execute(
+            f"GRANT migrator TO {MIGRATOR_LOGIN} WITH INHERIT TRUE, SET TRUE"
+        )
+        cursor.execute(
+            "SELECT format('ALTER DATABASE %I OWNER TO ', current_database())"
+        )
+        cursor.execute(cursor.fetchone()[0] + OWNER_LOGIN)
+        cursor.execute(
+            "SELECT relkind, format('%I', relname) FROM pg_class "
+            "WHERE relnamespace = 'public'::regnamespace "
+            "AND relkind IN ('r', 'p', 'v', 'm', 'S') ORDER BY relname"
+        )
+        relations = cursor.fetchall()
+        tables = [name for kind, name in relations if kind in ("r", "p")]
+        cursor.execute(f"LOCK TABLE {', '.join(tables)} IN ACCESS EXCLUSIVE MODE")
+        for kind, name in relations:
+            what = {"S": "SEQUENCE", "v": "VIEW", "m": "MATERIALIZED VIEW"}
+            cursor.execute(f"ALTER {what.get(kind, 'TABLE')} {name} OWNER TO migrator")
+
+
+def superuser_rights(*names):
+    """The rights a superuser gets from the files, then undone."""
+    point = transaction.savepoint()
+    run_as_superuser(*names)
+    found = rights()
+    transaction.savepoint_rollback(point)
+    return found
+
+
+def test_grants_sql_run_by_a_member_of_migrator_gives_the_same_rights(
+    as_in_production,
+):
+    run_as_superuser("grants-schema.sql")
+    expected = superuser_rights("grants.sql")
+    assert ("migrator", "app_rw", "audit_log", "INSERT", "NO") in expected["tables"]
+    assert ("migrator", "app_rw", "audit_log", "DELETE", "NO") not in expected["tables"]
+
+    run_as(MIGRATOR_LOGIN, "grants.sql")
+
+    assert rights() == expected
+
+
+def test_the_two_files_by_their_own_logins_give_the_same_rights_as_one_run(
+    as_in_production,
+):
+    before = rights()
+    expected = superuser_rights("grants-schema.sql", "grants.sql")
+    assert expected != before
+    assert expected["schema"] == sorted(
+        [
+            ("pg_database_owner", "pg_database_owner", "USAGE", False),
+            ("pg_database_owner", "pg_database_owner", "CREATE", False),
+            ("pg_database_owner", "migrator", "USAGE", False),
+            ("pg_database_owner", "migrator", "CREATE", False),
+            ("pg_database_owner", "app_rw", "USAGE", False),
+        ]
+    )
+
+    run_as(OWNER_LOGIN, "grants-schema.sql")
+    run_as(MIGRATOR_LOGIN, "grants.sql")
+
+    assert rights() == expected
+
+
+def test_grants_sql_holds_no_schema_statement_and_grants_schema_sql_no_table():
+    def statements(name):
+        code = "\n".join(
+            line
+            for line in (SQL / name).read_text().splitlines()
+            if not line.lstrip().startswith("--")
+        )
+        return [" ".join(part.split()) for part in code.split(";") if part.strip()]
+
+    assert not any(" ON SCHEMA " in s for s in statements("grants.sql"))
+    assert all(" ON SCHEMA public " in s for s in statements("grants-schema.sql"))

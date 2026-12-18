@@ -76,7 +76,7 @@ jobs:
         working-directory: web
     services:
       postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -140,7 +140,7 @@ jobs:
         working-directory: web
     services:
       postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -210,7 +210,7 @@ jobs:
         working-directory: web
     services:
       postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -305,7 +305,7 @@ jobs:
     # only from the runner, and hold no real data, so the password is not a secret.
     services:
       postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -337,14 +337,16 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements*.txt
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
-      - run: ruff check .
-      - run: ruff format --check .
+      # scripts/ has no settings of its own, so it uses the API's.
+      - run: ruff check --config pyproject.toml . ../scripts
+      - run: ruff format --check --config pyproject.toml . ../scripts
       # A block scalar, so YAML passes the backslashes to grep unchanged.
       - name: No raw SQL
         run: |
-          # The one allowed line: the clean-up job's helper that switches the audit
-          # log trigger. A test checks that it is the only one.
-          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core | grep -vE '^core/privileged_cleanup\.py:[0-9]+:    with connections\[using\]\.cursor\(\) as cursor:$'
+          # The allowed lines: the clean-up job's helper that switches the audit
+          # log trigger, and the migration step's helper that runs its fixed role
+          # query and db/grants.sql. A test checks that they are the only ones.
+          ! grep -rnE '\.(raw|extra)\(|\.cursor\(' --include='*.py' config core | grep -vE '^core/privileged_cleanup\.py:[0-9]+:    with connections\[using\]\.cursor\(\) as cursor:$|^core/management/commands/deploy_migrate\.py:[0-9]+:    with connections\[ALIAS\]\.cursor\(\) as cursor:$'
       - run: pytest -q
 
   # Runs on main too, so an issue published after a pull request ran still

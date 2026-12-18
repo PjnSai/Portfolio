@@ -51,6 +51,11 @@ def test_a_clean_environment_passes():
         "NOTICE_EMAIL_TO",
         "K_SERVICE",
         "K_REVISION",
+        "CLOUD_RUN_JOB",
+        "CLOUD_RUN_EXECUTION",
+        "CLOUD_RUN_TASK_INDEX",
+        "CLOUD_RUN_TASK_ATTEMPT",
+        "CLOUD_RUN_TASK_COUNT",
     ],
 )
 def test_a_production_value_in_the_environment_is_refused(name):

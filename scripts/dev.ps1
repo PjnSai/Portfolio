@@ -29,7 +29,7 @@ $ApiLog = Join-Path $RunDir "api.log"
 $BootstrapFile = Join-Path $ApiDir ".devmode\bootstrap-token"
 $WebScript = Join-Path $PSScriptRoot "dev-web.ps1"
 $Containers = @(
-    @{ Name = "portfolio-test-db"; Port = 55432; Create = "docker run -d --name portfolio-test-db -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:17-alpine" },
+    @{ Name = "portfolio-test-db"; Port = 55432; Create = "docker run -d --name portfolio-test-db -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:18-alpine" },
     @{ Name = "portfolio-test-redis"; Port = 6379; Create = "docker run -d --name portfolio-test-redis -p 127.0.0.1:6379:6379 redis:7-alpine" }
 )
 
