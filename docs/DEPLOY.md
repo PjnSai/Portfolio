@@ -899,7 +899,236 @@ The staging API sets `BUILD_MONTHLY_CAP=40` and the live API leaves it
 unset (400), so the two together take at most 440 of the account's 500
 builds a month.
 
-To be written.
+Staging is deployed by the `Deploy staging` workflow
+(`.github/workflows/deploy-staging.yml`), started by hand from `main`. It
+builds the API image from that commit, scans it, runs the migrations in a
+one-off Cloud Run job and only then updates the Cloud Run service.
+
+### 7.1 Before the first deploy
+
+These are done once, by hand, in Cloud Shell, as the project owner.
+`<PROJECT_ID>` and `<PROJECT_NUMBER>` are as in section 2.
+
+**Bucket rights for Terraform.** The image and CV buckets are made by
+Terraform (`terraform/storage.tf`), so the apply account needs bucket rights.
+It gets a custom role with bucket rights only, not `roles/storage.admin`:
+
+```sh
+gcloud iam roles create bucketManager --project=<PROJECT_ID> \
+  --title="Bucket manager" \
+  --description="Create, read, change and delete buckets and their IAM policy. No file rights." \
+  --permissions=storage.buckets.create,storage.buckets.get,storage.buckets.update,storage.buckets.delete,storage.buckets.getIamPolicy,storage.buckets.setIamPolicy \
+  --stage=GA
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:<APPLY_SA_NAME>@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="projects/<PROJECT_ID>/roles/bucketManager" --condition=None
+```
+
+The list matches what the pinned Google provider calls for a bucket (insert,
+get, patch, delete) and for a bucket's IAM binding (get and set the policy).
+The apply account has no right to list, read, add or delete files in any
+bucket. It could only gain one by changing a bucket's IAM policy, which
+would show in the plan and in the audit logs. Deleting a bucket through
+Terraform would also need to list its files, which is not given; the buckets
+are protected from deletion in Terraform anyway.
+
+Then merge the pull request with the buckets and approve the Infra apply
+(section 2.8). It makes four buckets: `<PROJECT_ID>-media-staging`,
+`<PROJECT_ID>-cv-staging`, `<PROJECT_ID>-media-prod` and
+`<PROJECT_ID>-cv-prod`. The apply prints their names as `bucket_names`.
+
+**The deploy account.** A service account of its own, separate from the
+Terraform accounts and not made by Terraform:
+
+```sh
+gcloud iam service-accounts create deploy-staging \
+  --project=<PROJECT_ID> --display-name="Deploy staging"
+
+DEPLOY_SA=deploy-staging@<PROJECT_ID>.iam.gserviceaccount.com
+
+gcloud artifacts repositories add-iam-policy-binding portfolio \
+  --project=<PROJECT_ID> --location=us-east1 \
+  --member="serviceAccount:$DEPLOY_SA" --role="roles/artifactregistry.writer"
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:$DEPLOY_SA" --role="roles/run.developer" --condition=None
+
+for sa in run-api-staging run-cleanup-staging; do
+  gcloud iam service-accounts add-iam-policy-binding \
+    $sa@<PROJECT_ID>.iam.gserviceaccount.com --project=<PROJECT_ID> \
+    --member="serviceAccount:$DEPLOY_SA" --role="roles/iam.serviceAccountUser"
+done
+
+gcloud iam service-accounts add-iam-policy-binding $DEPLOY_SA \
+  --project=<PROJECT_ID> --role="roles/iam.workloadIdentityUser" \
+  --member="principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/subject/repo:PjnSai@137239481/Portfolio@1460603151:environment:deploy-staging"
+```
+
+What each grant changes:
+
+- `artifactregistry.writer` on the `portfolio` repository only: it can push
+  images there and nowhere else.
+- `run.developer` on the project: it can deploy and run any Cloud Run
+  service or job, production's included. It can still only run them as
+  `run-api-staging` or `run-cleanup-staging`, the only accounts it may act
+  as, so it can never reach the production secrets or buckets.
+- `iam.serviceAccountUser` on those two accounts only.
+- `iam.workloadIdentityUser` for the immutable subject of the
+  `deploy-staging` environment (2.5): a job without that environment cannot
+  sign in as it.
+
+**The GitHub environment.** Settings, Environments, New environment
+`deploy-staging`. Deployment branches and tags: selected branches only,
+`main`. Its variables:
+
+| Name | Value |
+| --- | --- |
+| `GCP_DEPLOY_SA` | `deploy-staging@<PROJECT_ID>.iam.gserviceaccount.com` |
+| `GCP_PROJECT_NUMBER` | `<PROJECT_NUMBER>` |
+| `API_SECRET_VERSION` | the `api-staging` version number printed in 5.4 |
+| `CLEANUP_SECRET_VERSION` | the `cleanup-staging` version number printed in 5.4 |
+| `SITE_ORIGIN` | the staging site's origin, `https://staging.<PAGES_PROJECT>.pages.dev` |
+| `NOTICE_EMAIL_FROM` | the sending address set up in Resend |
+| `GCS_MEDIA_BUCKET` | `<PROJECT_ID>-media-staging` |
+| `GCS_CV_BUCKET` | `<PROJECT_ID>-cv-staging` |
+
+And one environment secret, `NOTICE_EMAIL_TO`: the address notices are sent
+to. It is a secret because this repository's workflow logs are public; GitHub
+hides it in the logs. `GCP_PROJECT_ID` and `GCP_WIF_PROVIDER` are the
+repository variables from 2.7.
+
+**Schema rights.** If not done yet, run `api/db/grants-schema.sql` in the Neon
+SQL Editor on `portfolio-staging` (3.4).
+
+### 7.1b Buckets
+
+Each environment has two private buckets: images for the site
+(`-media-`) and CV files (`-cv-`). Nobody reads them directly: visitors get
+files only through the API, and only that environment's API account may
+read, add or delete files (`roles/storage.objectUser` on its own two
+buckets). Versioning is off.
+
+A deleted file stays restorable for a set number of days: 3 on staging, 7 on
+the live site. It cannot be removed earlier, even by hand, so a deleted CV
+is truly gone only after those days. To change the days, edit
+`soft_delete_days_staging` or `soft_delete_days_prod` in
+`terraform/variables.tf` (0 turns it off; otherwise 3 to 90), open a pull
+request, merge it and approve the Infra run. A change applies only to files
+deleted after it. Never change it in the console: the next apply puts the
+Terraform value back.
+
+### 7.2 Deploying
+
+GitHub, Actions, Deploy staging, Run workflow, branch `main`. Runs from any
+other branch are skipped. Two deploys never run at the same time; a second
+one waits. The steps:
+
+1. Checks that every variable above is set. Nothing else runs if one is
+   missing.
+2. Builds the API image from the commit being deployed and scans it with the
+   same check as CI (HIGH or CRITICAL with a fix fails).
+3. Signs in to Google as `deploy-staging`, pushes the image as
+   `api:staging-<commit>` and reads its digest. Everything after this uses
+   the digest, never the tag.
+4. Updates the job `migrate-staging` to the new image and runs it once. The
+   job signs in to the database through the clean-up secret, acts as
+   `migrator`, applies any new migrations and then `api/db/grants.sql`. It
+   prints only the names and the number of migrations applied.
+5. Only if the job succeeded: deploys the image to the service
+   `api-staging` (private, at most one instance, 8 requests at once, CPU only
+   during requests, memory as set at the top of the workflow). Its plain
+   settings: `SITE_ORIGIN`, `DJANGO_ALLOWED_HOSTS` (the service's own
+   `run.app` host), Cloud Storage with the two staging buckets, notices by
+   email through Resend (`NOTIFIERS`, `NOTICE_EMAIL_FROM`,
+   `NOTICE_EMAIL_TO`), site builds through the Pages deploy hook
+   (`SITE_DEPLOYER`) and `BUILD_MONTHLY_CAP=40`. They are written to a
+   file that is removed after the deploy, never printed.
+6. Writes a summary: the image digest, the job's execution and the new
+   revision.
+
+The admin stays refused on staging until Cloudflare Access exists (6.6): the
+deploy sets no `CF_ACCESS_*` settings yet.
+
+If the migration job fails, the workflow stops and the service keeps
+running the previous image. The job's own output is in Cloud Run, Jobs,
+`migrate-staging`, the failed execution's logs. Each migration runs in its
+own transaction, so a failed one leaves nothing half done. Fix the cause in a
+pull request, merge it and run the deploy again.
+
+Running `grants.sql` on every deploy also takes away anything granted to
+`app_rw` by hand, including `api/db/optional-cleanup-grants.sql`.
+
+**Migrations and the running site.** While a new revision starts, the old
+one keeps serving requests, and it already runs against the migrated
+database. So a migration must never break the code that is still live: add a
+column or table in one deploy, and remove the old one in a later deploy, once
+no live code uses it.
+
+**Memory.** The service starts with 512Mi. During the staging load test, read
+the peak in Cloud Run, the service's Metrics, Container memory utilisation,
+and set `API_MEMORY` at the top of the workflow from it, lower if there is
+clear room.
+
+### 7.3 After the first deploy
+
+Let the Worker call the service. Once, after the service exists:
+
+```sh
+gcloud run services add-iam-policy-binding api-staging \
+  --project=<PROJECT_ID> --region=us-east1 \
+  --member="serviceAccount:worker-invoker-staging@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="roles/run.invoker"
+```
+
+This is on the `api-staging` service only, not the project. Then set up the
+Worker (6.5) with the service address
+`https://api-staging-<PROJECT_NUMBER>.us-east1.run.app`.
+
+### 7.4 Checks
+
+All read-only.
+
+- Service settings:
+
+  ```sh
+  gcloud run services describe api-staging --project=<PROJECT_ID> \
+    --region=us-east1 --format=yaml
+  ```
+
+  Service account `run-api-staging`, ingress all, at most 1 instance and at
+  least 0, concurrency 8, 1 CPU, the memory set in the workflow,
+  `APP_SECRETS` from `api-staging` at the version in the environment, and the
+  image named by `@sha256:`. Its `run.googleapis.com/urls` annotation lists
+  `https://api-staging-<PROJECT_NUMBER>.us-east1.run.app`.
+- Tables owned by `migrator`, in the Neon SQL Editor on `portfolio-staging`:
+
+  ```sql
+  SELECT DISTINCT pg_get_userbyid(relowner) FROM pg_class
+  WHERE relnamespace = 'public'::regnamespace;
+  ```
+
+  One row: `migrator`.
+- The app role's rights:
+
+  ```sql
+  SELECT table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type)
+  FROM information_schema.table_privileges
+  WHERE grantee = 'app_rw' GROUP BY table_name ORDER BY table_name;
+  ```
+
+  The tables and rights match `api/db/grants.sql`, with no row for
+  `django_migrations`.
+- The service answers only with a Google token:
+
+  ```sh
+  URL=https://api-staging-<PROJECT_NUMBER>.us-east1.run.app
+  curl -s -o /dev/null -w '%{http_code}\n' $URL/healthz
+  curl -s -o /dev/null -w '%{http_code}\n' \
+    -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/healthz
+  ```
+
+  The first shows 401 or 403, the second 200.
 
 ## 8 Backups
 
