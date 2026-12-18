@@ -742,7 +742,7 @@ key never works on the live site. Each lists only its own hostnames:
 | `portfolio` | `<PAGES_PROJECT>.pages.dev` (later `<DOMAIN>`) |
 
 Mode: Managed. For each widget, the site key goes into the Pages settings
-(section 6.3, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) and the secret key into that
+(section 6.3, `TURNSTILE_SITE_KEY`) and the secret key into that
 environment's API secret as `TURNSTILE_SECRET_KEY` (section 5). The secret
 key is never written anywhere else.
 
@@ -764,11 +764,16 @@ Variables, set separately for Production and Preview (Preview is staging):
 |---|---|---|
 | `NODE_VERSION` | `24` | `24` |
 | `API_BASE_URL` | the live Worker's address | the staging Worker's address |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | live widget's site key | staging widget's site key |
+| `SITE_ORIGIN` | `https://<PAGES_PROJECT>.pages.dev` (later `https://<DOMAIN>`) | `https://staging.<PAGES_PROJECT>.pages.dev` |
+| `TURNSTILE_SITE_KEY` | live widget's site key | staging widget's site key |
 | `NEXT_PUBLIC_PRIVACY_EMAIL` | the address for data requests | the same, or a test address |
 
-`API_BASE_URL` is an origin only (`https://...` with no path); the build
-refuses anything else. `HOME_JS_ALLOWED_KB` is added only if the home page
+`API_BASE_URL` and `SITE_ORIGIN` are origins only (`https://...` with no
+path); the build refuses anything else, and stops if either is missing. The
+build reads the site's content from `API_BASE_URL`, so a build only works
+once that environment's Worker and Cloud Run service answer. Without
+`TURNSTILE_SITE_KEY` the build still passes but the contact form is not
+shown. `HOME_JS_ALLOWED_KB` is added only if the home page
 script budget needs it, and never above the limit recorded in
 `docs/DECISIONS.md`.
 
