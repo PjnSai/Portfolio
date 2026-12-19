@@ -50,11 +50,15 @@ jobs:
           NOTICE_EMAIL_TO: ${{ secrets.NOTICE_EMAIL_TO }}
           GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
           GCS_CV_BUCKET: ${{ vars.GCS_CV_BUCKET }}
+          CF_ACCESS_TEAM_DOMAIN: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
+          CF_ACCESS_AUD: ${{ vars.CF_ACCESS_AUD }}
+          CF_ACCESS_EMAIL: ${{ secrets.CF_ACCESS_EMAIL }}
         run: |
           status=0
           for name in GCP_PROJECT_ID GCP_PROJECT_NUMBER GCP_DEPLOY_SA API_SECRET_VERSION \
             CLEANUP_SECRET_VERSION SITE_ORIGIN NOTICE_EMAIL_FROM NOTICE_EMAIL_TO \
-            GCS_MEDIA_BUCKET GCS_CV_BUCKET; do
+            GCS_MEDIA_BUCKET GCS_CV_BUCKET CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD \
+            CF_ACCESS_EMAIL; do
             if [ -z "${!name:-}" ]; then
               echo "::error::$name is not set in the deploy-staging environment."
               status=1
@@ -126,6 +130,9 @@ jobs:
           NOTICE_EMAIL_TO: ${{ secrets.NOTICE_EMAIL_TO }}
           GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
           GCS_CV_BUCKET: ${{ vars.GCS_CV_BUCKET }}
+          CF_ACCESS_TEAM_DOMAIN: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
+          CF_ACCESS_AUD: ${{ vars.CF_ACCESS_AUD }}
+          CF_ACCESS_EMAIL: ${{ secrets.CF_ACCESS_EMAIL }}
         run: |
           settings="$RUNNER_TEMP/api-settings.json"
           trap 'rm -f "$settings"' EXIT
@@ -142,7 +149,10 @@ jobs:
               NOTICE_EMAIL_FROM: env.NOTICE_EMAIL_FROM,
               NOTICE_EMAIL_TO: env.NOTICE_EMAIL_TO,
               SITE_DEPLOYER: "core.deploy.PagesDeployer",
-              BUILD_MONTHLY_CAP: "40"
+              BUILD_MONTHLY_CAP: "40",
+              CF_ACCESS_TEAM_DOMAIN: env.CF_ACCESS_TEAM_DOMAIN,
+              CF_ACCESS_AUD: env.CF_ACCESS_AUD,
+              CF_ACCESS_EMAIL: env.CF_ACCESS_EMAIL
             }' > "$settings"
           gcloud run deploy "$SERVICE" \
             --project "$GCP_PROJECT_ID" --region "$REGION" --quiet \
