@@ -260,7 +260,7 @@ jobs:
         run: |
           nohup python tests/e2e_server.py > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 60); do
-            curl -sf http://127.0.0.1:8100/healthz > /dev/null && exit 0
+            curl -sf http://127.0.0.1:8100/health > /dev/null && exit 0
             sleep 2
           done
           cat "$RUNNER_TEMP/api.log"

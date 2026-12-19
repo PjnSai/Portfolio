@@ -96,7 +96,7 @@ def test_public_status_still_answers_when_both_are_down(
     client, database_down, redis_down
 ):
     assert client.get("/api/v1/status").status_code == 200
-    assert client.get("/healthz").status_code == 200
+    assert client.get("/health").status_code == 200
 
 
 def test_unexpected_error_gives_a_plain_500(signed_in, monkeypatch):

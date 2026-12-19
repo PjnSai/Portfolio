@@ -17,7 +17,7 @@ EXPECTED = {
     "Cross-Origin-Resource-Policy": "same-site",
 }
 
-PATHS = ["/api/v1/status", "/healthz", "/api/v1/missing", "/api/v1/admin/session"]
+PATHS = ["/api/v1/status", "/health", "/api/v1/missing", "/api/v1/admin/session"]
 
 
 @pytest.mark.parametrize("path", PATHS)

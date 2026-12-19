@@ -9,7 +9,7 @@ Cloud Run does not accept requests from the internet: only the
 environment's invoker service account may call it. The Worker signs in to
 Google as that account and forwards the visitor's request.
 
-- Only paths starting with `/api/` and the path `/healthz` are forwarded.
+- Only paths starting with `/api/` and the path `/health` are forwarded.
   Any other path gets 404 from the Worker, which then calls neither Google
   nor Cloud Run. The path is checked after `..` and `%2e%2e` are resolved.
 - It asks Google for an ID token for the service, keeps it for 55 minutes
@@ -58,7 +58,7 @@ Paste only from `main`, after the change has been merged.
    `INVOKER_KEY_JSON` as a Secret, and deploy. The key is made and swapped
    as in `docs/DEPLOY.md` (Workers).
 4. Check from outside:
-   - `https://<WORKER>.<ACCOUNT>.workers.dev/healthz` answers 200;
+   - `https://<WORKER>.<ACCOUNT>.workers.dev/health` answers 200;
    - `https://<WORKER>.<ACCOUNT>.workers.dev/desk` answers 404;
    - the `run.app` address on its own answers 403.
 

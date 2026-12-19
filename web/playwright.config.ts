@@ -32,7 +32,7 @@ export default defineConfig({
         E2E_SITE_ORIGIN: `http://localhost:${port}`,
         E2E_API_PORT: String(apiPort),
       },
-      url: `http://127.0.0.1:${apiPort}/healthz`,
+      url: `http://127.0.0.1:${apiPort}/health`,
       reuseExistingServer: false,
       timeout: 120_000,
     },

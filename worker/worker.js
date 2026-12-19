@@ -1,5 +1,5 @@
 // Sits in front of one private Cloud Run service. Signs in to Google as the
-// service account in INVOKER_KEY_JSON and forwards /api/ and /healthz to
+// service account in INVOKER_KEY_JSON and forwards /api/ and /health to
 // CLOUD_RUN_URL. Settings: worker/README.md. No imports and no build step, so
 // this file is pasted into the Cloudflare dashboard as it is.
 
@@ -18,7 +18,7 @@ let pending = null;
 class TokenError extends Error {}
 
 export function isForwardedPath(pathname) {
-  return pathname === "/healthz" || pathname.startsWith("/api/");
+  return pathname === "/health" || pathname.startsWith("/api/");
 }
 
 export function serviceOrigin(value) {

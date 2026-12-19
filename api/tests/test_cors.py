@@ -235,7 +235,7 @@ def test_other_contact_preflights_are_refused(client, headers):
         "/api/v1/contact/challenge",
         "/api/v1/contactx",
         "/api/v1/media/00000000000000000000000000000000-480.webp",
-        "/healthz",
+        "/health",
     ],
 )
 def test_no_other_public_route_answers_a_preflight(client, path):
@@ -286,7 +286,7 @@ def test_a_contact_response_to_another_origin_carries_none(client, origin):
 
 
 def test_other_public_responses_still_send_no_cors_headers(client):
-    for path in ("/api/v1/site", "/api/v1/status", "/healthz"):
+    for path in ("/api/v1/site", "/api/v1/status", "/health"):
         response = client.get(path, secure=True, headers={"Origin": ORIGIN})
 
         assert cors_headers(response) == [], path

@@ -121,7 +121,7 @@ describe("admin API client", () => {
 
     await expect(api.get("//evil.test/x")).rejects.toThrow();
     await expect(api.get("https://evil.test/x")).rejects.toThrow();
-    await expect(api.get("/../healthz")).rejects.toThrow();
+    await expect(api.get("/../health")).rejects.toThrow();
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
