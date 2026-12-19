@@ -149,7 +149,7 @@ jobs:
               NOTICE_EMAIL_FROM: env.NOTICE_EMAIL_FROM,
               NOTICE_EMAIL_TO: env.NOTICE_EMAIL_TO,
               SITE_DEPLOYER: "core.deploy.PagesDeployer",
-              BUILD_MONTHLY_CAP: "40",
+              BUILD_MONTHLY_CAP: "100",
               CF_ACCESS_TEAM_DOMAIN: env.CF_ACCESS_TEAM_DOMAIN,
               CF_ACCESS_AUD: env.CF_ACCESS_AUD,
               CF_ACCESS_EMAIL: env.CF_ACCESS_EMAIL

@@ -1,4 +1,4 @@
-// Runs after `next build`: writes out/_headers for Cloudflare Pages, with each
+// Runs after `next build`: writes out/_redirects and out/_headers for Cloudflare Pages, with each
 // page's own Content-Security-Policy (hashes of that page's inline scripts).
 // Fails the build if the home page's initial JS is over the allowed figure or a
 // _headers line is too long; only then writes the build report for /desk.
@@ -12,6 +12,7 @@ import {
   measureRules,
   type Page,
   routeOf,
+  writeRedirects,
   writeRules,
 } from "../lib/pages-headers.ts";
 
@@ -48,6 +49,7 @@ checkHomeJs(homeJs, allowed);
 
 const text = writeRules(buildRules(pages, notFound, apiOrigin(process.env.API_BASE_URL)));
 writeFileSync(join(OUT, "_headers"), text);
+writeFileSync(join(OUT, "_redirects"), writeRedirects());
 const { rules, longest } = measureRules(text);
 console.log(`_headers: ${rules} rules for ${pages.length + 1} pages, longest line ${longest}`);
 

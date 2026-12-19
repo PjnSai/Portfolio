@@ -652,7 +652,9 @@ Clean-up secret (`cleanup-staging`, `cleanup-prod`):
 Everything else is not secret and is set as an ordinary Cloud Run setting by
 the deploy workflow (section 7): `SITE_ORIGIN`, `DJANGO_ALLOWED_HOSTS`, the
 `CF_ACCESS_*` settings, `NOTICE_EMAIL_FROM` and `NOTICE_EMAIL_TO`, the bucket
-names and `BUILD_MONTHLY_CAP`.
+names and `BUILD_MONTHLY_CAP`. The `CF_ACCESS_*` settings and the notice
+address are never put in the API secret: they are values of the GitHub
+environment (sections 6.6 and 7.1), which the deploy passes on.
 
 `AUDIT_CHAIN_KEY` never changes once the audit log has entries: a new key
 would make the whole chain fail its check. The script refuses to change it.
@@ -767,13 +769,18 @@ key never works on the live site. Each lists only its own hostnames:
 
 | Widget | Hostnames |
 |---|---|
-| `portfolio-staging` | `staging.<PAGES_PROJECT>.pages.dev` (later `staging.<DOMAIN>`) |
+| `portfolio-staging` | `staging.<PAGES_PROJECT>.pages.dev`, and `staging.<DOMAIN>` once the domain exists (the `pages.dev` name can stay as well) |
 | `portfolio` | `<PAGES_PROJECT>.pages.dev` (later `<DOMAIN>`) |
 
 Mode: Managed. For each widget, the site key goes into the Pages settings
 (section 6.3, `TURNSTILE_SITE_KEY`) and the secret key into that
 environment's API secret as `TURNSTILE_SECRET_KEY` (section 5). The secret
 key is never written anywhere else.
+
+Before the domain, the widgets list only the `pages.dev` names. When the
+domain is added (section 6.7), add `staging.<DOMAIN>` to the staging widget
+and `<DOMAIN>` to the live one, and change `SITE_ORIGIN` to match (6.3 and
+7.1).
 
 ### 6.3 Pages project
 
@@ -802,7 +809,7 @@ Node 22 because it was missing there.
 |---|---|---|
 | `NODE_VERSION` | `24` | `24` |
 | `API_BASE_URL` | the live Worker's address | the staging Worker's address |
-| `SITE_ORIGIN` | `https://<PAGES_PROJECT>.pages.dev` (later `https://<DOMAIN>`) | `https://staging.<PAGES_PROJECT>.pages.dev` |
+| `SITE_ORIGIN` | `https://<PAGES_PROJECT>.pages.dev` (later `https://<DOMAIN>`) | `https://staging.<PAGES_PROJECT>.pages.dev` (later `https://staging.<DOMAIN>`) |
 | `TURNSTILE_SITE_KEY` | live widget's site key | staging widget's site key |
 | `NEXT_PUBLIC_PRIVACY_EMAIL` | the address for data requests | the same, or a test address |
 
@@ -933,28 +940,50 @@ instance and the budget kill switch (section 1).
 
 ### 6.6 Access (with the domain)
 
-Zero Trust, Access, Applications, Self-hosted, one application per
-environment, covering:
+Cloudflare Zero Trust, Free plan. The first time, pick a team name: the team
+domain is then `<TEAM>.cloudflareaccess.com`.
 
-- `<DOMAIN>/desk` and everything under it
-- `api.<DOMAIN>/api/v1/admin/` and everything under it
+Login method: One-time PIN only. Do not add a Cloudflare-account login: the
+API compares the email in the Access token exactly with `CF_ACCESS_EMAIL`,
+and that login never matches.
 
-(for staging, the same paths on `staging.<DOMAIN>` and
-`api.staging.<DOMAIN>`). Policy: allow one email address, your own, with a
-one-time PIN or your identity provider. Session duration: 24 hours.
+Then Access, Applications, Self-hosted. One application per environment,
+covering both hosts, with sub-paths included:
 
-From each application, copy the team domain and the application audience
-(AUD) tag into that environment's API secret as `CF_ACCESS_TEAM_DOMAIN`,
-`CF_ACCESS_AUD` and `CF_ACCESS_EMAIL` (section 5). The API checks the Access
+- `<DOMAIN>/desk` on the site
+- `api.<DOMAIN>/api/v1/admin` on the API
+
+For staging, the same paths on `staging.<DOMAIN>` and `api-staging.<DOMAIN>`.
+The API host is one level under the domain (`api-staging`, not
+`api.staging`) so that Cloudflare's free Universal SSL certificate covers it.
+
+Settings:
+
+- Policy: allow one email address, your own.
+- Session duration: 24 hours.
+- Turn on "Bypass OPTIONS requests", so the browser's preflight request to
+  the API is not stopped by the login page.
+
+From the application, copy the team domain and the application audience
+(AUD) tag. In GitHub, on the deploy environment (`deploy-staging`, and the
+live one later), set `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` as
+environment variables and `CF_ACCESS_EMAIL` as an environment secret
+(section 7.1). The deploy workflow passes them to Cloud Run as ordinary
+settings. They are not put in the API secret. The API checks the Access
 token again itself, so a request that got past Access by mistake is still
 refused.
+
+After setup, sign in with the PIN on both hosts in one browser window: open
+`https://staging.<DOMAIN>/desk` (it sends you on to `/desk/sections`), then
+`https://api-staging.<DOMAIN>/api/v1/admin/`. Access then lets both through
+for 24 hours.
 
 ### 6.7 Domain, WAF and rate limiting (with the domain)
 
 1. Buy the domain through Cloudflare's registrar and put the Pages project
    on it (Custom domains), and `staging.<DOMAIN>` on the `staging` branch.
 2. Give each Worker its custom domain (`api.<DOMAIN>`,
-   `api.staging.<DOMAIN>`), update `API_BASE_URL` in Pages to match, and
+   `api-staging.<DOMAIN>`), update `API_BASE_URL` in Pages to match, and
    turn off each Worker's `workers.dev` address, so nothing reaches the API
    around the WAF and the rate-limit rule.
 3. Add both Turnstile widgets' new hostnames.
@@ -973,6 +1002,11 @@ refused.
 The staging API sets `BUILD_MONTHLY_CAP=40` and the live API leaves it
 unset (400), so the two together take at most 440 of the account's 500
 builds a month.
+
+Because of that cap, staging allows only a few builds a day. Publish several
+changes, then let one build go out. A change made after the day's limit
+waits until you choose "Deploy now" or until the next publish after 00:00
+UTC.
 
 Staging is deployed by the `Deploy staging` workflow
 (`.github/workflows/deploy-staging.yml`), started by hand from `main`. It
@@ -1063,14 +1097,17 @@ What each grant changes:
 | `GCP_PROJECT_NUMBER` | `<PROJECT_NUMBER>` |
 | `API_SECRET_VERSION` | the `api-staging` version number printed in 5.4 |
 | `CLEANUP_SECRET_VERSION` | the `cleanup-staging` version number printed in 5.4 |
-| `SITE_ORIGIN` | the staging site's origin, `https://staging.<PAGES_PROJECT>.pages.dev` |
+| `SITE_ORIGIN` | the staging site's origin, `https://staging.<PAGES_PROJECT>.pages.dev` (with the domain, `https://staging.<DOMAIN>`) |
+| `CF_ACCESS_TEAM_DOMAIN` | the Access team domain, `<TEAM>.cloudflareaccess.com` (6.6) |
+| `CF_ACCESS_AUD` | the Access application's audience (AUD) tag (6.6) |
 | `NOTICE_EMAIL_FROM` | the sending address set up in Resend |
 | `GCS_MEDIA_BUCKET` | `<PROJECT_ID>-media-staging` |
 | `GCS_CV_BUCKET` | `<PROJECT_ID>-cv-staging` |
 
-And one environment secret, `NOTICE_EMAIL_TO`: the address notices are sent
-to. It is a secret because this repository's workflow logs are public; GitHub
-hides it in the logs. `GCP_PROJECT_ID` and `GCP_WIF_PROVIDER` are the
+And two environment secrets: `NOTICE_EMAIL_TO`, the address notices are sent
+to, and `CF_ACCESS_EMAIL`, the one email address Access lets in (6.6). They
+are secrets because this repository's workflow logs are public; GitHub hides
+them in the logs. `GCP_PROJECT_ID` and `GCP_WIF_PROVIDER` are the
 repository variables from 2.7.
 
 **Schema rights.** If not done yet, run `api/db/grants-schema.sql` in the Neon
@@ -1099,7 +1136,7 @@ GitHub, Actions, Deploy staging, Run workflow, branch `main`. Runs from any
 other branch are skipped. Two deploys never run at the same time; a second
 one waits. The steps:
 
-1. Checks that every variable above is set. Nothing else runs if one is
+1. Checks that every variable above is set, the Access ones included. Nothing else runs if one is
    missing.
 2. Builds the API image from the commit being deployed and scans it with the
    same check as CI (HIGH or CRITICAL with a fix fails).
@@ -1117,13 +1154,23 @@ one waits. The steps:
    `run.app` host), Cloud Storage with the two staging buckets, notices by
    email through Resend (`NOTIFIERS`, `NOTICE_EMAIL_FROM`,
    `NOTICE_EMAIL_TO`), site builds through the Pages deploy hook
-   (`SITE_DEPLOYER`) and `BUILD_MONTHLY_CAP=40`. They are written to a
-   file that is removed after the deploy, never printed.
+   (`SITE_DEPLOYER`), `BUILD_MONTHLY_CAP=40` and the Access settings
+   (`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `CF_ACCESS_EMAIL`). They are
+   written to a file that is removed after the deploy, never printed. The
+   file replaces all of the service's plain settings, so anything added by
+   hand in the console is removed by the next deploy.
 6. Writes a summary: the image digest, the job's execution and the new
    revision.
 
-The admin stays refused on staging until Cloudflare Access exists (6.6): the
-deploy sets no `CF_ACCESS_*` settings yet.
+The admin stays refused on staging until Cloudflare Access exists (6.6) and
+its three values are set in the environment: the first step stops the
+deploy if one is missing.
+
+A new contact message sends no email. Emails go to `NOTICE_EMAIL_TO` only for
+security and safety notices: a vital action requested, a passkey added or
+removed, the recovery key used, sessions ended or access reset, sign-in
+paused, many failed sign-ins, many refused requests, server errors, a full
+inbox and many emails sent in a day.
 
 If the migration job fails, the workflow stops and the service keeps
 running the previous image. The job's own output is in Cloud Run, Jobs,
@@ -1159,6 +1206,32 @@ gcloud run services add-iam-policy-binding api-staging \
 This is on the `api-staging` service only, not the project. Then set up the
 Worker (6.5) with the service address
 `https://api-staging-<PROJECT_NUMBER>.us-east1.run.app`.
+
+### 7.3b First passkey
+
+After the first deploy with Access, add the first passkey. The setup page
+accepts a code only while a hash of it is set on the service. The code
+itself is kept nowhere but the setup page.
+
+1. On your own computer, make the code and its hash:
+
+   ```sh
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   python -c "import hashlib; print(hashlib.sha256('<CODE>'.encode('utf-8')).hexdigest())"
+   ```
+
+   The first command prints the code; put it in `<CODE>` in the second, which
+   prints the hash (64 hex characters). Keep the code safe until step 4.
+2. In the Cloud Run console, open the service `api-staging`, then Edit and
+   deploy new revision. On the Containers tab, under Variables, add
+   `BOOTSTRAP_TOKEN_SHA256` with the hash. Deploy.
+3. Open `https://staging.<DOMAIN>/desk` (it sends you on to `/desk/sections`)
+   and sign in with the Access PIN, then go to `/desk/setup`. Enter the code
+   and add the first passkey. Keep the recovery key it shows you offline.
+4. Run the Deploy staging workflow again. It replaces the service's settings,
+   so the variable is removed and the setup stays closed.
+
+Do the same for the live service, with its own code.
 
 ### 7.4 Checks
 

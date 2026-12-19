@@ -18,6 +18,26 @@ import {
   STATIC_HEADERS,
 } from "./security-headers.ts";
 
+/**
+ * The only redirects: Pages matches /desk to desk/ (the folder) and serves it
+ * with the catch-all policy, so the bare path is sent on before headers apply.
+ */
+export const REDIRECTS: readonly string[] = [
+  "/desk /desk/sections 302",
+  "/desk/ /desk/sections 302",
+];
+
+export function writeRedirects(): string {
+  return `${REDIRECTS.join("\n")}\n`;
+}
+
+/** What is wrong with a _redirects file: anything but exactly the two rules. */
+export function redirectProblems(text: string): string[] {
+  const lines = text.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const same = lines.length === REDIRECTS.length && REDIRECTS.every((rule, i) => lines[i] === rule);
+  return same ? [] : [`_redirects must hold exactly: ${REDIRECTS.join("; ")}`];
+}
+
 /** Pages limits for _headers. */
 export const MAX_RULES = 100;
 export const MAX_LINE = 2000;

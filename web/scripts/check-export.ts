@@ -3,7 +3,7 @@
 // which the free plan limits; the site must be plain files.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { measureRules, parseRules, routeOf } from "../lib/pages-headers.ts";
+import { measureRules, parseRules, redirectProblems, routeOf } from "../lib/pages-headers.ts";
 import { INITIAL_JS_BUDGET_KB, initialJsBytes } from "../lib/js-budget.ts";
 import { BOOT_SCRIPT } from "../lib/public/boot-script.ts";
 import { EXTRA_SCRIPT_HASHES } from "../lib/security-headers.ts";
@@ -19,8 +19,12 @@ function walk(dir: string): string[] {
   });
 }
 
-for (const required of ["out/index.html", "out/404.html", "out/_headers"]) {
+for (const required of ["out/index.html", "out/404.html", "out/_headers", "out/_redirects"]) {
   if (!existsSync(required)) problems.push(`missing ${required}`);
+}
+
+if (existsSync("out/_redirects")) {
+  problems.push(...redirectProblems(readFileSync("out/_redirects", "utf8")));
 }
 
 // Pages ignores a _headers file past its limits, which would drop every header.

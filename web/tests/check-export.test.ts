@@ -12,6 +12,7 @@ const HIDDEN = '<title>T</title><meta name="robots" content="noindex, nofollow"/
 const page = (body: string, head = HIDDEN) =>
   `<!DOCTYPE html><html><head><script>${BOOT_SCRIPT}</script>${head}</head><body>${body}</body></html>`;
 
+const REDIRECTS = "/desk /desk/sections 302\n/desk/ /desk/sections 302\n";
 const ORIGIN = "http://localhost:3000";
 /** The head tags of a page open to search, as Next writes them. */
 function seoHead(route: string, { canonical = `${ORIGIN}${route}`, extra = "" } = {}) {
@@ -48,10 +49,11 @@ afterEach(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-function exportWith(files: Record<string, string>) {
+function exportWith(files: Record<string, string | undefined>) {
   dir = mkdtempSync(join(tmpdir(), "check-export-"));
-  const all = { "out/index.html": page(""), "out/404.html": page(""), "out/_headers": "", ...files };
+  const all = { "out/index.html": page(""), "out/404.html": page(""), "out/_headers": "", "out/_redirects": REDIRECTS, ...files };
   for (const [name, text] of Object.entries(all)) {
+    if (text === undefined) continue;
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), text);
   }
@@ -68,6 +70,17 @@ describe("check:export", () => {
     const run = exportWith({ "out/projects/page/2.html": page("<p>Two</p>") });
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
+  });
+
+  it.each([
+    ["is missing", { "out/_redirects": undefined }, /missing out._redirects/],
+    ["has an extra rule", { "out/_redirects": `${REDIRECTS}/old /new 301\n` }, /_redirects must hold exactly/],
+    ["lacks a rule", { "out/_redirects": "/desk /desk/sections 302\n" }, /_redirects must hold exactly/],
+    ["has another status", { "out/_redirects": REDIRECTS.replace(/302/g, "301") }, /_redirects must hold exactly/],
+  ])("fails if _redirects %s", (_name, files, message) => {
+    const run = exportWith(files);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(message);
   });
 
   it("fails if a list page has a style attribute", () => {
