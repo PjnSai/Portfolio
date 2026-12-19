@@ -677,7 +677,12 @@ deployed and proven (5.5).
    `sudo apt-get install -y postgresql-client` (Cloud Shell is reset after a
    while, so this may be needed again).
 2. Get the script into Cloud Shell: clone the repository, or use Cloud
-   Shell's Upload for `scripts/make-secrets.py`. It needs nothing else.
+   Shell's Upload for `scripts/make-secrets.py`. It needs nothing else. If
+   the file already exists, Upload saves a second copy as
+   `make-secrets_(1).py` and the old one stays. Delete or replace the old
+   file first, then check the one you will run against the committed file:
+   `sha256sum make-secrets.py` must give the same hash as the file in the
+   repository.
 3. Have ready, in Neon, Aiven or Upstash, Cloudflare and Resend: the
    project's direct host name, the `portfolio_owner` password, the Redis
    address, the Turnstile secret key, the Resend key and the deploy hook.
@@ -768,7 +773,10 @@ key is never written anywhere else.
 
 ### 6.3 Pages project
 
-Workers & Pages, Create, Pages, Connect to Git, this repository:
+Cloudflare's new dashboard hides Pages. In Workers & Pages, "Create
+application" offers Workers from Git by default. The way to Pages is the link
+at the bottom of the "From Git repository" page. Follow it, connect this
+repository, then set:
 
 | Setting | Value |
 |---|---|
@@ -778,7 +786,13 @@ Workers & Pages, Create, Pages, Connect to Git, this repository:
 | Build command | `npm run build` |
 | Build output directory | `out` |
 
-Variables, set separately for Production and Preview (Preview is staging):
+Creating the project starts one build of `main` straight away. It fails
+until the Production variables exist (it needs `SITE_ORIGIN`). This is
+harmless and nothing is kept.
+
+Variables, set separately for Production and Preview (Preview is staging).
+Set `NODE_VERSION` in Production as well as Preview: the first build used
+Node 22 because it was missing there.
 
 | Name | Production | Preview |
 |---|---|---|
@@ -816,7 +830,10 @@ by hand or by a push to `staging` (section 7).
 ### 6.4 Deploy hooks
 
 Settings, Builds, Deploy hooks: one hook for `main` and one for `staging`.
-A hook URL starts a build for anyone who has it, so it is a secret: it goes
+The branch picker lists only branches that already exist on GitHub, so make
+the `staging` branch from `main` on GitHub first. Make each hook only right
+before you run the secrets script for that environment (section 5), and paste
+it straight into the script's hidden prompt. A hook URL starts a build for anyone who has it, so it is a secret: it goes
 straight into that environment's API secret as `PAGES_DEPLOY_HOOK_URL`
 (section 5) and nowhere else. If one leaks, delete the hook, make a new one
 and update the secret.
@@ -1112,10 +1129,31 @@ All read-only.
 - The app role's rights:
 
   ```sql
-  SELECT table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type)
-  FROM information_schema.table_privileges
-  WHERE grantee = 'app_rw' GROUP BY table_name ORDER BY table_name;
+  SELECT c.relname AS table_name, string_agg(p, ', ' ORDER BY p) AS rights
+  FROM pg_class c
+  CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p
+  WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+    AND has_table_privilege('app_rw', c.oid, p)
+  GROUP BY c.relname ORDER BY c.relname;
   ```
+
+  Rights on single columns (`UPDATE (...)` in `grants.sql`) do not show
+  above. List them with:
+
+  ```sql
+  SELECT c.relname AS table_name,
+         string_agg(a.attname, ', ' ORDER BY a.attname) AS update_columns
+  FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+  WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+    AND a.attnum > 0 AND NOT a.attisdropped
+    AND has_column_privilege('app_rw', c.oid, a.attnum, 'UPDATE')
+    AND NOT has_table_privilege('app_rw', c.oid, 'UPDATE')
+  GROUP BY c.relname ORDER BY c.relname;
+  ```
+
+  `grants.sql` grants nothing on sequences. (The old
+  `information_schema.table_privileges` query shows no rows when run as
+  `portfolio_owner`, which is not a member of `app_rw`.)
 
   The tables and rights match `api/db/grants.sql`, with no row for
   `django_migrations`.
@@ -1128,7 +1166,8 @@ All read-only.
     -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/health
   ```
 
-  The first shows 401 or 403, the second 200.
+  The first shows 401 or 403, the second 200. `/healthz` is answered by
+  Google, not the API, so it cannot be used here.
 
 ## 8 Backups
 
