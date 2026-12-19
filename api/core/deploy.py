@@ -123,6 +123,7 @@ def status(row=None):
         "called_at": _when(row.deploy_called_at),
         "result": row.deploy_result or None,
         "pending": row.deploy_pending,
+        "auto_build": row.auto_build,
         # Seconds until "Deploy now" will call the hook; 0 means now.
         "retry_after": max(0, math.ceil(left)),
         "builds_left_today": builds.left_today,
@@ -168,12 +169,45 @@ def request(reason):
     return status(SiteSettings.objects.get(id=row_id))
 
 
+def set_auto_build(value):
+    """Turn automatic builds on or off and audit the change. Turning them on
+    does not start a build: a waiting change goes out with the next publish or
+    "Build the site now"."""
+    with transaction.atomic():
+        row = SiteSettings.objects.select_for_update().get(
+            id=content.site_settings().id
+        )
+        old = row.auto_build
+        if old != value:
+            row.auto_build = value
+            row.save(update_fields=["auto_build"])
+            audit.record("auto_build_changed", old=old, new=value)
+    return status()
+
+
+def _held_for_owner(reason):
+    """Manual mode: the change is live in the API, no build is asked for, and
+    one is remembered as waiting. Not counted, and not a cap."""
+    with transaction.atomic():
+        row = SiteSettings.objects.select_for_update().get(
+            id=content.site_settings().id
+        )
+        row.deploy_pending = True
+        row.save(update_fields=["deploy_pending"])
+    audit.record("site_deploy_held", reason=reason, mode="manual")
+
+
 Live = namedtuple("Live", "purged capped")
 
 
 def go_live(reason):
     """A change is live in the API: clear the edge cache, then rebuild the site.
-    With no build left today, neither happens and the build stays pending."""
+    With no build left today, neither happens and the build stays pending. With
+    automatic builds off, the cache is cleared and the build waits for the owner."""
+    if not content.site_settings().auto_build:
+        purged = purge.run(reason)
+        _held_for_owner(reason)
+        return Live(purged=purged, capped=False)
     if room(timezone.now()).left_today <= 0:
         with transaction.atomic():
             row = SiteSettings.objects.select_for_update().get(

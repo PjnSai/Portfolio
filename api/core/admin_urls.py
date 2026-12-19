@@ -72,6 +72,7 @@ urlpatterns = [
     path("cache", media.cache_status),
     path("cache/purge", media.cache_purge),
     path("deploy", media.site_deploy),
+    path("deploy/auto", media.site_deploy_auto),
     path("messages", inbox.message_list),
     path("retention", inbox.retention_view),
     path("limits", inbox.limits_view),

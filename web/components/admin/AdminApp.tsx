@@ -13,7 +13,7 @@ import {
 } from "react";
 import { alertsApi } from "@/lib/admin/alerts";
 import { api, ApiError, Cancelled, describeError } from "@/lib/admin/api";
-import { buildCapNotice } from "@/lib/admin/build-cap";
+import { buildCapNotice, buildsLeftLine } from "@/lib/admin/build-cap";
 import { NAV } from "@/lib/admin/nav";
 import { shortDate } from "@/lib/admin/time";
 import { signWithPasskey } from "@/lib/admin/webauthn";
@@ -74,6 +74,8 @@ export type DeployStatus = {
   retry_after: number;
   builds_left_today: number;
   builds_left_month: number;
+  /** False when published changes wait for "Build the site now". Missing means true. */
+  auto_build?: boolean;
 };
 
 type SessionState = {
@@ -335,6 +337,7 @@ export function DeployState({
   const [error, setError] = useState("");
   const needed = deploy.pending || deploy.result === "failed";
   const cap = buildCapNotice(deploy);
+  const manual = deploy.auto_build === false;
   const last = deploy.called_at
     ? `Last site build requested ${shortDate(deploy.called_at)}${
         deploy.result === "failed" ? ", but Cloudflare did not accept it" : ""
@@ -349,8 +352,12 @@ export function DeployState({
       }`}
     >
       <span>
+        {manual && deploy.pending && (
+          <strong data-testid="changes-waiting">Changes waiting to go live. </strong>
+        )}
         {last}{" "}
-        {deploy.pending &&
+        {manual && deploy.pending && !cap && `${buildsLeftLine(deploy)} `}
+        {deploy.pending && !manual &&
           (deploy.retry_after > 0
             ? `A later change waits for the next build, possible in ${deploy.retry_after} seconds.`
             : "A later change waits for the next build.")}{" "}

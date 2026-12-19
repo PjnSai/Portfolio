@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminApp";
+import { AutoBuildCard } from "@/components/admin/AutoBuildCard";
 import { BuildLimits } from "@/components/admin/BuildLimits";
 import { ContentForm, type SaveResult } from "@/components/admin/ContentForm";
 import { LimitsCard } from "@/components/admin/inbox/LimitsCard";
@@ -149,6 +150,13 @@ export default function SettingsPage() {
           Contact form limits
         </h2>
         <LimitsCard />
+      </section>
+
+      <section aria-labelledby="auto-build-title" className="mb-12">
+        <h2 id="auto-build-title" className="mb-4 text-2xl font-extrabold">
+          Site builds
+        </h2>
+        <AutoBuildCard />
       </section>
 
       <section aria-labelledby="build-limits-title" className="mb-12">

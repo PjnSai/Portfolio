@@ -12,6 +12,13 @@ export function buildCapNotice(room: BuildRoom): string | null {
   return `Build limit for today reached. ${month} left this month.`;
 }
 
+/** How many builds are left, in words, for the banner in manual mode. */
+export function buildsLeftLine(room: BuildRoom): string {
+  const { builds_left_today: today, builds_left_month: month } = room;
+  if (typeof today !== "number" || typeof month !== "number") return "";
+  return `Builds left: ${today} today, ${month} this month.`;
+}
+
 /** What the page says after a publish. A change that was saved but not built
  *  says so, instead of blaming the cache. */
 export function publishedText(
