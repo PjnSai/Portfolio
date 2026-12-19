@@ -16,7 +16,10 @@ import {
   MAX_RULES,
   measureRules,
   parseRules,
+  redirectProblems,
+  REDIRECTS,
   routeOf,
+  writeRedirects,
   writeRules,
 } from "@/lib/pages-headers";
 
@@ -236,5 +239,19 @@ describe("the contact form's policy in _headers", () => {
     expect(fallback).not.toContain(ORIGIN);
     expect(fallback).not.toContain("frame-src");
     expect(policyOf([home, desk], "/missing")).toBe(policyOf([withForm, desk], "/missing"));
+  });
+});
+
+describe("_redirects for a build", () => {
+  it("sends /desk and /desk/ to /desk/sections with a 302, and nothing else", () => {
+    expect(writeRedirects()).toBe("/desk /desk/sections 302\n/desk/ /desk/sections 302\n");
+    expect(REDIRECTS).toHaveLength(2);
+  });
+
+  it("accepts what it writes and refuses anything else", () => {
+    expect(redirectProblems(writeRedirects())).toEqual([]);
+    expect(redirectProblems("")).toHaveLength(1);
+    expect(redirectProblems(`${writeRedirects()}/a /b 301\n`)).toHaveLength(1);
+    expect(redirectProblems("/desk /desk/sections 301\n/desk/ /desk/sections 302\n")).toHaveLength(1);
   });
 });
