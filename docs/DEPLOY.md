@@ -585,8 +585,12 @@ twice, not New York. Each command from Cloud Run is then about 60 to 70 ms
 there and back, so staging is slower than the live site will be; the load
 test timings (section 7) are read with this in mind.
 
-Aiven may power off a free service that has been idle, after a notice. Power
-it on again before testing.
+Aiven powers off a free service that has been idle, after a notice. A
+powered-off service disappears from DNS, so the API cannot reach it: the Cloud
+Run log shows `public rate limit skipped: ConnectionError` on every request,
+and forms would fail closed. The console page can show a stale "Running", so
+refresh it, and use Power on if the service is off, before any test on
+staging. Nothing in the app or its secret changes afterwards.
 
 Aiven's service URI already starts with `rediss://` and is used as it is
 (section 5).
@@ -833,8 +837,9 @@ Settings, Builds, Deploy hooks: one hook for `main` and one for `staging`.
 The branch picker lists only branches that already exist on GitHub, so make
 the `staging` branch from `main` on GitHub first. Make each hook only right
 before you run the secrets script for that environment (section 5), and paste
-it straight into the script's hidden prompt. A hook URL starts a build for anyone who has it, so it is a secret: it goes
-straight into that environment's API secret as `PAGES_DEPLOY_HOOK_URL`
+it straight into the script's hidden prompt. A hook URL starts a build for
+anyone who has it, so it is a secret: it goes straight into that
+environment's API secret as `PAGES_DEPLOY_HOOK_URL`
 (section 5) and nowhere else. If one leaks, delete the hook, make a new one
 and update the secret.
 
@@ -850,24 +855,77 @@ answers on its `workers.dev` address.
 The Worker sends requests to the service's `run.app` address, so that host
 (without `https://`) must be in the environment's `DJANGO_ALLOWED_HOSTS`.
 
+Making the Worker, once per environment:
+
+1. Workers & Pages, Create application, start from the Hello World template
+   and name it `api-<ENV>` (`api-staging` or `api-prod`). The first time,
+   Cloudflare asks for a `workers.dev` subdomain; it is part of every
+   Worker's public address.
+2. Edit code: replace the template with the whole of `worker/worker.js` from
+   the repository, then Deploy. Cloudflare must accept the file's named
+   exports; if it refuses, stop and decide the fix before going on.
+3. Settings, Variables and secrets: add `CLOUD_RUN_URL` as a Text variable
+   (the service's `run.app` address, no path) for Production only, and leave
+   Preview empty. The secret `INVOKER_KEY_JSON` comes with the key, below.
+   Until it exists the Worker answers 503 on `/health` and 404 on `/desk`,
+   which is the correct failed-closed behaviour.
+4. Domains tab (not Settings): the `workers.dev` line stays on until the
+   domain exists (section 6.7). The Preview line
+   (`*-<WORKER>.<SUBDOMAIN>.workers.dev`, one address for every saved version
+   of the code) must be off. It is off for a new Worker, but check.
+
+Google blocks making service account keys for the whole organisation
+(`iam.disableServiceAccountKeyCreation`). The block is lifted for this
+project only while a key is made, then put back. This needs
+`roles/orgpolicy.policyAdmin` on the organisation. The Organization Policy API
+is not enabled, so the older commands are used. A change takes about five
+minutes to apply: a key request in that time is still refused, so wait and
+try again.
+
 The Worker's Google key is made, stored and swapped like this:
 
-1. In Cloud Shell, make a key for that environment's invoker account and
-   print it once:
+1. Lift the block for this project and wait until a key can be made:
+
+   ```sh
+   gcloud resource-manager org-policies disable-enforce \
+     iam.disableServiceAccountKeyCreation --project=<PROJECT_ID>
+   ```
+
+2. In Cloud Shell, make a key for that environment's invoker account:
 
    ```sh
    gcloud iam service-accounts keys create key.json \
      --iam-account=worker-invoker-<ENV>@<PROJECT_ID>.iam.gserviceaccount.com
    ```
 
-2. Paste the file's contents into the Worker's secret `INVOKER_KEY_JSON`,
-   then delete the file at once (`rm key.json`).
-3. Check that the API answers through the Worker.
-4. Every 90 days, or at once if anything looks wrong: make a new key, paste
-   it, check, then delete the old key with
+3. Open the file with `cloudshell edit key.json`, press Ctrl+A and Ctrl+C,
+   and paste it into the Worker's secret `INVOKER_KEY_JSON` (Production). Do
+   not copy it out of the terminal: the terminal adds line breaks inside the
+   private key, the JSON no longer reads, and the Worker logs "Worker
+   settings missing or unreadable".
+4. Delete the file at once (`rm key.json`) and put the block back:
+
+   ```sh
+   gcloud resource-manager org-policies delete \
+     iam.disableServiceAccountKeyCreation --project=<PROJECT_ID>
+   gcloud resource-manager org-policies describe \
+     iam.disableServiceAccountKeyCreation --project=<PROJECT_ID> --effective
+   ```
+
+   The second command must show `enforced: true`.
+5. Check that the API answers through the Worker:
+   `https://<WORKER>.<SUBDOMAIN>.workers.dev/health` gives 200 and `/desk`
+   gives 404.
+6. Every 90 days, or at once if anything looks wrong: do steps 1 to 5 again
+   for a new key, then delete the old key with
    `gcloud iam service-accounts keys delete <OLD_KEY_ID> --iam-account=...`.
    To cut a key off before deleting it:
    `gcloud iam service-accounts keys disable <KEY_ID> --iam-account=...`.
+   Afterwards `gcloud iam service-accounts keys list --managed-by=user
+   --iam-account=...` must show only the new key (the key Google made with
+   the account is not listed and is not a problem).
+
+Write each key's id and its swap date (90 days on) in section 12.
 
 The invoker account can only call its own Cloud Run service, so a leaked key
 skips Cloudflare's rules but still meets the API's own limits, the single
