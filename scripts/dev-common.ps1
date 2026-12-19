@@ -5,7 +5,7 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $ApiDir = Join-Path $Repo "api"
 $WebDir = Join-Path $Repo "web"
 $RunDir = Join-Path $ApiDir ".devmode\run"
-$ApiHealth = "http://127.0.0.1:8000/healthz"
+$ApiHealth = "http://127.0.0.1:8000/health"
 $WebUrl = "http://localhost:3000/"
 
 function Initialize-RunDir {

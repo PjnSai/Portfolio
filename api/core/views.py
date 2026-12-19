@@ -9,7 +9,7 @@ from rest_framework.response import Response
 # Read-only, like the DRF views, which DRF exempts itself.
 @csrf_exempt
 @require_GET
-def healthz(request):
+def health(request):
     return JsonResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
 
 

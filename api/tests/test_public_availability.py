@@ -13,7 +13,7 @@ from webauthn.helpers import base64url_to_bytes
 from core import passkeys
 from core.guard import GuardMiddleware
 
-PUBLIC = ["/healthz", "/api/v1/status"]
+PUBLIC = ["/health", "/api/v1/status"]
 UNAVAILABLE = {"detail": "Service unavailable."}
 BROWSER = {"Origin": "https://portfolio.test", "Sec-Fetch-Site": "same-origin"}
 

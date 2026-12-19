@@ -318,10 +318,10 @@ describe("forwarding", () => {
     expect(await request.text()).toBe('{"name":"A"}');
   });
 
-  it("forwards /healthz", async () => {
-    await send(visit("/healthz"));
+  it("forwards /health", async () => {
+    await send(visit("/health"));
 
-    expect(forwarded.map((request) => request.url)).toEqual([`${SERVICE}/healthz`]);
+    expect(forwarded.map((request) => request.url)).toEqual([`${SERVICE}/health`]);
   });
 
   it("replaces any client Authorization and X-Serverless-Authorization with its own token", async () => {
@@ -386,9 +386,10 @@ describe("forwarding", () => {
     "/api/%2e%2e/desk",
     "/api/%2E%2E/desk",
     "/api/v1/../../desk",
-    "/healthz/",
-    "/healthzx",
-    "/healthz/../desk",
+    "/health/",
+    "/healthx",
+    "/health/../desk",
+    "/healthz",
   ])("answers 404 for %s without calling Google or the service", async (path) => {
     const response = await send(visit(path));
 

@@ -13,11 +13,15 @@ def test_status_returns_ok(client):
     assert response["Cache-Control"] == "no-store"
 
 
-def test_healthz_returns_ok(client):
-    response = client.get("/healthz")
+def test_health_returns_ok(client):
+    response = client.get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_old_health_path_is_gone(client):
+    assert client.get("/healthz").status_code == 404
 
 
 def test_django_admin_is_not_installed(client):

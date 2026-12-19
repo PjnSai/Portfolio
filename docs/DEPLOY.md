@@ -472,7 +472,7 @@ minimum and the maximum both to 0.25 CU. Sleeping after 5 minutes idle is
 fixed on the Free plan; keep it.
 
 100 CU-hours at 0.25 CU is about 400 awake hours a month, so nothing may wake
-the database on a timer: `/healthz` and uptime checks never touch it. Do not
+the database on a timer: `/health` and uptime checks never touch it. Do not
 create extra branches; each branch's compute uses the same hours.
 
 ### 3.4 Roles
@@ -1123,9 +1123,9 @@ All read-only.
 
   ```sh
   URL=https://api-staging-<PROJECT_NUMBER>.us-east1.run.app
-  curl -s -o /dev/null -w '%{http_code}\n' $URL/healthz
+  curl -s -o /dev/null -w '%{http_code}\n' $URL/health
   curl -s -o /dev/null -w '%{http_code}\n' \
-    -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/healthz
+    -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/health
   ```
 
   The first shows 401 or 403, the second 200.
