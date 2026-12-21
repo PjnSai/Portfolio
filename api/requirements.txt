@@ -449,13 +449,7 @@ typing-extensions==4.16.0 \
     # via
     #   psycopg
     #   pyopenssl
-tzdata==2026.6 \
-    --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
-    --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
-    # via
-    #   django
-    #   psycopg
-webauthn==3.0.1 \
-    --hash=sha256:9927b2f530773bd1d7f8194cd643a2e634a20995ea31f2d8f7a3e70b11c93e31 \
-    --hash=sha256:da862342c91fc03fbcf9a89cee7346e55c56f8b93fbaf66cfe8a55e2f0a05f6c
+webauthn==3.1.0 \
+    --hash=sha256:257daec7a08ec0afb3207616b6f681f58ec6eb283b5694da773a05c6c7a79222 \
+    --hash=sha256:e1a709c4d209a6f109830eb51e3b56a3c24f35a6d856ea89d93d208d865bd65f
     # via -r requirements.in
