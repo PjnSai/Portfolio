@@ -93,11 +93,13 @@ def test_a_new_settings_row_takes_the_limits():
 
 
 def test_0029_keeps_the_periods_a_stored_row_holds(at_latest):  # noqa: F811
-    migrate([("core", "0028_audit_event_created_index")])
-    SiteSettings.objects.all().delete()
-    SiteSettings.objects.create(retention_spam_days=30, retention_message_days=365)
+    # The model as it was then: later columns do not exist at this point.
+    apps = migrate([("core", "0028_audit_event_created_index")])
+    before = apps.get_model("core", "SiteSettings")
+    before.objects.all().delete()
+    before.objects.create(retention_spam_days=30, retention_message_days=365)
 
-    migrate([("core", "0029_retention_defaults")])
+    apps = migrate([("core", "0029_retention_defaults")])
 
-    row = SiteSettings.objects.get()
+    row = apps.get_model("core", "SiteSettings").objects.get()
     assert (row.retention_spam_days, row.retention_message_days) == (30, 365)

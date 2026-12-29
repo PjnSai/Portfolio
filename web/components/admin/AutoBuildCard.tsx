@@ -47,7 +47,7 @@ export function AutoBuildSwitch({
 
 export function AutoBuildCard() {
   const { deploy, refreshCache } = useAdmin();
-  if (!deploy) return <p className="text-muted">Loading…</p>;
+  if (!deploy) return <p className="text-muted">Loadingâ€¦</p>;
   return (
     <AutoBuildSwitch
       on={deploy.auto_build !== false}
