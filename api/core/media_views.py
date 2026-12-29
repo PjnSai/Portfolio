@@ -182,6 +182,15 @@ def site_deploy(request):
     return JsonResponse(deploy.status())
 
 
+@admin_route(Level.SESSION, methods=("PATCH",))
+def site_deploy_auto(request):
+    """Build automatically after publishing, or wait for "Build the site now"."""
+    serializer = serializers.AutoBuild(data=request.json)
+    if not serializer.is_valid():
+        return responses.invalid(serializer.errors)
+    return JsonResponse(deploy.set_auto_build(serializer.validated_data["auto_build"]))
+
+
 @admin_route(Level.SESSION, methods=POST)
 def cache_purge(request):
     done = purge.run("retry")

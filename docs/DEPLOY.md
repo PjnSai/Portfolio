@@ -1004,7 +1004,9 @@ unset (400), so the two together take at most 440 of the account's 500
 builds a month.
 
 Because of that cap, staging allows only a few builds a day. Publish several
-changes, then let one build go out. A change made after the day's limit
+changes, then let one build go out. While testing, you can switch automatic
+builds off in desk Settings, so that nothing builds until you press "Build the
+site now". A change made after the day's limit
 waits until you choose "Deploy now" or until the next publish after 00:00
 UTC.
 

@@ -367,7 +367,10 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements*.txt
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
-      - run: pip-audit --require-hashes -r requirements.txt
+      # One accepted finding: CVE-2026-137940, a crash in Pillow's ImageMath, which
+      # the API never uses. No fixed release exists yet (2026-12-29) and older ones
+      # have worse bugs. Remove the exception once a fixed Pillow is out.
+      - run: pip-audit --require-hashes -r requirements.txt --ignore-vuln CVE-2026-137940
 
   # Every commit in the history, not only this change. Allowed findings are
   # listed with a reason in .gitleaksignore.

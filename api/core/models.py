@@ -63,6 +63,9 @@ class SiteSettings(Timestamped):
     cv_view_enabled = models.BooleanField(default=True, db_default=True)
     cv_request_enabled = models.BooleanField(default=True, db_default=True)
     cv_instant_download_enabled = models.BooleanField(default=True, db_default=True)
+    # Whether a change that goes live starts a site build by itself
+    # (core.deploy). Private, like the limits above.
+    auto_build = models.BooleanField(default=True, db_default=True)
 
     class Meta:
         db_table = "site_settings"
