@@ -1334,6 +1334,29 @@ is read.
 
 Afterwards, read the peak memory for `API_MEMORY` (section 7.2).
 
+### 7.6 Security scan
+
+`tools/zap/staging.yaml` is a plan for ZAP, a free security scanner. It sends
+attack requests to staging, so never copy it for the live site. It checks:
+
+- the public pages, including script injection tried in a real browser;
+- the API routes that take a value in the address: the image name and the CV
+  link code.
+
+It is not signed in and sends no forms, and it skips `/desk`. The POST routes
+are left out because they allow 6 requests a minute, too few for a scan. API
+requests go one at a time, below the image limit of 60 a minute.
+
+Docker has to be running. It takes about 25 minutes. From the project folder,
+in PowerShell:
+
+```powershell
+mkdir -Force "$env:TEMP/zap-report"
+docker run --rm -t -v "${PWD}/tools/zap:/zap/plan:ro" -v "$env:TEMP/zap-report:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -silent -autorun /zap/plan/staging.yaml
+```
+
+Ctrl+C stops it. The report is `active.html` in that folder.
+
 ## 8 Backups
 
 To be written.
