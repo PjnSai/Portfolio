@@ -16,7 +16,7 @@ export function SiteChrome({ site, children }: { site: PublicSite; children: Rea
       <SkipLink />
       <SiteNav
         name={model.name}
-        sections={model.sections}
+        sections={model.menu}
         contact={model.contact?.anchor}
         palettes={pickablePalettes(site)}
         allProjects={model.projects.length >= MORE_FROM}

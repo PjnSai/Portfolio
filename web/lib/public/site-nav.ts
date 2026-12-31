@@ -36,6 +36,14 @@ function revealNow(target: HTMLElement) {
   if (section && section.dataset.reveal !== "now") section.dataset.reveal = "now";
 }
 
+type PageLink = Pick<HTMLAnchorElement, "pathname" | "setAttribute">;
+
+/** Marks the menu link of the page being shown, for a section on its own page. */
+export function markPage(links: Iterable<PageLink>, pathname: string) {
+  const here = pathname.replace(/\/$/, "");
+  for (const link of links) if (link.pathname === here) link.setAttribute("aria-current", "page");
+}
+
 /** Sets the nav up and returns what undoes it, or nothing when the page has no nav. */
 export function setupNav(): (() => void) | undefined {
   const nav = document.querySelector<HTMLElement>("[data-nav]");
@@ -104,6 +112,7 @@ export function setupNav(): (() => void) | undefined {
     requestAnimationFrame(() => focusable(target).focus({ preventScroll: true }));
   };
 
+  markPage(menu.querySelectorAll<HTMLAnchorElement>("[data-nav-page]"), window.location.pathname);
   const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]"));
   const sections = Array.from(document.querySelectorAll<HTMLElement>("[data-section]"));
   const inView = new Map<string, boolean>();

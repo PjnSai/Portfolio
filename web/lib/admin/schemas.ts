@@ -67,7 +67,12 @@ const imageSlot = z.strictObject({
 
 const sectionBase = { title: line(80), body: markdown(20000) };
 
+/** Where a section shows; no value means the home page. */
+export const PLACEMENTS = ["home", "page", "page_link"] as const;
+const placement = z.enum(PLACEMENTS).optional();
+
 const plainSection = z.strictObject(sectionBase);
+const placedSection = z.strictObject({ ...sectionBase, placement });
 
 export const SECTION_SCHEMAS: Record<string, z.ZodType> = {
   hero: z.strictObject({
@@ -81,11 +86,11 @@ export const SECTION_SCHEMAS: Record<string, z.ZodType> = {
     ...sectionBase,
     location: line(80, false),
     photo: imageSlot.nullable().optional(),
+    placement,
   }),
 };
-for (const type of ["projects", "experience", "education", "skills", "text", "gallery", "contact", "links"]) {
-  SECTION_SCHEMAS[type] = plainSection;
-}
+for (const type of ["projects", "contact", "links"]) SECTION_SCHEMAS[type] = plainSection;
+for (const type of ["experience", "education", "skills", "text", "gallery"]) SECTION_SCHEMAS[type] = placedSection;
 
 export const STATUSES = ["live", "demo", "local", "in_progress"] as const;
 export const CARD_COLOURS = ["orange", "blue", "pink", "olive", "yellow", "ink"] as const;

@@ -1,6 +1,6 @@
 // Section types and the fields each editor shows, matching core/serializers.py.
 
-import { CARD_COLOURS, LAYOUTS, LINK_KINDS, SMALL_SCREENS, STATUSES } from "./schemas";
+import { CARD_COLOURS, LAYOUTS, LINK_KINDS, PLACEMENTS, SMALL_SCREENS, STATUSES } from "./schemas";
 
 export const SECTION_TYPES = [
   ["hero", "Intro"],
@@ -45,6 +45,11 @@ export type Field = {
   hint?: string;
   max?: number;
   options?: readonly Option[];
+  /** A sentence shown under a choice. */
+  note?: string;
+  /** The choice that means the same as no value. It is not added to data that
+      has none, so saving the form does not change what is stored. */
+  unset?: string;
 };
 
 const words = (values: readonly string[], labels: Record<string, string>) =>
@@ -81,6 +86,25 @@ const SMALL_SCREEN_OPTIONS = words(SMALL_SCREENS, {
   grid: "Grid",
 });
 
+const PLACEMENT_OPTIONS = words(PLACEMENTS, {
+  home: "On the home page",
+  page: "On its own page, in the menu only",
+  page_link: "On its own page, with a small link on the home page",
+});
+
+const PLACEMENT: Field = {
+  name: "placement",
+  label: "Where to show it",
+  kind: "choice",
+  required: true,
+  options: PLACEMENT_OPTIONS,
+  note: "Changes when you publish and build the site.",
+  unset: "home",
+};
+
+/** Whether a section's placement gives it a page of its own. */
+export const onOwnPage = (placement: string | null | undefined) => placement === "page" || placement === "page_link";
+
 const TITLE: Field = { name: "title", label: "Section title", kind: "line", required: true, max: 80 };
 const BODY: Field = { name: "body", label: "Text", kind: "text", hint: "Markdown", max: 20000 };
 
@@ -103,7 +127,20 @@ export const SECTION_FIELDS: Record<string, Field[]> = {
       max: 80,
     },
     { name: "photo", label: "Photo", kind: "image" },
+    PLACEMENT,
   ],
+  experience: [TITLE, BODY, PLACEMENT],
+  education: [TITLE, BODY, PLACEMENT],
+  skills: [TITLE, BODY, PLACEMENT],
+  text: [
+    TITLE,
+    BODY,
+    {
+      ...PLACEMENT,
+      note: `${PLACEMENT.note} The page's address comes from the section title, so renaming the section changes the address.`,
+    },
+  ],
+  gallery: [TITLE, BODY, PLACEMENT],
 };
 
 export function sectionFields(type: string): Field[] {
@@ -237,6 +274,9 @@ export function fromForm(fields: Field[], values: FormValues, previous: ItemData
         break;
       case "flag":
         data[field.name] = value === true;
+        break;
+      case "choice":
+        if (field.unset === undefined || value !== field.unset || field.name in previous) data[field.name] = text(value);
         break;
       case "pairs":
       case "links":

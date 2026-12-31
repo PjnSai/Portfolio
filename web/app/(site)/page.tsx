@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { JsonLd } from "@/components/public/bits";
 import { PageLoaders } from "@/components/public/PageLoaders";
-import { Hero, SectionBlock, SkillsStrip } from "@/components/public/Sections";
+import { Hero, MoreLinks, SectionBlock, SkillsStrip } from "@/components/public/Sections";
 import { SectionPager } from "@/components/public/SiteNav";
 import { pageModel } from "@/lib/public/content";
 import { loadCvStatus } from "@/lib/public/cv-build";
@@ -36,8 +37,12 @@ export default async function Home() {
       <Hero site={site} model={model} cv={cv} />
       {look.show_skills_ticker ? <SkillsStrip site={site} /> : null}
       {model.sections.map((entry) => (
-        <SectionBlock key={entry.anchor} entry={entry} site={site} model={model} cv={cv} />
+        <Fragment key={entry.anchor}>
+          {entry === model.contact ? <MoreLinks pages={model.pages} /> : null}
+          <SectionBlock entry={entry} site={site} model={model} cv={cv} />
+        </Fragment>
       ))}
+      {model.contact ? null : <MoreLinks pages={model.pages} />}
       {look.show_side_tabs ? <SectionPager sections={model.sections} /> : null}
       <PageLoaders />
     </>

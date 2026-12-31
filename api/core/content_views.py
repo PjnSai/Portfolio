@@ -43,6 +43,9 @@ def _section_summary(section):
         "position": section.position,
         "holds_items": content.holds_items(section),
         "published_at": _when(section.published_at),
+        # The published choice, as the list says where a section is, not where
+        # its draft would put it.
+        "placement": section.published.get("placement"),
     }
 
 

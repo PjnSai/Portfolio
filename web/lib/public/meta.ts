@@ -6,7 +6,7 @@ import { apiOrigin } from "../api-base";
 import { safeHref } from "../markdown";
 import { absoluteUrl, firstText, trimText } from "../seo";
 import type { PublicSite } from "../site";
-import type { PageModel, ProjectEntry } from "./content";
+import type { PageModel, PageSection, ProjectEntry } from "./content";
 import { FOOTER_PAGES } from "./footer-pages";
 import { pageHref, pageInfo } from "./pagination";
 
@@ -79,6 +79,17 @@ export function projectMetadata(model: PageModel, project: ProjectEntry): Metada
     description: firstText(project.data.summary) || `${project.data.title}, a project by ${model.name}.`,
     siteName: model.name,
     type: "article",
+  });
+}
+
+/** A section on a page of its own. */
+export function sectionMetadata(model: PageModel, entry: PageSection): Metadata {
+  const { title, body } = entry.section;
+  return pageMetadata({
+    path: entry.href,
+    title: `${title} | ${model.name}`,
+    description: firstText(body) || `${title}, from the portfolio of ${model.name}.`,
+    siteName: model.name,
   });
 }
 

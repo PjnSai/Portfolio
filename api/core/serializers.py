@@ -208,14 +208,32 @@ class Hero(SectionContent):
     availability = line(160, required=False)
 
 
-class About(SectionContent):
+# Where a section shows: on the home page, or on a page of its own that the menu
+# links to, with or without a link on the home page as well.
+PLACEMENTS = ("home", "page", "page_link")
+
+
+class PlacedContent(SectionContent):
+    # No default: a section saved without it must not change. It reads as home.
+    placement = Choice(choices=PLACEMENTS, required=False)
+
+
+class About(PlacedContent):
     location = line(80, required=False)
     photo = ImageSlot(required=False, allow_null=True)
 
 
 SECTION_SHAPES = {
-    kind: {"hero": Hero, "about": About}.get(kind, SectionContent)
-    for kind in SECTION_TYPES
+    "hero": Hero,
+    "about": About,
+    "projects": SectionContent,
+    "experience": PlacedContent,
+    "education": PlacedContent,
+    "skills": PlacedContent,
+    "text": PlacedContent,
+    "gallery": PlacedContent,
+    "contact": SectionContent,
+    "links": SectionContent,
 }
 
 

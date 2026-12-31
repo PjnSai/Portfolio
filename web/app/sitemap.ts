@@ -14,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const model = pageModel(site);
   return sitemapRoutes({
     hasContent: site.sections.length > 0,
+    sectionRoutes: model.pages.map((entry) => entry.href),
     listRoutes: listRoutes(model.projects.length),
     projectSlugs: model.projects.map((project) => project.slug),
     footerRoutes: FOOTER_PAGES.map((page) => page.route),
