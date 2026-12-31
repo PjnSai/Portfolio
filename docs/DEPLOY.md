@@ -989,9 +989,11 @@ for 24 hours.
 3. Add both Turnstile widgets' new hostnames.
 4. Security, WAF, rate limiting rules: one rule (the Free plan's only one)
    on requests whose host is an API host and whose path starts with
-   `/api/`, counted per IP address, blocking for the plan's fixed time. The
-   request count is set after the load test in section 7, low enough to
-   stop a flood and high enough that /desk never meets it.
+   `/api/`, counted per IP address: 60 requests in 10 seconds, then blocked
+   for 10 seconds (the only period and block time on the Free plan). The load
+   test (section 7.5) showed one API instance answering about 25 requests a
+   second, so 60 in 10 seconds is about a quarter of that. The images page in
+   /desk makes about 31 requests when it shows a full page of 25 pictures.
 5. Security, Bots: Bot Fight Mode on.
 6. A cache purge token for the API: My Profile, API Tokens, a custom token
    with only Zone, Cache Purge, on this zone only. It goes into the live API
@@ -1301,6 +1303,36 @@ All read-only.
 
   The first shows 401 or 403, the second 200. `/healthz` is answered by
   Google, not the API, so it cannot be used here.
+
+### 7.5 Load test
+
+`tools/load/staging.js` is a k6 script that sends about 3,000 GET requests to
+the staging API in five minutes, from one computer. It checks that:
+
+- each public read stops at exactly its limit in `api/config/limits.py`;
+- `/health`, which uses neither the database nor Redis, keeps up as requests
+  rise to 30 a second;
+- the API stays up while one address floods `/api/v1/site`, up to 40 requests
+  a second, and refuses what is over the limit.
+
+The staging address is fixed in the script, so it cannot be pointed at the
+live site. It sends no forms and signs in to nothing. It stops early if 25
+requests fail. Docker has to be running. From the project folder, in
+PowerShell:
+
+```powershell
+docker run --rm -it -v "${PWD}/tools/load:/load:ro" grafana/k6:2.4.0 run --no-usage-report /load/staging.js
+```
+
+Ctrl+C stops it. Do not open the staging site from the same connection while
+it runs, because those requests count towards the same limits. One "requests
+refused by a rate limit" alert email is expected.
+
+It cannot show how many visitors the database can serve at once: every
+request comes from one address, so nearly all are refused before the database
+is read.
+
+Afterwards, read the peak memory for `API_MEMORY` (section 7.2).
 
 ## 8 Backups
 
