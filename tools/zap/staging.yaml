@@ -1,0 +1,203 @@
+# ZAP active scan of staging. It sends attack requests, so it is only for
+# staging: the addresses are fixed and nothing outside them is attacked.
+# It is not signed in, sends no forms and skips /desk. How to run it:
+# docs/DEPLOY.md, section 7.6.
+env:
+  contexts:
+    - name: site
+      urls:
+        - https://staging.pujanshahi.co.uk
+      excludePaths:
+        - https://staging\.pujanshahi\.co\.uk/desk.*
+        - https://staging\.pujanshahi\.co\.uk/cdn-cgi/.*
+        - https://staging\.pujanshahi\.co\.uk/_next/static/.*
+    - name: api
+      urls:
+        - https://api-staging.pujanshahi.co.uk
+      excludePaths:
+        - https://api-staging\.pujanshahi\.co\.uk/api/v1/admin.*
+        # Not attacked: folders, and routes that take no input. The scan still
+        # reads those routes once and checks the answers.
+        - https://api-staging\.pujanshahi\.co\.uk/health.*
+        - https://api-staging\.pujanshahi\.co\.uk/api(/v1(/(status|site|cv|media|cv/file))?)?/?(\?.*)?
+  parameters:
+    failOnError: false
+    continueOnFailure: true
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+
+  - type: spider
+    parameters:
+      context: site
+      maxDuration: 2
+      postForm: false
+      processForm: false
+      threadCount: 2
+
+  # The public GET routes. The image and the CV link do not exist, so a normal
+  # answer is 404. The POST routes are left out: they allow 6 requests a minute.
+  - type: requestor
+    requests:
+      - url: https://api-staging.pujanshahi.co.uk/health
+        responseCode: 200
+      - url: https://api-staging.pujanshahi.co.uk/api/v1/status
+        responseCode: 200
+      - url: https://api-staging.pujanshahi.co.uk/api/v1/site
+        responseCode: 200
+      - url: https://api-staging.pujanshahi.co.uk/api/v1/cv
+        responseCode: 200
+      - url: https://api-staging.pujanshahi.co.uk/api/v1/media/zap-test
+        responseCode: 404
+      - url: https://api-staging.pujanshahi.co.uk/api/v1/cv/file/zap-test
+        responseCode: 404
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+
+  # Only the rules that fit this stack: no other databases, Java or PHP.
+  - type: activeScan-policy
+    parameters:
+      name: staging
+    policyDefinition:
+      defaultStrength: Low
+      defaultThreshold: 'Off'
+      rules:
+        - id: 6
+          name: Path traversal
+          strength: Low
+          threshold: Medium
+        - id: 7
+          name: Remote file inclusion
+          strength: Low
+          threshold: Medium
+        - id: 20019
+          name: External redirect
+          strength: Low
+          threshold: Medium
+        - id: 40003
+          name: CRLF injection
+          strength: Low
+          threshold: Medium
+        - id: 40008
+          name: Parameter tampering
+          strength: Low
+          threshold: Medium
+        - id: 40012
+          name: Cross-site scripting
+          strength: Low
+          threshold: Medium
+        - id: 40018
+          name: SQL injection
+          strength: Low
+          threshold: Medium
+        - id: 40022
+          name: SQL injection, PostgreSQL timing
+          strength: Low
+          threshold: Medium
+        - id: 90019
+          name: Server-side code injection
+          strength: Low
+          threshold: Medium
+        - id: 90020
+          name: Command injection
+          strength: Low
+          threshold: Medium
+        - id: 90035
+          name: Server-side template injection
+          strength: Low
+          threshold: Medium
+        - id: 90034
+          name: Cloud metadata exposed
+          strength: Low
+          threshold: Medium
+        - id: 30001
+          name: Buffer overflow
+          strength: Low
+          threshold: Medium
+        - id: 30002
+          name: Format string
+          strength: Low
+          threshold: Medium
+        - id: 0
+          name: Directory browsing
+          strength: Low
+          threshold: Medium
+        - id: 40032
+          name: .htaccess left readable
+          strength: Low
+          threshold: Medium
+        - id: 40034
+          name: .env left readable
+          strength: Low
+          threshold: Medium
+        - id: 40035
+          name: Hidden files left readable
+          strength: Low
+          threshold: Medium
+
+  - type: activeScan
+    parameters:
+      context: site
+      policy: staging
+      addQueryParam: true
+      delayInMs: 100
+      threadPerHost: 2
+      maxScanDurationInMins: 8
+
+  # Opens the pages in a real browser and tries to inject script through the
+  # address.
+  - type: activeScan
+    parameters:
+      context: site
+      threadPerHost: 2
+      maxScanDurationInMins: 5
+    policyDefinition:
+      defaultThreshold: 'Off'
+      rules:
+        - id: 40026
+          name: Cross-site scripting in the browser
+          strength: Low
+          threshold: Medium
+
+  # The image name and the CV link code are the API's inputs, and both are
+  # part of the address, so that is attacked too.
+  - type: activeScan-config
+    parameters:
+      threadPerHost: 1
+    inputVectors:
+      urlQueryStringAndDataDrivenNodes:
+        enabled: true
+        addParam: true
+      urlPath: true
+
+  # One request at a time, slower than the image limit of 60 a minute.
+  - type: activeScan
+    parameters:
+      context: api
+      policy: staging
+      addQueryParam: true
+      delayInMs: 700
+      threadPerHost: 1
+      maxScanDurationInMins: 25
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: active.html
+      reportTitle: Staging active scan
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: active.json
+      reportTitle: Staging active scan
