@@ -13,9 +13,10 @@ type Props = {
   defaultId?: string;
 };
 
-// Links are real fragments on the home page ("/#projects"), so they work with no
-// JavaScript, from any page, and from a shared URL. NavEnhancer adds the burger
-// menu and the current-section marker when JavaScript runs. The Get in touch
+// Links are real fragments on the home page ("/#projects"), or the address of a
+// section's own page ("/experience"), so they work with no JavaScript, from any
+// page, and from a shared URL. NavEnhancer adds the burger menu and the
+// current-section or current-page marker when JavaScript runs. The Get in touch
 // link and the Theme control sit inside the nav so that, under 1280 px, they
 // move into the open menu panel (the CSS places them) instead of being repeated.
 export function SiteNav({ name, sections, contact, palettes = [], allProjects = false }: Props) {
@@ -38,12 +39,18 @@ export function SiteNav({ name, sections, contact, palettes = [], allProjects = 
           <ul className="nav__links" id="site-menu">
             {sections.map((entry) => (
               <li key={entry.anchor}>
-                <a href={`/#${entry.anchor}`} data-nav-link>
-                  <span className="nav__num" aria-hidden="true">
-                    {entry.number}
-                  </span>
-                  {entry.label}
-                </a>
+                {entry.placement === "home" ? (
+                  <a href={entry.href} data-nav-link>
+                    <span className="nav__num" aria-hidden="true">
+                      {entry.number}
+                    </span>
+                    {entry.label}
+                  </a>
+                ) : (
+                  <a href={entry.href} data-nav-page>
+                    {entry.label}
+                  </a>
+                )}
               </li>
             ))}
             {allProjects ? (

@@ -855,6 +855,7 @@ main > section:not(.strip),
 }
 
 .section .prose,
+.section-page .prose,
 .case .prose {
   max-width: 68ch;
 }
@@ -867,6 +868,30 @@ main > section:not(.strip),
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+
+/* Links to the sections that have a page of their own. */
+.more-links {
+  border-top: var(--line) solid var(--c-ink);
+  padding-block: var(--s-3);
+}
+.more-links ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-3);
+  list-style: none;
+}
+.more-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.more-links a,
+.section-page .label a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 /* The one dark section: projects on ink. */
@@ -1321,8 +1346,8 @@ html[data-theme] .strip__list,
   font-family: var(--font-mono);
   font-size: var(--t-small);
 }
-.timeline h3,
-.skill-group h3 {
+.timeline__body > :is(h2, h3),
+.skill-group > :is(h2, h3) {
   font-family: var(--font-display);
   font-weight: var(--w-heading);
   font-size: var(--t-h3);
@@ -1619,6 +1644,13 @@ html[data-theme] .contact__wrap {
 .page__header h1 {
   font-size: var(--t-h1);
   max-width: none;
+}
+.section-page .page__header {
+  margin-bottom: var(--s-4);
+}
+.section-page .prose h2 {
+  font-size: calc(1.25rem * var(--t-scale));
+  font-weight: var(--w-heading);
 }
 .placeholder-page {
   padding-block: var(--s-12);

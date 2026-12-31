@@ -115,13 +115,15 @@ function FieldEditor({
           <FieldErrors messages={errors} />
         </label>
       );
-    case "choice":
-      return (
+    case "choice": {
+      const noteId = field.note ? `choice-${field.name}-note` : undefined;
+      const choice = (
         <label className="block">
           <Label>{title(field)}</Label>
           <select
             className={INPUT}
             aria-invalid={invalid}
+            aria-describedby={noteId}
             value={String(value ?? "")}
             onChange={(e) => onChange(e.target.value)}
           >
@@ -134,6 +136,17 @@ function FieldEditor({
           <FieldErrors messages={errors} />
         </label>
       );
+      return field.note ? (
+        <div>
+          {choice}
+          <p id={noteId} className="mt-1 text-sm">
+            {field.note}
+          </p>
+        </div>
+      ) : (
+        choice
+      );
+    }
     case "flag": {
       const hintId = field.hint ? `flag-${field.name}-hint` : undefined;
       const flag = (

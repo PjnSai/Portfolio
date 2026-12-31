@@ -93,6 +93,8 @@ export function jsonLd(value: unknown): string {
 export type SitemapInput = {
   /** False before anything is published: home is then a placeholder kept out of search. */
   hasContent: boolean;
+  /** The pages of the sections that have one of their own. */
+  sectionRoutes?: readonly string[];
   listRoutes: readonly string[];
   projectSlugs: readonly string[];
   footerRoutes: readonly string[];
@@ -103,6 +105,7 @@ export function sitemapRoutes(input: SitemapInput): string[] {
   if (!input.hasContent) return [...input.footerRoutes];
   return [
     "/",
+    ...(input.sectionRoutes ?? []),
     ...(input.projectSlugs.length ? input.listRoutes : []),
     ...input.projectSlugs.map((slug) => `/projects/${slug}`),
     ...input.footerRoutes,

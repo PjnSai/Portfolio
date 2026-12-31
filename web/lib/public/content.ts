@@ -2,7 +2,9 @@
 // sections in the owner's order with anchors and numbers, projects with slugs,
 // and counts taken from the published content (never typed-in numbers).
 
+import { ADMIN_PATH, PALETTE_DIR } from "../security-headers";
 import type { PublicSite, SiteMedia, SiteSection } from "../site";
+import { FOOTER_PAGES } from "./footer-pages";
 
 export type ImageSlot = { media: string | null; alt: string; caption?: string };
 
@@ -77,13 +79,31 @@ const TYPE_LABELS: Record<string, string> = {
   links: "Links",
 };
 
+/** Where the owner shows a section: on the home page, or on a page of its own
+    that the menu links to, with or without a link on the home page as well. */
+export type Placement = "home" | "page" | "page_link";
+
+/** The types that may have a page of their own (PlacedContent in the API). */
+const PLACED_TYPES = new Set(["about", "experience", "education", "skills", "text", "gallery"]);
+
+/** Anything but the two page words, on a type that has the choice, is home. */
+export function placementOf(section: SiteSection): Placement {
+  const value = section.placement;
+  if (!PLACED_TYPES.has(section.type ?? "")) return "home";
+  return value === "page" || value === "page_link" ? value : "home";
+}
+
 export type PageSection = {
   type: string;
-  /** The element id and the #fragment the nav links to. */
+  /** The element id and #fragment on the home page, or the name of its own page. */
   anchor: string;
+  /** The menu's link: "/#anchor" on the home page, "/anchor" for its own page. */
+  href: string;
+  placement: Placement;
   /** Short name for the nav and the mono label, for example "Projects". */
   label: string;
-  /** Two digits, counting from 01 after the hero. */
+  /** Two digits, counting the home page's sections from 01 after the hero.
+      Empty for a section on its own page. */
   number: string;
   section: SiteSection;
 };
@@ -93,7 +113,12 @@ export type ProjectEntry = Item<Project> & { slug: string };
 export type PageModel = {
   name: string;
   hero?: SiteSection;
+  /** The sections on the home page. */
   sections: PageSection[];
+  /** The sections with a page of their own. */
+  pages: PageSection[];
+  /** Both, in the owner's order, as the menu lists them. */
+  menu: PageSection[];
   projects: ProjectEntry[];
   contact?: PageSection;
   links: Link[];
@@ -167,29 +192,51 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 // "main" and "top" are used by the skip link and the page itself.
 const RESERVED = ["main", "top", "site-nav", "site-menu"];
 
+/** The page built when no section has its own: a static export must build at
+    least one page for a dynamic route. */
+export const NO_PAGES = "none";
+
+/** First path parts a section's page may not take: every other page and folder
+    at the top of the site. tests/section-pages.test.ts compares it with app/ and public/. */
+export const RESERVED_PAGES: readonly string[] = [
+  "projects",
+  ADMIN_PATH.slice(1),
+  PALETTE_DIR,
+  "404",
+  "index",
+  NO_PAGES,
+  ...FOOTER_PAGES.map((page) => page.route.slice(1)),
+];
+
 export function pageModel(site: PublicSite): PageModel {
   const hero = site.sections.find((section) => section.type === "hero");
   const rest = site.sections.filter((section) => section !== hero);
   // With a contact section, the links are shown inside it rather than on their own.
   const hasContact = rest.some((section) => section.type === "contact");
   const shown = rest.filter((section) => !(hasContact && section.type === "links"));
-  const anchors = uniqueSlugs(
-    shown.map((section) => {
-      const type = section.type ?? "";
-      return TYPE_LABELS[type] ? type : section.title;
-    }),
-    RESERVED,
-  );
-  const sections = shown.map((section, index) => {
+  const taken = [...RESERVED];
+  let count = 0;
+  const menu = shown.map((section): PageSection => {
     const type = section.type ?? "text";
+    const placement = placementOf(section);
+    const home = placement === "home";
+    const [anchor] = uniqueSlugs(
+      [TYPE_LABELS[type] ? type : section.title],
+      home ? taken : [...taken, ...RESERVED_PAGES],
+    );
+    taken.push(anchor);
+    if (home) count += 1;
     return {
       type,
-      anchor: anchors[index],
+      anchor,
+      href: home ? `/#${anchor}` : `/${anchor}`,
+      placement,
       label: TYPE_LABELS[type] ?? section.title,
-      number: String(index + 1).padStart(2, "0"),
+      number: home ? String(count).padStart(2, "0") : "",
       section,
     };
   });
+  const sections = menu.filter((entry) => entry.placement === "home");
 
   const projectItems = rest
     .filter((section) => section.type === "projects")
@@ -203,6 +250,8 @@ export function pageModel(site: PublicSite): PageModel {
     name: text(hero?.name) || text(site.settings.title) || "Portfolio",
     hero,
     sections,
+    pages: menu.filter((entry) => entry.placement !== "home"),
+    menu,
     projects,
     contact: sections.find((entry) => entry.type === "contact"),
     links: rest

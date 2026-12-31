@@ -12,7 +12,7 @@ import {
   PageTitle,
 } from "@/components/admin/ui";
 import { allPages, api, ApiError, describeError } from "@/lib/admin/api";
-import { SECTION_TYPES, typeLabel } from "@/lib/admin/content-types";
+import { onOwnPage, SECTION_TYPES, typeLabel } from "@/lib/admin/content-types";
 import { shortDate } from "@/lib/admin/time";
 import { useLoaded } from "@/lib/admin/use-loaded";
 
@@ -23,6 +23,8 @@ type Section = {
   visible: boolean;
   position: number;
   published_at: string | null;
+  /** Where the published copy shows it; null when it has no choice stored. */
+  placement?: string | null;
 };
 
 export default function Sections() {
@@ -97,6 +99,7 @@ export default function Sections() {
                   {section.published_at
                     ? `Published ${shortDate(section.published_at)}`
                     : "Never published"}
+                  {onOwnPage(section.placement) ? " · Own page" : ""}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">

@@ -35,6 +35,18 @@ export default function Guide() {
         </dl>
       </section>
 
+      <section aria-labelledby="where">
+        <h2 id="where" className={H2}>
+          Where a section shows
+        </h2>
+        <p data-testid="guide-where">
+          Profile, Experience, Education, Skills, Text and Gallery sections have a choice called
+          Where to show it: on the home page, or on a page of their own that the menu links to. It
+          takes effect when you publish the section and build the site, and a hidden section shows
+          nowhere.
+        </p>
+      </section>
+
       <section aria-labelledby="limits">
         <h2 id="limits" className={H2}>
           How much fits

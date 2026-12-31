@@ -142,9 +142,13 @@ function Empty({ type }: { type: string }) {
   return <Placeholder>{EMPTY[type] ?? "TODO: add content."}</Placeholder>;
 }
 
-function Body({ section }: { section: SiteSection }) {
+/** `level` is the heading level just below the section's title: 3 on the home
+    page, where the title is an h2, and 2 on the section's own page. */
+type Level = 2 | 3;
+
+function Body({ section, level = 3 }: { section: SiteSection; level?: Level }) {
   const body = text(section.body);
-  return body ? <Markdown source={body} /> : null;
+  return body ? <Markdown source={body} headingLevel={level} /> : null;
 }
 
 function LinkList({ links: all }: { links: readonly Link[] }) {
@@ -163,19 +167,22 @@ function LinkList({ links: all }: { links: readonly Link[] }) {
   );
 }
 
-function Timeline({ entries }: { entries: { title: string; place: string; when: string; extra?: string; summary: string; tags?: string[] }[] }) {
+type TimelineEntry = { title: string; place: string; when: string; extra?: string; summary: string; tags?: string[] };
+
+function Timeline({ entries, level }: { entries: TimelineEntry[]; level: Level }) {
+  const Heading = `h${level}` as const;
   return (
     <ol className="timeline">
       {entries.map((entry, index) => (
         <li key={index} className="timeline__entry">
           <p className="timeline__when">{entry.when}</p>
           <div className="timeline__body">
-            <h3>{entry.title}</h3>
+            <Heading>{entry.title}</Heading>
             <p className="timeline__place">
               {entry.place}
               {entry.extra ? ` · ${entry.extra}` : ""}
             </p>
-            {entry.summary ? <Markdown source={entry.summary} headingLevel={4} /> : null}
+            {entry.summary ? <Markdown source={entry.summary} headingLevel={level + 1} /> : null}
             {entry.tags ? <Tags tags={entry.tags} label={`Tags, ${entry.title}`} /> : null}
           </div>
         </li>
@@ -192,14 +199,15 @@ type BlockProps = {
   cv?: CvStatus | null;
 };
 
-function Content({ entry, site, model, cv = null }: BlockProps) {
+function Content({ entry, site, model, cv = null, level = 3 }: BlockProps & { level?: Level }) {
   const { section } = entry;
+  const Heading = `h${level}` as const;
   switch (entry.type) {
     case "about":
       return (
         <div className="about">
           <div>
-            {text(section.body) ? <Body section={section} /> : <Placeholder>TODO: about me</Placeholder>}
+            {text(section.body) ? <Body section={section} level={level} /> : <Placeholder>TODO: about me</Placeholder>}
             {text(section.location) ? (
               <p className="about__location">Based in {text(section.location)}</p>
             ) : null}
@@ -232,11 +240,12 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
       const items = itemsOf<Experience>(section);
       return (
         <>
-          <Body section={section} />
+          <Body section={section} level={level} />
           {items.length === 0 ? (
             <Empty type="experience" />
           ) : (
             <Timeline
+              level={level}
               entries={items.map(({ data }) => ({
                 title: data.role,
                 place: data.organisation,
@@ -254,11 +263,12 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
       const items = itemsOf<Education>(section);
       return (
         <>
-          <Body section={section} />
+          <Body section={section} level={level} />
           {items.length === 0 ? (
             <Empty type="education" />
           ) : (
             <Timeline
+              level={level}
               entries={items.map(({ data }) => ({
                 title: data.qualification,
                 place: data.institution,
@@ -275,14 +285,14 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
       const groups = itemsOf<SkillGroup>(section);
       return (
         <>
-          <Body section={section} />
+          <Body section={section} level={level} />
           {groups.length === 0 ? (
             <Empty type="skills" />
           ) : (
             <div className="skill-groups">
               {groups.map(({ data }, index) => (
                 <div key={index} className="skill-group">
-                  <h3>{data.name}</h3>
+                  <Heading>{data.name}</Heading>
                   <Tags tags={data.skills} label={data.name} />
                 </div>
               ))}
@@ -324,8 +334,48 @@ function Content({ entry, site, model, cv = null }: BlockProps) {
       );
     }
     default:
-      return text(section.body) ? <Body section={section} /> : <Empty type="text" />;
+      return text(section.body) ? <Body section={section} level={level} /> : <Empty type="text" />;
   }
+}
+
+/** A section on a page of its own, laid out as the project list is. */
+export function SectionPage({ entry, site, model }: Omit<BlockProps, "cv">) {
+  return (
+    <div className="wrap page section-page">
+      <header className="page__header">
+        <p className="label">
+          <a href="/">Home</a> / {entry.label}
+        </p>
+        <h1 tabIndex={-1}>{entry.section.title}</h1>
+      </header>
+      <Content entry={entry} site={site} model={model} level={2} />
+    </div>
+  );
+}
+
+const MORE_WORDS: Record<string, string> = {
+  about: "More about me",
+  experience: "See my experience",
+  education: "See my education",
+  skills: "See my skills",
+  gallery: "See the gallery",
+};
+
+/** The home page's row of links to the sections that ask for one. */
+export function MoreLinks({ pages }: { pages: readonly PageSection[] }) {
+  const linked = pages.filter((entry) => entry.placement === "page_link");
+  if (linked.length === 0) return null;
+  return (
+    <nav className="more-links" aria-label="More pages">
+      <ul className="wrap">
+        {linked.map((entry) => (
+          <li key={entry.anchor}>
+            <a href={entry.href}>{MORE_WORDS[entry.type] ?? entry.section.title}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
 }
 
 export function SectionBlock({ entry, site, model, cv = null }: BlockProps) {
