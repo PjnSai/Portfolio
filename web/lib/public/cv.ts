@@ -218,6 +218,8 @@ export const CV_TITLE = "CV";
 export const VIEWER_TITLE = "CV";
 export const IMAGE_ALTERNATIVE = "The CV is shown as page images. For an accessible copy, request one.";
 export const LINK_NOTE = "The link works for a minute.";
+export const DOWNLOAD_EXPIRED_TEXT = "The download link has expired.";
+export const DOWNLOAD_FAILED_TEXT = "The CV could not be downloaded, so please try again.";
 
 export function viewFailureText(failure: Failure | { kind: "expired" }): string {
   switch (failure.kind) {

@@ -401,3 +401,116 @@ test.describe("a message and the CV in one send (new)", () => {
     expect(colours.block).not.toBe(colours.card);
   });
 });
+
+test.describe("downloading the CV without leaving the page (new)", () => {
+  const FAILED = "The CV could not be downloaded, so please try again.";
+  const EXPIRED = "The download link has expired.";
+  const fileRoute = `${API}/api/v1/cv/file/**`;
+  const download = (page: Page) => sentPanel(page).getByRole("link", { name: "Download the CV" });
+  const status = (page: Page) => sentPanel(page).getByRole("status");
+
+  async function sentWithLink(page: Page) {
+    await open(page);
+    await fill(page);
+    await sendButton(page).click();
+    await expect(download(page)).toBeVisible();
+  }
+
+  /** Answer every file request from here on, when `release` is called. */
+  async function holdFile(page: Page, code: number) {
+    const requests: string[] = [];
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(fileRoute, async (route) => {
+      requests.push(route.request().url());
+      await released;
+      await route.fulfill({
+        status: code,
+        headers: { "Access-Control-Allow-Origin": "http://localhost:3100" },
+        contentType: code === 200 ? "application/pdf" : "application/json",
+        body: code === 200 ? "%PDF-1.4\n%%EOF\n" : JSON.stringify({ detail: "RAW API TEXT" }),
+      });
+    });
+    return { requests, release: () => release() };
+  }
+
+  test("a used-up link keeps the page, says it has expired and takes the link away", async ({ page }) => {
+    await sentWithLink(page);
+    const href = (await download(page).getAttribute("href"))!;
+    // The API's own three uses, so the click gets its real 404.
+    for (let use = 0; use < 3; use += 1) expect((await page.request.get(href)).status()).toBe(200);
+    const before = page.url();
+    await download(page).click();
+    await expect(sentPanel(page).getByText(EXPIRED).first()).toBeVisible();
+    await expect(download(page)).toHaveCount(0);
+    await expect(status(page)).toHaveText(EXPIRED);
+    await expect(sentPanel(page)).toBeFocused();
+    await expect(page.locator("body")).not.toContainText("Not found.");
+    expect(page.url()).toBe(before);
+  });
+
+  test("a failure keeps the link and says so in one sentence, with no raw text", async ({ page }) => {
+    await sentWithLink(page);
+    const file = await holdFile(page, 503);
+    file.release();
+    const before = page.url();
+    await download(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(status(page)).toHaveText(FAILED);
+    await expect(sentPanel(page).getByText(FAILED).first()).toBeVisible();
+    await expect(download(page)).toBeFocused();
+    await expect(download(page)).toHaveAttribute("href", /\/api\/v1\/cv\/file\//);
+    await expect(sentPanel(page)).not.toContainText("RAW API TEXT");
+    expect(page.url()).toBe(before);
+
+    // The link still works once the API answers again.
+    await page.unroute(fileRoute);
+    const [saved] = await Promise.all([page.waitForEvent("download"), download(page).click()]);
+    expect(saved.suggestedFilename()).toBe("Pujan-Shahi-CV.pdf");
+    await expect(sentPanel(page)).not.toContainText(FAILED);
+  });
+
+  test("two quick clicks make one request and save one file", async ({ page }) => {
+    await sentWithLink(page);
+    const file = await holdFile(page, 200);
+    const saved: string[] = [];
+    page.on("download", (item) => saved.push(item.suggestedFilename()));
+    const before = page.url();
+    await download(page).click();
+    await download(page).click();
+    await expect.poll(() => file.requests.length).toBeGreaterThan(0);
+    file.release();
+    await expect.poll(() => saved.length).toBeGreaterThan(0);
+    // Long enough for a second request or file to have shown itself.
+    await page.waitForTimeout(500);
+    expect(file.requests).toHaveLength(1);
+    expect(saved).toEqual(["Pujan-Shahi-CV.pdf"]);
+    expect(page.url()).toBe(before);
+  });
+
+  test("the saved file has the name the API gives it", async ({ page }) => {
+    await sentWithLink(page);
+    const href = (await download(page).getAttribute("href"))!;
+    const named = (await page.request.get(href)).headers()["content-disposition"];
+    const [saved] = await Promise.all([page.waitForEvent("download"), download(page).click()]);
+    expect(named).toBe(`attachment; filename="${saved.suggestedFilename()}"`);
+    expect(saved.suggestedFilename()).toBe("Pujan-Shahi-CV.pdf");
+  });
+
+  test("a late answer does not change the new form", async ({ page }) => {
+    await sentWithLink(page);
+    const file = await holdFile(page, 404);
+    await download(page).click();
+    await expect.poll(() => file.requests.length).toBe(1);
+    await page.getByRole("button", { name: "Send another message" }).click();
+    await page.getByLabel(/^Name/).focus();
+    const answered = page.waitForResponse(fileRoute);
+    file.release();
+    await (await answered).finished();
+    await page.waitForTimeout(500);
+    await expect(page.getByLabel(/^Name/)).toBeFocused();
+    await expect(sendButton(page)).toBeEnabled();
+    await expect(page.locator(FORM)).not.toContainText(EXPIRED);
+    await expect(sentPanel(page)).toHaveCount(0);
+  });
+});

@@ -14,6 +14,19 @@ import { type CvStatus, parseStatus } from "@/lib/public/cv-status";
 
 const TIMEOUT_MS = 15_000;
 
+/**
+ * The name a downloaded CV is saved under, by the same rule as file_name() in
+ * api/core/cv.py. The browser cannot read the name from the API's answer.
+ */
+export function cvFileName(title: unknown): string {
+  const clean = (typeof title === "string" ? title : "")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return clean ? `${clean}-CV.pdf` : "cv.pdf";
+}
+
 export async function loadCvStatus(
   env: Record<string, string | undefined> = process.env,
   fetcher: typeof fetch = fetch,

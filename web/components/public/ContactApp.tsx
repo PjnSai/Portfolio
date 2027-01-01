@@ -25,20 +25,28 @@ import {
   validate,
   validateWithCv,
 } from "@/lib/public/contact";
-import { requestFailureText, type RequestOutcome, sendCvRequest } from "@/lib/public/cv";
+import {
+  DOWNLOAD_EXPIRED_TEXT,
+  DOWNLOAD_FAILED_TEXT,
+  fetchFile,
+  requestFailureText,
+  type RequestOutcome,
+  sendCvRequest,
+} from "@/lib/public/cv";
 import { onAskForCv, towardsForm } from "@/lib/public/cv-ask";
 
 type Config = { apiOrigin: string; siteKey: string };
 
 /** What the build wrote into the page about the CV option, or null for no option. */
-type Built = { instant: boolean; date: string | null } | null;
+type Built = { instant: boolean; date: string | null; fileName?: string } | null;
 
 const never = () => () => undefined;
 
 function builtOption(root: HTMLElement): Built {
   const block = root.querySelector<HTMLElement>(`#${IDS.cvBlock}`);
   if (!block) return null;
-  return { instant: block.dataset.instant === "true", date: block.dataset.date || null };
+  const { instant, date, file } = block.dataset;
+  return { instant: instant === "true", date: date || null, fileName: file };
 }
 const LINK_MS = 60_000;
 
@@ -63,6 +71,17 @@ function focusFirst(errors: Errors) {
   if (first) document.getElementById(`contact-${first}`)?.focus();
 }
 
+/** Save bytes already read, under the given name. */
+function saveFile(bytes: Uint8Array<ArrayBuffer>, name: string) {
+  const address = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = address;
+  link.download = name;
+  link.click();
+  // Not at once: some browsers read the address after the click has returned.
+  setTimeout(() => URL.revokeObjectURL(address), 10_000);
+}
+
 type CvAnswer = RequestOutcome | { kind: "no-check" };
 type Sender = { name: string; email: string; website: string };
 
@@ -81,6 +100,8 @@ function ContactApp({ config, root, built }: { config: Config; root: HTMLElement
   const focusCv = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sender = useRef<Sender | null>(null);
+  /** The link being read, so a second click on it does nothing. */
+  const downloading = useRef<string | null>(null);
   const canAskCv = cv.shown;
 
   useEffect(() => {
@@ -236,6 +257,34 @@ function ContactApp({ config, root, built }: { config: Config; root: HTMLElement
     showSent(sentOf(true, answer.kind === "fields" ? { kind: "failed" } : answer));
   }
 
+  async function download(url: string) {
+    if (downloading.current === url) return;
+    downloading.current = url;
+    // Only the panel that still offers this link is changed: a late answer
+    // leaves a new form alone.
+    const tell = (announcement: string, change: Partial<Sent>) =>
+      setState((now) =>
+        now.sent?.download === url ? { ...now, announcement, sent: { ...now.sent, ...change } } : now,
+      );
+    // Emptied first, so the same problem a second time is announced again.
+    tell("", { downloadProblem: "" });
+    const file = await fetchFile((target, init) => fetch(target, init), url);
+    if (downloading.current === url) downloading.current = null;
+    if (file.kind === "pdf") {
+      saveFile(file.bytes as Uint8Array<ArrayBuffer>, built?.fileName ?? "cv.pdf");
+    } else if (file.kind === "expired") {
+      // The link is about to go; focus must not go with it.
+      const panel = document.getElementById(IDS.sent);
+      const link = panel?.querySelector(`a[href="${url}"]`);
+      if (link && (document.activeElement === link || document.activeElement === document.body)) {
+        panel?.focus({ preventScroll: true });
+      }
+      tell(DOWNLOAD_EXPIRED_TEXT, { expired: true });
+    } else {
+      tell(DOWNLOAD_FAILED_TEXT, { downloadProblem: DOWNLOAD_FAILED_TEXT });
+    }
+  }
+
   async function retryCv() {
     const who = sender.current;
     if (!who || !state.sent || state.sent.retrying) return;
@@ -259,11 +308,19 @@ function ContactApp({ config, root, built }: { config: Config; root: HTMLElement
         state={{ ...state, ready: ready && state.ready }}
         cv={
           built
-            ? { checked: canAskCv && cvChecked, instant: cv.instant, date: cv.date, shown: cv.shown, onChange: setCvChecked }
+            ? {
+                checked: canAskCv && cvChecked,
+                instant: cv.instant,
+                date: cv.date,
+                fileName: built.fileName,
+                shown: cv.shown,
+                onChange: setCvChecked,
+              }
             : null
         }
         onSubmit={(event) => void onSubmit(event)}
         onRetryCv={() => void retryCv()}
+        onDownload={(url) => void download(url)}
         onAnother={() => {
           holdHeight(root, false);
           if (timer.current) clearTimeout(timer.current);

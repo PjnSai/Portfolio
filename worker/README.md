@@ -18,6 +18,9 @@ Google as that account and forwards the visitor's request.
 - It sets `CF-Connecting-IP` to the address Cloudflare's edge gave the
   request, so the API's per-address limits count the visitor. A request
   without one gets 400.
+- It removes any `X-Visitor-Country` the client sent, then sets it to the
+  visitor's two-letter country when Cloudflare gives one, so the CV log can
+  show it.
 - A request whose `Content-Length` is over the body limit gets 413 and is
   not forwarded. A request without `Content-Length` is forwarded; Cloud
   Run's and the API's own limits still apply.

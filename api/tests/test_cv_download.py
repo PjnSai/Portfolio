@@ -309,7 +309,7 @@ def assert_nothing_secret_in_headers(response, item):
 
 
 def test_a_download_is_logged_as_a_download(live):
-    fetch(download_url(), **{"Cf-Ipcountry": "GB", "User-Agent": "Browser/2.0"})
+    fetch(download_url(), **{"X-Visitor-Country": "GB", "User-Agent": "Browser/2.0"})
 
     row = CvView.objects.get()
     assert (row.kind, row.version, row.country, row.user_agent) == (

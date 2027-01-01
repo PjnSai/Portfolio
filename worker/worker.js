@@ -193,6 +193,11 @@ export async function handle(request, env) {
   headers.delete("x-serverless-authorization");
   headers.set("x-serverless-authorization", `Bearer ${token}`);
   headers.set("cf-connecting-ip", visitor);
+  // Cloudflare drops Cf-Ipcountry from a call to a host outside its network,
+  // so the country goes under a name of our own that no client can set.
+  headers.delete("x-visitor-country");
+  const country = request.cf?.country;
+  if (typeof country === "string" && /^[A-Z]{2}$/.test(country)) headers.set("x-visitor-country", country);
 
   try {
     return await fetch(
