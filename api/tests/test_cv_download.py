@@ -253,7 +253,9 @@ def test_redis_failing_gives_503_and_no_link(live, monkeypatch):
 
 def test_the_link_is_for_the_version_live_when_asked(live):
     url = ask().json()["url"]
-    cv.set_live(add_version(pdfs.pdf(stream=b"(new)"), live=False).id)
+    new = add_version(pdfs.pdf(stream=b"(new)"), live=False)
+    cv.set_live(new.id)
+    cv.set_download(new.id)
 
     assert fetch(url).status_code == 404
 

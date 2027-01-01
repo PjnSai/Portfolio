@@ -17,9 +17,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 TO app_rw;
 
 -- CV versions: the file's key, size and hash are never changed once stored;
--- only which version is live changes.
+-- only which version is the preview (is_live) and which the download changes.
 GRANT SELECT, INSERT, DELETE ON cv_versions TO app_rw;
-GRANT UPDATE (is_live) ON cv_versions TO app_rw;
+GRANT UPDATE (is_live, is_download) ON cv_versions TO app_rw;
 
 -- CV view log: appended by the public route, read by the owner, and removed
 -- by the daily job once its rows are counted into cv_day_counts. The counts

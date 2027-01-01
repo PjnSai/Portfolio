@@ -109,7 +109,7 @@ def clean(kind, payload):
         if entity in TRASH_FIRST:
             rows = rows.exclude(trashed_at=None)
         if entity == "cv_version":
-            rows = rows.filter(is_live=False)
+            rows = rows.filter(**cv.UNMARKED)
         if not rows.exists():
             return None
         return {"entity": entity, "id": target}
@@ -281,7 +281,7 @@ def run(action_id, credential=None):
                 if not content.delete_for_good(entity, action.payload["id"]):
                     return action, Outcome.CONFLICT
             elif entity == "cv_version":
-                # Its file too, and never the live one.
+                # Its file too, and never the preview or the download.
                 if not cv.delete_version(action.payload["id"]):
                     return action, Outcome.CONFLICT
             else:

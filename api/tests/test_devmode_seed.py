@@ -103,6 +103,11 @@ def test_a_sample_cv_is_live_with_every_switch_on():
     assert cv.switches() == {"view": True, "request": True, "instant_download": True}
 
 
+def test_the_sample_cv_is_both_the_preview_and_the_download():
+    seed.fill()
+    assert cv.live(cv.DOWNLOAD) == cv.live(cv.VIEW)
+
+
 def test_inbox_abuse_counts_and_alerts_are_seeded():
     seed.fill()
     kinds = set(ContactMessage.objects.values_list("kind", flat=True))

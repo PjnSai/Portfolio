@@ -1,11 +1,12 @@
-"""The public CV.
+"""The CVs visitors can see and download.
 
-Only the public CV, with professional details alone, is stored, as a PDF. The
-owner uploads versions behind a fresh passkey and chooses which one is live.
+Only CVs the owner is content to make public are stored, as PDFs: a download
+is given without approval. The owner uploads versions behind a fresh passkey
+and marks at most one as the preview and at most one as the download.
 Visitors never get a lasting file URL. After a human check they get a link
-that works for a minute: from /cv/link, to view the CV on the site; from
-/cv/request, which also puts the request in the inbox, to download it, while
-the instant download switch is on.
+that works for a minute: from /cv/link, to view the preview on the site;
+from /cv/request, which also puts the request in the inbox, to get the
+download, while the instant download switch is on.
 
 Storage keys never leave this module and the admin routes; nothing public
 returns a key, an id or a hash.
@@ -32,6 +33,13 @@ log = logging.getLogger(__name__)
 
 MAX_VERSIONS = limits.CV_MAX_VERSIONS
 CONTENT_TYPE = "application/pdf"
+
+# What a link is for, and the mark of the version it gives.
+VIEW = "view"
+DOWNLOAD = "download"
+MARKS = {VIEW: "is_live", DOWNLOAD: "is_download"}
+UNMARKED = dict.fromkeys(MARKS.values(), False)
+
 # %%EOF must sit near the end; some tools add a few bytes after it.
 TAIL = 1024
 
@@ -179,36 +187,59 @@ def versions():
     return CvVersion.objects.all()
 
 
-def live():
-    return CvVersion.objects.filter(is_live=True).first()
+def live(purpose=VIEW):
+    """The version visitors get for this purpose, or None. One purpose never
+    falls back to the other's version."""
+    return CvVersion.objects.filter(**{MARKS[purpose]: True}).first()
 
 
-def set_live(version_id):
-    """Make one version the live one; the one before stops being live. Setting
-    an older version live is the rollback."""
+def _give_mark(version_id, mark, event):
+    """Move a mark to this version, from the one that held it."""
     with transaction.atomic():
         item = CvVersion.objects.select_for_update().filter(id=version_id).first()
         if item is None:
             return None
-        CvVersion.objects.filter(is_live=True).exclude(id=item.id).update(is_live=False)
-        CvVersion.objects.filter(id=item.id).update(is_live=True)
-        item.is_live = True
-        audit.record("cv_live_changed", version=str(item.id))
+        held = CvVersion.objects.filter(**{mark: True}).exclude(id=item.id)
+        held.update(**{mark: False})
+        CvVersion.objects.filter(id=item.id).update(**{mark: True})
+        setattr(item, mark, True)
+        audit.record(event, version=str(item.id))
     return item
 
 
-def deletable(version_id):
-    return CvVersion.objects.filter(id=version_id, is_live=False).exists()
+def set_live(version_id):
+    """Make one version the preview. Choosing an older one is the rollback."""
+    return _give_mark(version_id, MARKS[VIEW], "cv_live_changed")
+
+
+def set_download(version_id):
+    """Make one version the file a copy request gives."""
+    return _give_mark(version_id, MARKS[DOWNLOAD], "cv_download_changed")
+
+
+def clear_download(version_id):
+    """Take the download mark off this version and give it to none. None if
+    the version does not hold it."""
+    with transaction.atomic():
+        item = (
+            CvVersion.objects.select_for_update()
+            .filter(id=version_id, is_download=True)
+            .first()
+        )
+        if item is None:
+            return None
+        CvVersion.objects.filter(id=item.id).update(is_download=False)
+        item.is_download = False
+        audit.record("cv_download_changed", version=str(item.id))
+    return item
 
 
 def delete_version(version_id):
     """Run by the permanent-delete vital action. False if the version is gone
-    or has become live during the wait. The file goes once the row is gone for
+    or was given a mark during the wait. The file goes once the row is gone for
     good; if that fails, an unreachable file is left, which is logged."""
     item = (
-        CvVersion.objects.select_for_update()
-        .filter(id=version_id, is_live=False)
-        .first()
+        CvVersion.objects.select_for_update().filter(id=version_id, **UNMARKED).first()
     )
     if item is None:
         return False
@@ -288,35 +319,38 @@ def file_name():
 
 
 # What visitors may know: whether they can view or ask, and the day of the
-# live version. Never a key, an id or a hash.
+# version a request gives now, else of the preview. Never a key, an id or a
+# hash.
 
 
 def status():
-    item, on = live(), switches()
+    preview, download, on = live(VIEW), live(DOWNLOAD), switches()
     answer = {
-        "can_view": bool(on["view"] and item),
+        "can_view": bool(on["view"] and preview),
         "can_request": on["request"],
     }
-    if instant_download(on, item):
+    shown = preview
+    if instant_download(on, download):
         answer["instant_download"] = True
-    answer["updated"] = item.created_at.date().isoformat() if item else None
+        shown = download
+    answer["updated"] = shown.created_at.date().isoformat() if shown else None
     return answer
 
 
 def instant_download(on, item):
-    """Whether a copy request is answered with a download link."""
+    """Whether a copy request is answered with a link to item, the version
+    marked as the download (None if there is none)."""
     return bool(on["instant_download"] and on["request"] and item)
 
 
 # The links. A visitor who passes Turnstile and the limits gets a path that
-# works for LINK_SECONDS: from /cv/link to view the CV on the site, or from
-# /cv/request to download it. Each is signed for its purpose alone, so one
-# never works as the other, and bound to the live version by a keyed hash of
-# its id, so it names no id and stops working as soon as another version goes
-# live. A random part makes every link its own, so each has its own uses.
+# works for LINK_SECONDS: from /cv/link to view the preview on the site, or
+# from /cv/request to get the download. Each is signed for its purpose alone,
+# so one never works as the other, and bound to the version that holds that
+# purpose's mark by a keyed hash of its id, so it names no id and stops working
+# as soon as the mark moves. A random part makes every link its own, so each
+# has its own uses.
 
-VIEW = "view"
-DOWNLOAD = "download"
 LINK_SALTS = {VIEW: "core.cv.view-link", DOWNLOAD: "core.cv.download-link"}
 LINK_SECONDS = 60
 LINK_USES = limits.CV_LINK_USES
@@ -400,9 +434,9 @@ def link_allowed(purpose, on):
     return bool(on["view"])
 
 
-def is_live_binding(binding):
-    """The live version, if the binding names it, else None."""
-    item = live()
+def linked_version(purpose, binding):
+    """The version marked for this purpose, if the binding names it, else None."""
+    item = live(purpose)
     if item is None or not hmac.compare_digest(binding, _binding(item)):
         return None
     return item

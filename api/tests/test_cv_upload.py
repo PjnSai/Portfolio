@@ -70,6 +70,7 @@ def test_the_answer_never_holds_the_storage_key(elevated):
         "sha256",
         "created_at",
         "is_live",
+        "is_download",
         "file",
     }
 

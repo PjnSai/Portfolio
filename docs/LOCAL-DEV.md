@@ -28,10 +28,10 @@ Real: the passkey sign-in (your browser or Windows asks you to confirm), session
    ```powershell
    cd api
    python -m venv .venv
-   .venv\Scripts\python.exe -m pip install --require-hashes -r requirements-dev.txt
+   .venv\Scripts\python.exe -m pip install --require-hashes -r requirements.txt -r requirements-dev.txt
    cd ..
    ```
-   This reads `api\requirements-dev.txt` and writes `api\.venv`.
+   This reads `api\requirements.txt` (Django and the rest of the API) and `api\requirements-dev.txt` (the test tools), and writes `api\.venv`.
 3. **Node.js 24** and the web packages:
    ```powershell
    cd web
@@ -89,8 +89,8 @@ Actions marked as vital (for example the CV switches) wait 24 hours, as they do 
 
 ## 6. The CV, the pop-up and the request form
 
-1. Go to http://localhost:3000/desk/cv. A two-page SAMPLE CV is already live, with viewing, requests and instant download all on.
-2. To try your own PDF, upload it there and make it live. Choose a file with nothing private in it: it is stored in `api\.devmode\cv` on this PC.
+1. Go to http://localhost:3000/desk/cv. A two-page SAMPLE CV is already both the preview and the download, with viewing, requests and instant download all on.
+2. To try your own PDF, upload it there. **Use as preview** makes it the one the pop-up shows; **Use as download** makes it the one a request gives. They can be two different files, and **Stop using as download** leaves requests with no link. Each button asks for your passkey. Choose a file with nothing private in it: it is stored in `api\.devmode\cv` on this PC.
 3. Open http://localhost:3000 and scroll to the CV block. **View the CV** opens the pop-up.
 4. Fill in the request form with a made-up name and an address at `example.com`, then **Request a copy**. With instant download on, a **Download the CV** link appears for a minute. The request shows in `/desk/messages` as a CV request.
 

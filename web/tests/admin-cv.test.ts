@@ -11,6 +11,7 @@ import {
   dayCountText,
   isFull,
   kindText,
+  missingMarks,
   pendingSwitches,
   pendingVersionDeletion,
   sizeText,
@@ -47,6 +48,7 @@ const version = (over: Partial<CvVersion> = {}): CvVersion => ({
   sha256: "a".repeat(64),
   created_at: "2026-11-20T10:00:00+00:00",
   is_live: false,
+  is_download: false,
   file: "/api/v1/admin/cv/versions/11111111-1111-4111-8111-111111111111/file",
   ...over,
 });
@@ -94,6 +96,20 @@ describe("the calls", () => {
     await cvApi(createClient(fetcher)).setLive("abc");
     expect(at(calls[0].url).pathname).toBe("/api/v1/admin/cv/versions/abc/live");
     expect(calls[0].init.method).toBe("POST");
+  });
+
+  it("sets and clears the download on the version's own routes", async () => {
+    const { calls, fetcher } = fakeFetch([
+      [200, version({ is_download: true })],
+      [200, version()],
+    ]);
+    const cv = cvApi(createClient(fetcher));
+    await cv.setDownload("abc");
+    await cv.clearDownload("abc");
+    expect(calls.map((c) => [c.init.method, at(c.url).pathname])).toEqual([
+      ["POST", "/api/v1/admin/cv/versions/abc/download"],
+      ["POST", "/api/v1/admin/cv/versions/abc/download/clear"],
+    ]);
   });
 
   it("requests a switch change as the cv_switches vital action with exactly three booleans", async () => {
@@ -174,9 +190,31 @@ describe("versions", () => {
     expect(isFull(full.slice(1), 10)).toBe(false);
   });
 
-  it("will not ask to delete the live version, and says why", () => {
-    expect(deleteBlocked(version({ is_live: true }))).toMatch(/live/);
+  it("will not ask to delete the preview version, and says why", () => {
+    expect(deleteBlocked(version({ is_live: true }))).toMatch(/preview/);
     expect(deleteBlocked(version())).toBe("");
+  });
+
+  it("names the mark, or both, that stops a version being deleted", () => {
+    expect(deleteBlocked(version({ is_live: true }))).not.toMatch(/download/);
+    expect(deleteBlocked(version({ is_download: true }))).toMatch(/download/);
+    expect(deleteBlocked(version({ is_download: true }))).not.toMatch(/preview/);
+    expect(deleteBlocked(version({ is_live: true, is_download: true }))).toMatch(/preview and the download/);
+  });
+
+  it("says which marks are not set and what visitors get because of it", () => {
+    const preview = version({ is_live: true });
+    const download = version({ is_download: true });
+    expect(missingMarks([preview, download])).toBe("");
+    expect(missingMarks([version({ is_live: true, is_download: true })])).toBe("");
+    expect(missingMarks([download])).toBe("No preview CV is set, so visitors cannot view a CV on the site.");
+    expect(missingMarks([preview])).toBe(
+      "No download CV is set, so a request for a copy reaches your inbox but gives the visitor no download link.",
+    );
+    const neither =
+      "No preview or download CV is set, so visitors cannot view a CV on the site, and a request for a copy reaches your inbox but gives the visitor no download link.";
+    expect(missingMarks([version()])).toBe(neither);
+    expect(missingMarks([])).toBe(neither);
   });
 
   it("points the download at the API's file route for that version only", () => {

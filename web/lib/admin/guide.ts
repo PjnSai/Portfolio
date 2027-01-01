@@ -49,7 +49,7 @@ export const TAB_HELP: Record<TabPath, string> = {
   messages: "Messages sent through the contact form. Read them, keep a sender as a contact, or block one.",
   contacts: "Senders you chose to keep a record of. They stay until you delete them.",
   blocklist: "Senders whose messages are not stored.",
-  cv: "The public CV that visitors can view and ask for a copy of.",
+  cv: "The CV visitors can preview on the site, and the one they get when they ask for a copy.",
   abuse: "Counts of refused and suspicious requests, by day and kind. Counts only, no personal details.",
   alerts: "Security alerts. Mark each as seen once you have looked at it.",
   access: "Everything that can reach this site, what each can and cannot do, and when it was last used.",

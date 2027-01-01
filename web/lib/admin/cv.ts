@@ -11,9 +11,15 @@ export type CvVersion = {
   size: number;
   sha256: string;
   created_at: string;
+  /** The preview: the version visitors view in the pop-up. */
   is_live: boolean;
+  /** The download: the version a copy request gives. */
+  is_download: boolean;
   file: string;
 };
+
+/** What a button on a version asks for. */
+export type MarkChange = "preview" | "download" | "clear-download";
 
 export type VersionList = { versions: CvVersion[]; max_versions: number };
 
@@ -61,7 +67,7 @@ export const SWITCH_HELP: Record<SwitchName, string> = {
   request:
     "Visitors can ask for a copy with their email. The request lands in your inbox, marked as a CV request.",
   instant_download:
-    "Anyone who passes the human check and the limits when asking also gets a download link that works for a minute. Needs requests on.",
+    "Anyone who passes the human check and the limits when asking also gets a link to the download version that works for a minute. You are not asked first. Needs requests on and a version marked as the download.",
 };
 
 export function switchesPayload(now: Switches, name: SwitchName, value: boolean): Switches {
@@ -105,11 +111,33 @@ export function isFull(versions: readonly CvVersion[], max: number): boolean {
   return versions.length >= max;
 }
 
-export const LIVE_DELETE_REASON =
-  "The live version cannot be deleted. Set another version live first, then delete this one.";
+export const DOWNLOAD_WARNING =
+  "Anyone who passes the human check can download this file straight away. Leave out anything you do not want public.";
 
+/** Why a version cannot be deleted, naming the mark it holds, or "". */
 export function deleteBlocked(version: CvVersion): string {
-  return version.is_live ? LIVE_DELETE_REASON : "";
+  if (version.is_live && version.is_download) {
+    return "This version is both the preview and the download, so it cannot be deleted. Use another version as the preview, and move or stop the download, then delete this one.";
+  }
+  if (version.is_live) {
+    return "The preview version cannot be deleted. Use another version as the preview first, then delete this one.";
+  }
+  if (version.is_download) {
+    return "The download version cannot be deleted. Stop using it as the download, or use another version, then delete this one.";
+  }
+  return "";
+}
+
+/** Which marks no version holds and what visitors get because of it, or "". */
+export function missingMarks(versions: readonly CvVersion[]): string {
+  const noPreview = !versions.some((version) => version.is_live);
+  const noDownload = !versions.some((version) => version.is_download);
+  const view = "visitors cannot view a CV on the site";
+  const copy = "a request for a copy reaches your inbox but gives the visitor no download link";
+  if (noPreview && noDownload) return `No preview or download CV is set, so ${view}, and ${copy}.`;
+  if (noPreview) return `No preview CV is set, so ${view}.`;
+  if (noDownload) return `No download CV is set, so ${copy}.`;
+  return "";
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -162,8 +190,10 @@ export function cvApi(client: AdminApi) {
       form.append("file", file);
       return client.upload<CvVersion>("/cv/versions", form);
     },
-    /** Needs a fresh passkey. */
+    /** Make it the preview. This and the next two need a fresh passkey. */
     setLive: (id: string) => client.post<CvVersion>(`/cv/versions/${id}/live`),
+    setDownload: (id: string) => client.post<CvVersion>(`/cv/versions/${id}/download`),
+    clearDownload: (id: string) => client.post<CvVersion>(`/cv/versions/${id}/download/clear`),
     switches: () => client.get<SwitchState>("/cv/switches"),
     /** A vital action: fresh passkey, then 24 hours. */
     requestSwitches: (payload: Switches) =>

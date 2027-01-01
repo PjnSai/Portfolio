@@ -20,6 +20,8 @@ pytestmark = pytest.mark.django_db
 BEFORE = [("core", "0021_blocklist_address_hits")]
 CV = [("core", "0022_cv")]
 DOWNLOAD = [("core", "0023_cv_instant_download")]
+BEFORE_MARK = [("core", "0030_auto_build")]
+MARK = [("core", "0031_cv_download_mark")]
 
 
 def version(**fields):
@@ -54,6 +56,27 @@ def test_only_one_version_can_be_live():
 
     with pytest.raises(IntegrityError), transaction.atomic():
         version(is_live=True)
+
+
+def test_a_new_version_is_not_the_download():
+    assert version().is_download is False
+
+
+def test_only_one_version_can_be_the_download():
+    version(is_download=True)
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        version(is_download=True)
+
+
+def test_the_two_marks_can_be_on_one_version_or_on_two():
+    version(is_live=True, is_download=True)
+    CvVersion.objects.all().delete()
+    version(is_live=True)
+    version(is_download=True)
+    version()
+
+    assert CvVersion.objects.count() == 3
 
 
 def test_many_versions_can_be_not_live():
@@ -199,3 +222,64 @@ def test_the_download_migration_reverses():
 
     assert "cv_instant_download_enabled" not in columns("site_settings")
     assert "kind" not in columns("cv_views")
+
+
+def old_version(apps, letter, **fields):
+    return apps.get_model("core", "CvVersion").objects.create(
+        storage_key=f"cv/{letter * 32}.pdf", size=1, sha256=letter * 64, **fields
+    )
+
+
+@pytest.mark.usefixtures("at_latest")
+def test_the_live_version_is_marked_as_the_download_too():
+    old = migrate(BEFORE_MARK)
+    live, other = old_version(old, "a", is_live=True), old_version(old, "b")
+
+    new = migrate(MARK)
+
+    rows = new.get_model("core", "CvVersion").objects
+    assert set(rows.values_list("id", "is_live", "is_download")) == {
+        (live.id, True, True),
+        (other.id, False, False),
+    }
+
+
+@pytest.mark.usefixtures("at_latest")
+def test_with_no_live_version_nothing_is_marked_as_the_download():
+    old_version(migrate(BEFORE_MARK), "a")
+
+    new = migrate(MARK)
+
+    rows = new.get_model("core", "CvVersion").objects
+    assert list(rows.values_list("is_live", "is_download")) == [(False, False)]
+
+
+@pytest.mark.usefixtures("at_latest")
+def test_the_api_before_the_download_mark_still_works_after_the_migration():
+    old = migrate(BEFORE_MARK)
+    first = old_version(old, "a", is_live=True)
+    migrate(MARK)
+
+    # The models without the new column, as that API has them.
+    second = old_version(old, "b")
+    rows = old.get_model("core", "CvVersion").objects
+    rows.filter(id=first.id).update(is_live=False)
+    rows.filter(id=second.id).update(is_live=True)
+
+    assert set(rows.values_list("id", "is_live")) == {
+        (first.id, False),
+        (second.id, True),
+    }
+    rows.filter(id=first.id).delete()
+    assert rows.count() == 1
+
+
+@pytest.mark.usefixtures("at_latest")
+def test_the_download_mark_migration_reverses():
+    old = migrate(BEFORE_MARK)
+    live = old_version(old, "a", is_live=True)
+    migrate(MARK)
+    old = migrate(BEFORE_MARK)
+
+    assert "is_download" not in columns("cv_versions")
+    assert old.get_model("core", "CvVersion").objects.get(is_live=True).id == live.id

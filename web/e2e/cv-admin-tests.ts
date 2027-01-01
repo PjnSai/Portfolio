@@ -5,9 +5,10 @@ import { scriptedPdf, seededPdf } from "./fixtures/cv";
 import { runTag } from "./fixtures/run-tag";
 
 // The CV page of the admin suite. It runs inside admin.spec.ts, after the owner
-// has signed in. The live CV the site shows is the one the API's browser-test
-// server seeds; these tests upload copies of the same file, so whichever is live
-// the public tests see the same two pages, and they put the first one back.
+// has signed in. The CV the site shows and gives is the one the API's
+// browser-test server seeds as both the preview and the download; these tests
+// upload copies of the same file, so whichever holds the marks the public tests
+// see the same two pages, and they put both marks back on the first one.
 // Every vital action asked for here is cancelled before the next test, because
 // the other admin tests expect an empty pending list.
 
@@ -22,7 +23,8 @@ async function confirmPasskey(page: Page, ready: Locator) {
 }
 
 const versions = (page: Page) => page.getByTestId("cv-version");
-const badge = (page: Page) => page.getByText("Live", { exact: true });
+const badge = (page: Page) => page.getByText("Preview", { exact: true });
+const downloadBadge = (page: Page) => page.getByText("Download", { exact: true });
 const liveRow = (page: Page) => versions(page).filter({ has: badge(page) });
 const olderRows = (page: Page) => versions(page).filter({ hasNot: badge(page) });
 const notice = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
@@ -74,7 +76,7 @@ export function cvAdminTests(getPage: () => Page) {
   test.describe("cv", () => {
     test.describe.configure({ mode: "serial" });
 
-    test("the CV page is in the navigation and shows the live version and the switches", async () => {
+    test("the CV page is in the navigation and shows the marked version and the switches", async () => {
       const page = getPage();
       await page.goto("/desk/sections");
       await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "CV", exact: true }).click();
@@ -89,10 +91,13 @@ export function cvAdminTests(getPage: () => Page) {
 
       await expect(liveRow(page)).toHaveCount(1);
       await expect(liveRow(page)).toContainText("bytes");
-      // The live version cannot be deleted, and the page says why.
+      // The seeded version holds both marks, so it cannot be deleted, and the page says why.
+      await expect(liveRow(page).getByText("Download", { exact: true })).toBeVisible();
       await expect(liveRow(page).getByRole("button", { name: "Delete for good" })).toHaveCount(0);
-      await expect(liveRow(page)).toContainText("The live version cannot be deleted.");
-      await expect(liveRow(page).getByRole("button", { name: "Set live" })).toHaveCount(0);
+      await expect(liveRow(page)).toContainText("both the preview and the download, so it cannot be deleted.");
+      await expect(liveRow(page).getByRole("button", { name: "Use as preview" })).toHaveCount(0);
+      await expect(liveRow(page).getByRole("button", { name: "Use as download", exact: true })).toHaveCount(0);
+      await expect(page.getByTestId("cv-missing-marks")).toHaveCount(0);
     });
 
     test("a file that is not a PDF is stopped here, or refused with the API's own words", async () => {
@@ -165,6 +170,7 @@ export function cvAdminTests(getPage: () => Page) {
         sha256: "b".repeat(64),
         created_at: "2026-11-01T10:00:00+00:00",
         is_live: n === 0,
+        is_download: n === 0,
         file: "",
       });
       await page.route(`${API}/api/v1/admin/cv/versions`, (route) => {
@@ -184,7 +190,7 @@ export function cvAdminTests(getPage: () => Page) {
       await page.unroute(`${API}/api/v1/admin/cv/versions`);
     });
 
-    test("a good PDF is stored but not live, and Set live needs the passkey and swaps the badge", async () => {
+    test("a good PDF is stored with no mark, and giving it each mark needs the passkey and moves the badge", async () => {
       const page = getPage();
       await page.goto(PAGE);
       await expect(versions(page)).toHaveCount(1);
@@ -196,12 +202,26 @@ export function cvAdminTests(getPage: () => Page) {
 
       const spare = olderRows(page);
       await expect(spare).toHaveCount(1);
-      await spare.getByRole("button", { name: "Set live" }).click();
-      await confirmPasskey(page, notice(page, "That version is now the live one."));
+      await expect(spare).toContainText("Anyone who passes the human check can download this file straight away.");
+      await spare.getByRole("button", { name: "Use as preview" }).click();
+      await confirmPasskey(page, notice(page, "That version is now the preview."));
       await expect(liveRow(page)).toHaveCount(1);
-      // The one that was live now offers Set live, and can be deleted.
-      await expect(olderRows(page).getByRole("button", { name: "Set live" })).toBeVisible();
+      // The one that was the preview offers it again. It is still the download, so it cannot be deleted.
+      await expect(olderRows(page).getByRole("button", { name: "Use as preview" })).toBeVisible();
+      await expect(olderRows(page)).toContainText("The download version cannot be deleted.");
       await expect(liveRow(page).getByRole("button", { name: "Delete for good" })).toHaveCount(0);
+
+      // With no download set, the page says what a visitor gets.
+      await olderRows(page).getByRole("button", { name: "Stop using as download" }).click();
+      await confirmPasskey(page, notice(page, "That version is no longer the download."));
+      await expect(downloadBadge(page)).toHaveCount(0);
+      await expect(page.getByTestId("cv-missing-marks")).toContainText("No download CV is set");
+
+      await liveRow(page).getByRole("button", { name: "Use as download", exact: true }).click();
+      await confirmPasskey(page, notice(page, "That version is now the download."));
+      await expect(downloadBadge(page)).toHaveCount(1);
+      await expect(page.getByTestId("cv-missing-marks")).toHaveCount(0);
+      await expect(olderRows(page).getByRole("button", { name: "Delete for good" })).toBeVisible();
 
       const status = await page.request.get(`${API}/api/v1/cv`);
       expect(((await status.json()) as { can_view: boolean }).can_view).toBe(true);
@@ -219,7 +239,7 @@ export function cvAdminTests(getPage: () => Page) {
       expect(file.suggestedFilename()).toMatch(/\.pdf$/);
     });
 
-    test("deleting a version needs the passkey, waits 24 hours and can be cancelled; the live one cannot be deleted", async () => {
+    test("deleting a version needs the passkey, waits 24 hours and can be cancelled; a marked one cannot be deleted", async () => {
       const page = getPage();
       await page.goto(PAGE);
       const older = olderRows(page);
@@ -246,9 +266,11 @@ export function cvAdminTests(getPage: () => Page) {
       await expect(older.getByRole("button", { name: "Delete for good" })).toBeVisible();
       await expect(versions(page)).toHaveCount(2);
 
-      // The first, seeded version is put live again, so the site shows what it did.
-      await older.getByRole("button", { name: "Set live" }).click();
-      await confirmPasskey(page, notice(page, "That version is now the live one."));
+      // The first, seeded version gets both marks back, so the site shows and gives what it did.
+      await older.getByRole("button", { name: "Use as download", exact: true }).click();
+      await confirmPasskey(page, notice(page, "That version is now the download."));
+      await older.getByRole("button", { name: "Use as preview" }).click();
+      await confirmPasskey(page, notice(page, "That version is now the preview."));
       await page.goto("/desk/pending");
       await expect(page.getByText("Nothing is waiting.")).toBeVisible();
     });
@@ -419,10 +441,11 @@ export function cvAdminTests(getPage: () => Page) {
       await page.emulateMedia({ colorScheme: null });
     });
 
-    test("the seeded version is the live one again", async () => {
+    test("the seeded version holds both marks again", async () => {
       const page = getPage();
       await page.goto(PAGE);
       await expect(liveRow(page)).toHaveCount(1);
+      await expect(liveRow(page).getByText("Download", { exact: true })).toBeVisible();
       const status = (await (await page.request.get(`${API}/api/v1/cv`)).json()) as { can_view: boolean };
       expect(status.can_view).toBe(true);
     });

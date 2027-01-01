@@ -460,11 +460,14 @@ def seed_abuse_and_alerts():
 
 
 def seed_cv():
-    """One live CV, so the public viewer, request and download have a file."""
+    """One CV, both the preview and the download, so the public viewer, request
+    and download have a file."""
     from core import cv
     from tests.pdfs import text_pdf
 
-    cv.set_live(cv.add(text_pdf()).id)
+    item = cv.add(text_pdf())
+    cv.set_live(item.id)
+    cv.set_download(item.id)
 
 
 def main():

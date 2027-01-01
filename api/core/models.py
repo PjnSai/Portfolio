@@ -142,15 +142,17 @@ class Media(Base):
 
 
 class CvVersion(Base):
-    """One uploaded public CV (core.cv). The key, size and hash never change
-    once stored (the app role cannot update them); only which one is live does,
-    and the database allows one live version at most."""
+    """One uploaded CV (core.cv). The key, size and hash never change once
+    stored (the app role cannot update them); only the two marks do. is_live
+    marks the preview, is_download the file a copy request gives. The database
+    allows one version at most for each; one version may hold both."""
 
     storage_key = models.CharField(max_length=60, unique=True)
     size = models.PositiveIntegerField()
     sha256 = models.CharField(max_length=64)
     created_at = models.DateTimeField(default=timezone.now)
     is_live = models.BooleanField(default=False)
+    is_download = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         db_table = "cv_versions"
@@ -160,12 +162,17 @@ class CvVersion(Base):
                 fields=["is_live"],
                 condition=models.Q(is_live=True),
                 name="cv_versions_one_live",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["is_download"],
+                condition=models.Q(is_download=True),
+                name="cv_versions_one_download",
+            ),
         ]
 
 
 class CvView(Base):
-    """One time a visitor opened or downloaded the public CV. No address, email
+    """One time a visitor opened or downloaded a CV. No address, email
     or free text. The version is a plain id, not a foreign key: the log is
     append-only (the app role cannot update it), so deleting a version must not
     touch it."""
