@@ -145,7 +145,7 @@ export default function CvPage() {
     <>
       <PageTitle>CV</PageTitle>
       <p className="mb-6 text-muted">
-        Only CVs you are content to make public go here: professional details and nothing else. Visitors can view the
+        Only CVs you are content to make public go here, with no home address in them. Visitors can view the
         preview version in a pop-up, and get the download version when they ask for a copy. Anything more private is
         something you send by hand from your own email; the site sends no email.
       </p>
@@ -224,7 +224,7 @@ export default function CvPage() {
         </h2>
         <p className="mb-4 text-muted">
           Each view or download is logged with its time, the version, the country Cloudflare reports and the browser
-          name. No address and no email is kept. Rows older than 90 days are counted into the totals by day and then
+          name. No address and no email is kept. Rows older than 30 days are counted into the totals by day and then
           removed.
         </p>
         <h3 className="mb-2 text-lg font-bold">Visits by day</h3>
