@@ -1,4 +1,4 @@
-import type { ChangeEvent, FormEvent } from "react";
+import type { ChangeEvent, FormEvent, MouseEvent } from "react";
 import {
   CV_BY_HAND_HINT,
   CV_INSTANT_HINT,
@@ -12,7 +12,7 @@ import {
   REASONS,
   SENT_TEXT,
 } from "@/lib/public/contact";
-import { LINK_NOTE, updatedText } from "@/lib/public/cv";
+import { DOWNLOAD_EXPIRED_TEXT, LINK_NOTE, updatedText } from "@/lib/public/cv";
 
 // The contact form's markup. It is a plain component with no state and no
 // hooks, so the same markup is written into the page at build time and, when
@@ -31,6 +31,8 @@ export type Sent = {
   download: string | null;
   /** The minute is up. */
   expired: boolean;
+  /** A download did not work and the link is still good: what to say. */
+  downloadProblem?: string;
   /** The message went, the CV request after it did not: why, in plain words. */
   cvProblem: string;
   /** The CV request is being tried again. */
@@ -56,6 +58,8 @@ export type CvChoice = {
   instant: boolean;
   /** The live CV's date, YYYY-MM-DD, or null. */
   date: string | null;
+  /** The name a download is saved under, when it is not cv.pdf. */
+  fileName?: string;
   /** False hides it, keeping its place. */
   shown: boolean;
   onChange?: (checked: boolean) => void;
@@ -81,23 +85,39 @@ type Handlers = {
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
   onAnother?: () => void;
   onRetryCv?: () => void;
+  onDownload?: (url: string) => void;
 };
 
 const MESSAGE_ONLY: Sent = { message: true, download: null, expired: false, cvProblem: "", retrying: false };
 
-function SentPanel({ sent, announcement, onAnother, onRetryCv }: { sent: Sent; announcement: string } & Handlers) {
+function SentPanel({
+  sent,
+  announcement,
+  onAnother,
+  onRetryCv,
+  onDownload,
+}: { sent: Sent; announcement: string } & Handlers) {
   const live = sent.download && !sent.expired;
+  // A plain click is read with a fetch, so a refusal never replaces the page
+  // with the API's answer. Modified clicks are left to the browser.
+  const take = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!onDownload || !sent.download) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onDownload(sent.download);
+  };
   return (
     <div className="contact-sent" id={IDS.sent} tabIndex={-1} data-contact-sent>
       <h3>{sent.message ? "Message sent" : "Request sent"}</h3>
       <p>{SENT_TEXT}</p>
       {live ? (
-        <a className="btn btn--fill" href={sent.download ?? undefined} rel="noreferrer">
+        <a className="btn btn--fill" href={sent.download ?? undefined} rel="noreferrer" onClick={take}>
           Download the CV
         </a>
       ) : null}
       {live ? <p>{LINK_NOTE}</p> : null}
-      {sent.download && sent.expired ? <p>The download link has expired.</p> : null}
+      {live && sent.downloadProblem ? <p>{sent.downloadProblem}</p> : null}
+      {sent.download && sent.expired ? <p>{DOWNLOAD_EXPIRED_TEXT}</p> : null}
       {sent.cvProblem ? (
         <>
           <p>Your message was received, but the CV request was not sent. {sent.cvProblem}</p>
@@ -130,6 +150,7 @@ function CvOption({ cv }: { cv: CvChoice }) {
       className="contact-cv"
       data-instant={String(cv.instant)}
       data-date={cv.date ?? ""}
+      data-file={cv.fileName}
       data-ready={cv.shown ? "" : undefined}
     >
       <label className="contact-cv__label" htmlFor={IDS.cv}>
@@ -196,6 +217,7 @@ export function ContactFormView({
   onSubmit,
   onAnother,
   onRetryCv,
+  onDownload,
 }: { state?: FormState; cv?: CvChoice | null } & Handlers) {
   const { errors, status, announcement, ready } = state;
   const cvOnly = Boolean(cv?.checked);
@@ -207,6 +229,7 @@ export function ContactFormView({
         announcement={announcement}
         onAnother={onAnother}
         onRetryCv={onRetryCv}
+        onDownload={onDownload}
       />
     );
   }

@@ -277,7 +277,7 @@ def test_failed_checks_do_not_use_up_the_daily_cap(live, settings):
 def test_the_limits_have_their_defaults():
     from django.conf import settings
 
-    assert settings.CV_VIEW_PER_ADDRESS_PER_HOUR == 5
+    assert settings.CV_VIEW_PER_ADDRESS_PER_HOUR == 7
     assert settings.CV_VIEW_DAILY_CAP == 100
 
 
@@ -439,7 +439,7 @@ def test_the_file_is_refused_once_viewing_is_turned_off(live):
 def test_a_view_is_logged_with_no_address_or_email(live):
     fetch(
         view_url(),
-        **{"Cf-Ipcountry": "GB", "User-Agent": "Mozilla/5.0 " + "x" * 300},
+        **{"X-Visitor-Country": "GB", "User-Agent": "Mozilla/5.0 " + "x" * 300},
     )
 
     view = CvView.objects.get()
@@ -453,7 +453,13 @@ def test_a_view_is_logged_with_no_address_or_email(live):
 
 @pytest.mark.parametrize("country", ["", "XX", "T1", "gb", "GBR", "G", "<s"])
 def test_an_unusable_country_is_stored_as_none(live, country):
-    fetch(view_url(), **{"Cf-Ipcountry": country})
+    fetch(view_url(), **{"X-Visitor-Country": country})
+
+    assert CvView.objects.get().country == ""
+
+
+def test_the_header_cloudflare_drops_is_not_read(live):
+    fetch(view_url(), **{"Cf-Ipcountry": "GB"})
 
     assert CvView.objects.get().country == ""
 

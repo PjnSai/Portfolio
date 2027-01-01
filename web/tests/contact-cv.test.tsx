@@ -11,7 +11,7 @@ import {
 } from "@/components/public/ContactForm";
 import { builtCvChoice } from "@/components/public/ContactBlock";
 import { DIALOG_IDS } from "@/components/public/CvDialog";
-import { loadCvStatus } from "@/lib/public/cv-build";
+import { cvFileName, loadCvStatus } from "@/lib/public/cv-build";
 import {
   CV_BY_HAND_HINT,
   CV_INSTANT_HINT,
@@ -22,7 +22,12 @@ import {
   validate,
   validateWithCv,
 } from "@/lib/public/contact";
-import { LINK_NOTE, VIEW_CHECK_FAILED_TEXT } from "@/lib/public/cv";
+import {
+  DOWNLOAD_EXPIRED_TEXT,
+  DOWNLOAD_FAILED_TEXT,
+  LINK_NOTE,
+  VIEW_CHECK_FAILED_TEXT,
+} from "@/lib/public/cv";
 import { type CvStatus, cvShown } from "@/lib/public/cv-status";
 import { pageModel } from "@/lib/public/content";
 import type { PublicSite } from "@/lib/site";
@@ -401,5 +406,72 @@ describe("the CV status at build time (new)", () => {
     const page = html(INITIAL_STATE, built);
     const taken = html(INITIAL_STATE, { ...built, onChange: () => undefined });
     expect(taken).toBe(page);
+  });
+});
+
+describe("the downloaded file's name (new)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // The cases of file_name()'s own tests in api/tests/test_cv_public.py.
+  it.each([
+    ["Pujan Shahi", "Pujan-Shahi-CV.pdf"],
+    ["", "cv.pdf"],
+    ["   ", "cv.pdf"],
+    ['"; filename=evil.exe', "filename-evil-exe-CV.pdf"],
+    ["Zoë O'Brien\r\nX: y", "Zo-O-Brien-X-y-CV.pdf"],
+    ["../../etc/passwd", "etc-passwd-CV.pdf"],
+    [undefined, "cv.pdf"],
+  ])("names the file for the title %j as the API does", (title, name) => {
+    expect(cvFileName(title)).toBe(name);
+  });
+
+  it("cuts the title at 60 characters and leaves no hyphen at the cut", () => {
+    expect(cvFileName("a".repeat(70))).toBe(`${"a".repeat(60)}-CV.pdf`);
+    expect(cvFileName(`${"a".repeat(59)} bcd`)).toBe(`${"a".repeat(59)}-CV.pdf`);
+  });
+
+  it("is written on the form's CV block, and kept when the code takes it over", async () => {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(SET)) vi.stubEnv(name, value);
+    const { ContactBlock } = await import("@/components/public/ContactBlock");
+    const site: PublicSite = { ...SITE, settings: { title: "Pujan Shahi" } };
+    const on: CvStatus = { ...OFF, canRequest: true, instantDownload: true, updated: "2026-11-20" };
+    expect(renderToString(<ContactBlock site={site} cv={on} />)).toMatch(
+      /<div id="cv-request" class="contact-cv" data-instant="true" data-date="2026-11-20" data-file="Pujan-Shahi-CV.pdf" data-ready="">/,
+    );
+    const built = builtCvChoice(on, "Pujan Shahi")!;
+    expect(html(INITIAL_STATE, { ...built, onChange: () => undefined })).toBe(html(INITIAL_STATE, built));
+  });
+});
+
+describe("the received view after a download does not work (new)", () => {
+  const view = (change: Partial<Sent>, announcement: string) =>
+    html({
+      ...ready,
+      status: "sent",
+      announcement,
+      sent: { message: false, download: LINK, expired: false, cvProblem: "", retrying: false, ...change },
+    });
+  const live = (markup: string) => /<p role="status"[^>]*>([^<]*)<\/p>/.exec(markup)?.[1];
+
+  it("for an expired link, takes the link away and says so in the panel and its live region", () => {
+    const markup = view({ expired: true }, DOWNLOAD_EXPIRED_TEXT);
+    expect(markup).not.toContain(LINK);
+    expect(markup).not.toContain(LINK_NOTE);
+    expect(markup).toContain(`<p>${DOWNLOAD_EXPIRED_TEXT}</p>`);
+    expect(live(markup)).toBe("The download link has expired.");
+  });
+
+  it("for a failed download, keeps the link and says one plain sentence", () => {
+    const markup = view({ downloadProblem: DOWNLOAD_FAILED_TEXT }, DOWNLOAD_FAILED_TEXT);
+    expect(markup).toMatch(new RegExp(`<a[^>]*href="${LINK}"[^>]*>Download the CV</a>`));
+    expect(markup).toContain(`<p>${DOWNLOAD_FAILED_TEXT}</p>`);
+    expect(live(markup)).toBe("The CV could not be downloaded, so please try again.");
+  });
+
+  it("drops the failure sentence once the link's minute is up", () => {
+    const markup = view({ expired: true, downloadProblem: DOWNLOAD_FAILED_TEXT }, "");
+    expect(markup).not.toContain(DOWNLOAD_FAILED_TEXT);
+    expect(markup).toContain(DOWNLOAD_EXPIRED_TEXT);
   });
 });

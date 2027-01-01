@@ -168,11 +168,13 @@ def test_a_refused_cv_file_runs_no_query(live, settings, django_assert_num_queri
     assert response.status_code == 429
 
 
-def test_a_cv_link_refused_for_the_address_is_counted_even_with_viewing_off(live):
-    from django.conf import settings
-
+def test_a_cv_link_refused_for_the_address_is_counted_even_with_viewing_off(
+    live, settings
+):
     from core.models import SiteSettings
 
+    # Every ask is a public POST from one address inside one minute.
+    settings.PUBLIC_POST_PER_MINUTE = 100
     SiteSettings.objects.create(draft={}, cv_view_enabled=False)
     for _ in range(settings.CV_VIEW_PER_ADDRESS_PER_HOUR):
         assert ask_link().status_code == 403

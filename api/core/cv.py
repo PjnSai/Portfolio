@@ -415,8 +415,9 @@ AGENT_MAX = 200
 
 
 def _country(request):
-    value = request.headers.get("Cf-Ipcountry", "")
-    # XX is Cloudflare's "unknown"; T1 (Tor) fails the pattern.
+    # Set by the Worker from Cloudflare's lookup. XX is Cloudflare's "unknown";
+    # T1 (Tor) fails the pattern.
+    value = request.headers.get("X-Visitor-Country", "")
     return value if COUNTRY.fullmatch(value) and value != "XX" else ""
 
 

@@ -986,16 +986,19 @@ for 24 hours.
    `api-staging.<DOMAIN>`), update `API_BASE_URL` in Pages to match, and
    turn off each Worker's `workers.dev` address, so nothing reaches the API
    around the WAF and the rate-limit rule.
-3. Add both Turnstile widgets' new hostnames.
-4. Security, WAF, rate limiting rules: one rule (the Free plan's only one)
+3. SSL/TLS, Edge Certificates: turn on Always Use HTTPS and set Minimum TLS
+   Version to 1.2. Both cover the whole domain, staging and live. Without them
+   the API's address answers over plain http and accepts TLS 1.0 and 1.1.
+4. Add both Turnstile widgets' new hostnames.
+5. Security, WAF, rate limiting rules: one rule (the Free plan's only one)
    on requests whose host is an API host and whose path starts with
    `/api/`, counted per IP address: 60 requests in 10 seconds, then blocked
    for 10 seconds (the only period and block time on the Free plan). The load
    test (section 7.5) showed one API instance answering about 25 requests a
    second, so 60 in 10 seconds is about a quarter of that. The images page in
    /desk makes about 31 requests when it shows a full page of 25 pictures.
-5. Security, Bots: Bot Fight Mode on.
-6. A cache purge token for the API: My Profile, API Tokens, a custom token
+6. Security, Bots: Bot Fight Mode on.
+7. A cache purge token for the API: My Profile, API Tokens, a custom token
    with only Zone, Cache Purge, on this zone only. It goes into the live API
    secret as `CLOUDFLARE_PURGE_TOKEN`, with `CLOUDFLARE_ZONE_ID` (section 5).
 

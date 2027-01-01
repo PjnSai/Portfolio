@@ -1,4 +1,5 @@
 import { API_ORIGIN } from "@/lib/api-base";
+import { cvFileName } from "@/lib/public/cv-build";
 import type { CvStatus } from "@/lib/public/cv-status";
 import { SITE_KEY } from "@/lib/public/turnstile-key";
 import type { PublicSite } from "@/lib/site";
@@ -15,8 +16,12 @@ export function contactAvailable(site: PublicSite): boolean {
 }
 
 /** The CV option as written into the page: only, and shown, if the build read requests as on. */
-export function builtCvChoice(cv: CvStatus | null): CvChoice | null {
-  return cv?.canRequest ? { checked: false, instant: cv.instantDownload, date: cv.updated, shown: true } : null;
+export function builtCvChoice(cv: CvStatus | null, title?: unknown): CvChoice | null {
+  if (!cv?.canRequest) return null;
+  const name = cvFileName(title);
+  const choice: CvChoice = { checked: false, instant: cv.instantDownload, date: cv.updated, shown: true };
+  // Without a title the form's code saves cv.pdf, so nothing is written.
+  return name === "cv.pdf" ? choice : { ...choice, fileName: name };
 }
 
 /**
@@ -44,7 +49,7 @@ export function ContactBlock({ site, cv = null }: { site: PublicSite; cv?: CvSta
       </noscript>
       <div className="contact__wrap">
         <div data-contact-root>
-          <ContactFormView cv={builtCvChoice(cv)} />
+          <ContactFormView cv={builtCvChoice(cv, site.settings.title)} />
           <div data-turnstile className="contact-form__turnstile" />
         </div>
         <p className="contact-note" data-contact-failed hidden>

@@ -48,7 +48,7 @@ CONTACT_MAX_BODY_BYTES = 20_000
 # CV view links and copies
 
 # Link requests per client an hour, before the human check.
-CV_VIEW_PER_ADDRESS_PER_HOUR = 5
+CV_VIEW_PER_ADDRESS_PER_HOUR = 7
 # Views a day for the whole site, counting only visitors who passed the check.
 CV_VIEW_DAILY_CAP = 100
 # How many times one link works within its minute.

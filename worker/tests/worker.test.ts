@@ -351,6 +351,32 @@ describe("forwarding", () => {
     expect(forwarded[0].headers.get("cf-connecting-ip")).toBe(VISITOR);
   });
 
+  const located = (country: unknown, headers: Record<string, string> = {}) =>
+    Object.assign(visit("/api/v1/cv/link", { headers }), country === undefined ? {} : { cf: { country } });
+
+  it("sends the country Cloudflare found", async () => {
+    await send(located("GB"));
+    expect(forwarded[0].headers.get("x-visitor-country")).toBe("GB");
+  });
+
+  it("replaces a client's own X-Visitor-Country with the one Cloudflare found", async () => {
+    await send(located("GB", { "X-Visitor-Country": "FR" }));
+    expect(forwarded[0].headers.get("x-visitor-country")).toBe("GB");
+  });
+
+  it("never passes a client's own X-Visitor-Country on when Cloudflare found none", async () => {
+    await send(located(undefined, { "X-Visitor-Country": "FR" }));
+    expect(forwarded[0].headers.has("x-visitor-country")).toBe(false);
+  });
+
+  it.each([undefined, null, "", "gb", "GBR", "G", "T1", 12, ["GB"]])(
+    "sends no country when Cloudflare's is %j",
+    async (country) => {
+      await send(located(country));
+      expect(forwarded[0].headers.has("x-visitor-country")).toBe(false);
+    },
+  );
+
   it.each([null, ""])("refuses with 400 when cf-connecting-ip is %j and calls nothing", async (ip) => {
     const response = await send(visit("/api/v1/site", {}, ip));
 
