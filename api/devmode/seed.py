@@ -216,7 +216,9 @@ def _cv():
         return False
     data = text_pdf(pages=2, label="SAMPLE CV, placeholder")
     cv.check(data, "sample-cv.pdf", cv.CONTENT_TYPE)
-    cv.set_live(cv.add(data).id)
+    item = cv.add(data)
+    cv.set_live(item.id)
+    cv.set_download(item.id)
     cv.set_switches({"view": True, "request": True, "instant_download": True})
     return True
 

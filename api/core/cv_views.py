@@ -54,6 +54,7 @@ def describe(item):
         "sha256": item.sha256,
         "created_at": _when(item.created_at),
         "is_live": item.is_live,
+        "is_download": item.is_download,
         "file": f"/api/v1/admin/cv/versions/{item.id}/file",
     }
 
@@ -126,18 +127,34 @@ def versions(request):
     )
 
 
-@admin_route(Level.ELEVATED, methods=POST)
-def version_live(request, version_id):
-    item = cv.set_live(version_id)
+def _marked(item, reason):
+    """The answer to a changed mark. The built page holds the CV option, so the
+    site is rebuilt."""
     if item is None:
         return responses.not_found()
-    transaction.on_commit(lambda: deploy.went_live("cv_version_live"), robust=True)
+    transaction.on_commit(lambda: deploy.went_live(reason), robust=True)
     return JsonResponse(describe(item))
+
+
+@admin_route(Level.ELEVATED, methods=POST)
+def version_live(request, version_id):
+    """Make this version the preview."""
+    return _marked(cv.set_live(version_id), "cv_version_live")
+
+
+@admin_route(Level.ELEVATED, methods=POST)
+def version_download(request, version_id):
+    return _marked(cv.set_download(version_id), "cv_version_download")
+
+
+@admin_route(Level.ELEVATED, methods=POST)
+def version_download_clear(request, version_id):
+    return _marked(cv.clear_download(version_id), "cv_version_download")
 
 
 @admin_route(Level.SESSION)
 def version_file(request, version_id):
-    """Any version, live or not, so the owner can attach it to an email."""
+    """Any version, marked or not, so the owner can attach it to an email."""
     item = CvVersion.objects.filter(id=version_id).first()
     if item is None:
         return responses.not_found()
@@ -176,7 +193,7 @@ def view_days(request):
 
 # Public
 
-# A minute in browsers and at the edge. A change of live version or switch
+# A minute in browsers and at the edge. A change of a mark or a switch
 # shows within that; if the API cannot answer, the edge may keep the last good
 # answer for a day (fail static).
 STATUS_CACHE = "public, max-age=60, s-maxage=60, stale-if-error=86400"
@@ -233,12 +250,12 @@ def _link(data, address):
 @csrf_exempt
 @require_GET
 def public_file(request, token):
-    """The live PDF for a good link: shown inline for a view link, sent as an
-    attachment for a download link, each only while its switches are on. A
-    bad, changed, expired or outdated link gets the same plain 404. The visit
-    is logged, with its kind, once the file is in hand and before it is sent;
-    if the log cannot be written, nothing is sent. A link works LINK_USES
-    times; after that it gets the same 404."""
+    """The PDF for a good link: the preview, inline, for a view link; the
+    download, as an attachment, for a download link. Each only while its
+    switches are on. A bad, changed, expired or outdated link gets the same
+    plain 404. The visit is logged, with its kind, once the file is in hand and
+    before it is sent; if the log cannot be written, nothing is sent. A link
+    works LINK_USES times; after that it gets the same 404."""
     found = cv.linked(token)
     if found is None or request.GET:
         return responses.not_found()
@@ -251,7 +268,7 @@ def public_file(request, token):
             return responses.not_found()
         if not cv.link_allowed(purpose, cv.switches()):
             return responses.forbidden()
-        item = cv.is_live_binding(binding)
+        item = cv.linked_version(purpose, binding)
         if item is None:
             return responses.not_found()
         data = cv.read(item)
@@ -265,7 +282,7 @@ def public_file(request, token):
 def public_request(request):
     """Ask for a copy. Stored as a message marked as a CV request, through the
     contact form's checks and limits, which it shares; the owner sees it in
-    the inbox. With instant download on and a live CV, every sender who
+    the inbox. With instant download on and a download CV, every sender who
     passes Turnstile and the limits also gets a download link for a minute,
     whether the request is stored, quarantined or dropped, so the answer
     never shows which."""
@@ -281,7 +298,7 @@ def public_request(request):
         values, errors = cv.clean_request(data)
         if errors:
             return abuse.refused(abuse.REJECTED_FORM, responses.invalid(errors))
-        item = cv.live() if on["instant_download"] else None
+        item = cv.live(cv.DOWNLOAD) if on["instant_download"] else None
         return form.accept(
             data,
             values,

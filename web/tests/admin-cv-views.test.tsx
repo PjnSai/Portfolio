@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { describeAction, PendingRow } from "@/components/admin/PendingRow";
 import {
   DayCountsList,
+  MissingMarks,
   SwitchesCard,
   UploadCard,
   VersionRows,
@@ -33,6 +34,7 @@ const version = (over: Partial<CvVersion> = {}): CvVersion => ({
   sha256: "a".repeat(64),
   created_at: "2026-11-20T10:00:00Z",
   is_live: false,
+  is_download: false,
   file: "",
   ...over,
 });
@@ -174,22 +176,23 @@ describe("the versions", () => {
     expect(rows([])).toContain("No versions yet.");
   });
 
-  it("shows a live badge, the size and the date", () => {
+  it("shows a preview badge, the size and the date", () => {
     const html = rows([version({ is_live: true })]);
-    expect(html).toContain("Live");
+    expect(html).toContain(">Preview<");
+    expect(html).not.toContain(">Download<");
     expect(html).toContain("117 KB");
     expect(html).toContain("20 Nov 2026");
   });
 
-  it("offers Set live only for a version that is not live", () => {
+  it("offers Use as preview only for a version that is not the preview", () => {
     const html = rows([version({ is_live: true }), version({ id: OTHER })]);
-    expect(html.match(/>Set live</g)).toHaveLength(1);
+    expect(html.match(/>Use as preview</g)).toHaveLength(1);
   });
 
-  it("does not offer deleting the live version, and says why", () => {
+  it("does not offer deleting the preview version, and says why", () => {
     const html = rows([version({ is_live: true })]);
     expect(html).not.toContain("Delete for good");
-    expect(html).toContain("The live version cannot be deleted.");
+    expect(html).toContain("The preview version cannot be deleted.");
   });
 
   it("offers deleting an older version, with the wait said", () => {
@@ -212,7 +215,65 @@ describe("the versions", () => {
   });
 
   it("turns the buttons off while something is being done", () => {
-    expect(rows([version()], [], true)).toMatch(/disabled=""[^>]*>Set live/);
+    expect(rows([version()], [], true)).toMatch(/disabled=""[^>]*>Use as preview/);
+    expect(rows([version()], [], true)).toMatch(/disabled=""[^>]*>Use as download/);
+    expect(rows([version({ is_download: true })], [], true)).toMatch(/disabled=""[^>]*>Stop using as download/);
+  });
+
+  it("shows a badge for each mark a version holds", () => {
+    const download = rows([version({ is_download: true })]);
+    expect(download).toContain(">Download<");
+    expect(download).not.toContain(">Preview<");
+    const both = rows([version({ is_live: true, is_download: true })]);
+    expect(both).toContain(">Preview<");
+    expect(both).toContain(">Download<");
+    const neither = rows([version()]);
+    expect(neither).not.toContain(">Preview<");
+    expect(neither).not.toContain(">Download<");
+  });
+
+  it.each([
+    [false, false, ["Use as preview", "Use as download"]],
+    [true, false, ["Use as download"]],
+    [false, true, ["Use as preview", "Stop using as download"]],
+    [true, true, ["Stop using as download"]],
+  ])("with preview %s and download %s, offers only the marks that would change", (is_live, is_download, offered) => {
+    const html = rows([version({ is_live, is_download })]);
+    const shown = ["Use as preview", "Use as download", "Stop using as download"].filter((label) =>
+      html.includes(`>${label}<`),
+    );
+    expect(shown).toEqual(offered);
+  });
+
+  it("warns by the download button, and only there, that the file is given to anyone", () => {
+    const warning =
+      "Anyone who passes the human check can download this file straight away. Leave out anything you do not want public.";
+    const html = rows([version()]);
+    expect(html).toContain(warning);
+    expect(html).toMatch(new RegExp(`aria-describedby="download-note-${ID}"[^>]*>Use as download<`));
+    expect(html).toContain(`id="download-note-${ID}"`);
+    expect(rows([version({ is_download: true })])).not.toContain(warning);
+  });
+
+  it("does not offer deleting the download version, and says why", () => {
+    const html = rows([version({ is_download: true })]);
+    expect(html).not.toContain("Delete for good");
+    expect(html).toContain("The download version cannot be deleted.");
+  });
+});
+
+describe("the line about marks that are not set", () => {
+  const line = (list: CvVersion[]) => renderToStaticMarkup(<MissingMarks versions={list} />);
+
+  it("says nothing when both are set, on one version or two", () => {
+    expect(line([version({ is_live: true, is_download: true })])).toBe("");
+    expect(line([version({ is_live: true }), version({ id: OTHER, is_download: true })])).toBe("");
+  });
+
+  it("is one line otherwise", () => {
+    const html = line([version({ is_live: true })]);
+    expect(html).toContain("No download CV is set");
+    expect(html.match(/<p/g)).toHaveLength(1);
   });
 });
 

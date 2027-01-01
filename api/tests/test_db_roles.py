@@ -334,6 +334,34 @@ def test_app_role_can_store_a_cv_request_and_change_the_switches(roles):
     assert ContactMessage.objects.get().kind == "cv_request"
 
 
+def test_app_role_can_update_the_two_cv_marks_and_no_other_column(roles):
+    from core.models import CvVersion
+
+    with as_app() as cursor:
+        CvVersion.objects.create(
+            storage_key="cv/" + "a" * 32 + ".pdf", size=10, sha256="a" * 64
+        )
+        CvVersion.objects.update(is_live=True)
+        CvVersion.objects.update(is_download=True)
+        CvVersion.objects.update(is_live=False, is_download=False)
+        denied(cursor, "UPDATE cv_versions SET id = id")
+        denied(cursor, "UPDATE cv_versions SET storage_key = storage_key")
+        denied(cursor, "UPDATE cv_versions SET size = size")
+        denied(cursor, "UPDATE cv_versions SET sha256 = sha256")
+        denied(cursor, "UPDATE cv_versions SET created_at = created_at")
+
+    # A column added later must be tried above too.
+    assert {field.column for field in CvVersion._meta.fields} == {
+        "id",
+        "storage_key",
+        "size",
+        "sha256",
+        "created_at",
+        "is_live",
+        "is_download",
+    }
+
+
 def test_app_role_can_change_instant_download_and_log_a_download(roles):
     from core.models import CvView
 

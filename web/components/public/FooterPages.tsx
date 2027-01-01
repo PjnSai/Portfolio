@@ -133,9 +133,10 @@ export function PrivacyPage({ name, email = PRIVACY_EMAIL }: { name: string; ema
 
       <h2>The CV</h2>
       <p>
-        When {name} has switched them on, the site can show the CV in a pop-up, and you can ask for a copy. Only the
-        public CV is used: professional details, with no phone number, address or personal email address. Each part
-        can be switched off at any time, and then the site says nothing about a CV.
+        When {name} has switched them on, the site can show the CV in a pop-up, and you can ask for a copy. The
+        copy you download may be a fuller version than the one in the pop-up. Both are public and hold professional
+        details only, with no phone number, address or personal email address. Each part can be switched off at any
+        time, and then the site says nothing about a CV.
       </p>
       <p>
         <strong>Viewing.</strong> You pass the same anti-spam check as the contact form. The site then gets a link that

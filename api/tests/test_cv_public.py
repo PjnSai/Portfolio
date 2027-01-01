@@ -40,6 +40,7 @@ def add_version(data=pdfs.GOOD, live=True):
     item = cv.add(data)
     if live:
         cv.set_live(item.id)
+        cv.set_download(item.id)
         item.refresh_from_db()
     return item
 

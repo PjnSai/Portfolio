@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type PendingAction, useAdmin } from "@/components/admin/AdminApp";
 import {
   DayCountsList,
+  MissingMarks,
   SwitchesCard,
   UploadCard,
   VersionRows,
@@ -15,6 +16,7 @@ import {
   checkFile,
   type CvVersion,
   cvApi,
+  type MarkChange,
   pendingSwitches,
   type SwitchName,
   type Switches,
@@ -24,6 +26,15 @@ import {
 import { useLoaded } from "@/lib/admin/use-loaded";
 
 const cv = cvApi(api);
+
+const CHANGE_MARK: Record<MarkChange, { call: (id: string) => Promise<CvVersion>; done: string }> = {
+  preview: { call: cv.setLive, done: "That version is now the preview." },
+  download: { call: cv.setDownload, done: "That version is now the download." },
+  "clear-download": {
+    call: cv.clearDownload,
+    done: "That version is no longer the download. Requests reach your inbox with no link given.",
+  },
+};
 
 export default function CvPage() {
   const { vital, pending, refreshPending } = useAdmin();
@@ -114,7 +125,7 @@ export default function CvPage() {
     setError("");
     try {
       await vital(() => cv.upload(file));
-      setDone("Uploaded. It is not live yet: choose Set live when you want it shown.");
+      setDone("Uploaded. It is not live yet: choose Use as preview or Use as download when you want it used.");
       setFile(null);
       setFileKey((key) => key + 1);
       await versions.reload();
@@ -134,9 +145,9 @@ export default function CvPage() {
     <>
       <PageTitle>CV</PageTitle>
       <p className="mb-6 text-muted">
-        Only the public CV goes here: professional details and nothing else. Visitors can view the live version in a
-        pop-up and ask for a copy. A fuller CV is something you send by hand from your own email; the site sends no
-        email.
+        Only CVs you are content to make public go here: professional details and nothing else. Visitors can view the
+        preview version in a pop-up, and get the download version when they ask for a copy. Anything more private is
+        something you send by hand from your own email; the site sends no email.
       </p>
       <Notice kind="done">{done}</Notice>
       <Notice kind="error">
@@ -182,17 +193,18 @@ export default function CvPage() {
               }}
               onSubmit={(event) => void upload(event)}
             />
+            <MissingMarks versions={list} />
             <VersionRows
               versions={list}
               pending={waitingDeletions}
               busy={busy}
               now={now}
-              onSetLive={(version: CvVersion) =>
+              onSetLive={(version: CvVersion, change: MarkChange) =>
                 void act(async () => {
-                  await vital(() => cv.setLive(version.id));
+                  await vital(() => CHANGE_MARK[change].call(version.id));
                   await versions.reload();
                   await switches.reload();
-                }, "That version is now the live one.")
+                }, CHANGE_MARK[change].done)
               }
               onDelete={(version: CvVersion) =>
                 void act(async () => {

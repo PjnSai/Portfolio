@@ -56,7 +56,7 @@ export type FormState = {
 export type CvChoice = {
   checked: boolean;
   instant: boolean;
-  /** The live CV's date, YYYY-MM-DD, or null. */
+  /** The date of the CV a request gives, else of the preview: YYYY-MM-DD, or null. */
   date: string | null;
   /** The name a download is saved under, when it is not cv.pdf. */
   fileName?: string;

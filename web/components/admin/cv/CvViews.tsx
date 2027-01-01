@@ -8,7 +8,10 @@ import {
   dayText,
   deleteBlocked,
   type DayCounts,
+  DOWNLOAD_WARNING,
   kindText,
+  type MarkChange,
+  missingMarks,
   pendingVersionDeletion,
   SWITCH_HELP,
   SWITCH_LABEL,
@@ -157,6 +160,24 @@ export function UploadCard({
   );
 }
 
+/** One line on the marks no version holds; nothing when both are set. */
+export function MissingMarks({ versions }: { versions: CvVersion[] }) {
+  const text = missingMarks(versions);
+  return text ? (
+    <p data-testid="cv-missing-marks" className="mb-4">
+      {text}
+    </p>
+  ) : null;
+}
+
+function Badge({ children }: { children: string }) {
+  return (
+    <span className="rounded-md border border-ink bg-ink px-2 py-0.5 font-mono text-xs uppercase tracking-wide text-paper">
+      {children}
+    </span>
+  );
+}
+
 export function VersionRows({
   versions,
   pending,
@@ -170,7 +191,8 @@ export function VersionRows({
   pending: Waiting[];
   busy: boolean;
   now: Date;
-  onSetLive: (version: CvVersion) => void;
+  /** One of the mark buttons: the preview, the download, or no longer the download. */
+  onSetLive: (version: CvVersion, change: MarkChange) => void;
   onDelete: (version: CvVersion) => void;
   onCancelDelete: (action: Waiting) => void;
 }) {
@@ -180,6 +202,7 @@ export function VersionRows({
       {versions.map((version) => {
         const deleting = pendingVersionDeletion(pending, version.id);
         const blocked = deleteBlocked(version);
+        const downloadNote = `download-note-${version.id}`;
         return (
           <li
             key={version.id}
@@ -190,17 +213,29 @@ export function VersionRows({
               <p className="font-bold">
                 {shortDate(version.created_at)} · {sizeText(version.size)}
               </p>
-              {version.is_live ? (
-                <span className="rounded-md border border-ink bg-ink px-2 py-0.5 font-mono text-xs uppercase tracking-wide text-paper">
-                  Live
-                </span>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {version.is_live ? <Badge>Preview</Badge> : null}
+                {version.is_download ? <Badge>Download</Badge> : null}
+              </div>
             </div>
             <p className="mt-1 break-all font-mono text-xs text-muted">SHA-256 {version.sha256}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {version.is_live ? null : (
-                <Button disabled={busy} onClick={() => onSetLive(version)}>
-                  Set live
+                <Button disabled={busy} onClick={() => onSetLive(version, "preview")}>
+                  Use as preview
+                </Button>
+              )}
+              {version.is_download ? (
+                <Button disabled={busy} onClick={() => onSetLive(version, "clear-download")}>
+                  Stop using as download
+                </Button>
+              ) : (
+                <Button
+                  disabled={busy}
+                  aria-describedby={downloadNote}
+                  onClick={() => onSetLive(version, "download")}
+                >
+                  Use as download
                 </Button>
               )}
               <a
@@ -216,6 +251,11 @@ export function VersionRows({
                 </Button>
               )}
             </div>
+            {version.is_download ? null : (
+              <p id={downloadNote} className="mt-3 text-sm text-muted">
+                {DOWNLOAD_WARNING}
+              </p>
+            )}
             {blocked ? <p className="mt-3 text-sm text-muted">{blocked}</p> : null}
             {blocked || deleting ? null : (
               <p className="mt-3 text-sm text-muted">

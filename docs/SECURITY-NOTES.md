@@ -44,7 +44,7 @@ If the database or Redis is down, steps 2 to 5 cannot be trusted, so every admin
 
 ## Vital actions
 
-Adding a passkey (`add_passkey`), revoking a passkey (`revoke_passkey`, payload `{"id": ...}`), permanent deletion (`permanent_delete`: messages, sections and items already in the trash, and CV versions that are not live), deleting everything about one email (`erase_sender`) and changing the CV switches (`cv_switches`).
+Adding a passkey (`add_passkey`), revoking a passkey (`revoke_passkey`, payload `{"id": ...}`), permanent deletion (`permanent_delete`: messages, sections and items already in the trash, and CV versions that are neither the preview nor the download), deleting everything about one email (`erase_sender`) and changing the CV switches (`cv_switches`).
 
 1. `POST /vital-actions/request` with a fresh passkey confirmation. The owner is notified, with the path that cancels it.
 2. Wait 24 hours. The pending action shows in `GET /vital-actions` and as a count in `GET /session`, for the admin banner.

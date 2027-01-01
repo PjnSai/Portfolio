@@ -94,6 +94,8 @@ urlpatterns = [
     path("contacts/<uuid:contact_id>/delete", contacts.contact_delete),
     path("cv/versions", cv.versions),
     path("cv/versions/<uuid:version_id>/live", cv.version_live),
+    path("cv/versions/<uuid:version_id>/download", cv.version_download),
+    path("cv/versions/<uuid:version_id>/download/clear", cv.version_download_clear),
     path("cv/versions/<uuid:version_id>/file", cv.version_file),
     path("cv/switches", cv.switches),
     path("cv/views", cv.view_log),
